@@ -1,0 +1,18 @@
+# cellwell-native: the desktop window. agg-gui-shell owns the window and event loop.
+[package]
+name = "cellwell-native"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Desktop shell for cellwell."
+
+[[bin]]
+name = "cellwell"
+path = "src/main.rs"
+
+[dependencies]
+cellwell-core = { path = "../cellwell-core" }
+agg-gui = { workspace = true }
+agg-gui-shell = { workspace = true }

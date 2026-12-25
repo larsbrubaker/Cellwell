@@ -1,0 +1,305 @@
+//! The grid widget: cells, headers, selection, scroll bars and the in-cell editor.
+//!
+//! - this file: the widget itself, its scroll position and its layout.
+//! - [`paint`] does the drawing.
+//! - [`input`] handles the pointer and keyboard.
+//! - [`editor`] handles typing in a cell (an agg-gui `TextField` placed over it).
+
+mod editor;
+mod input;
+mod paint;
+
+use std::sync::Arc;
+
+use agg_gui::text::measure_advance;
+use agg_gui::widgets::scrollbar::{
+    PreparedScrollbar, ScrollbarAxis, ScrollbarGeometry, ScrollbarOrientation,
+    paint_prepared_scrollbar,
+};
+use agg_gui::{
+    Color, DrawCtx, Event, EventResult, Point, Rect, ScrollBarStyle, ScrollBarVisibility, Size,
+    Widget,
+};
+
+use crate::book::{SharedBook, SheetKey};
+use crate::fonts::FontBook;
+use crate::geometry::{Lines, View};
+use crate::look::LookCache;
+
+pub const GRID_FOCUS: agg_gui::focus::FocusId = 0x6772_6964;
+pub const EDITOR_FOCUS: agg_gui::focus::FocusId = 0x6564_6974;
+
+/// The selection's colour.
+pub const ACCENT: Color = Color::from_rgb8(0x1a, 0x73, 0xe8);
+pub(crate) const HEADER_FONT_SIZE: f64 = 12.0;
+const HEADER_H: f64 = 22.0;
+const BAR_ROOM: f64 = 14.0;
+
+pub struct Grid {
+    bounds: Rect,
+    /// The editor, while a cell is being edited.
+    children: Vec<Box<dyn Widget>>,
+    book: SharedBook,
+    fonts: Arc<FontBook>,
+    lines: Option<(SheetKey, f64, Lines)>,
+    looks: LookCache,
+    /// Scrolled distance in logical pixels. Kept unrounded, so slow trackpad scrolling adds up;
+    /// painting rounds it to device pixels.
+    scroll: (f64, f64),
+    /// Where each sheet was scrolled to, for coming back to it.
+    scrolls: std::collections::HashMap<(u64, usize), (f64, f64)>,
+    v_bar: ScrollbarAxis,
+    h_bar: ScrollbarAxis,
+    drag: Option<input::Drag>,
+    edit: Option<editor::Edit>,
+}
+
+impl Grid {
+    pub fn new(book: SharedBook, fonts: Arc<FontBook>) -> Self {
+        let bar = || ScrollbarAxis {
+            enabled: true,
+            ..ScrollbarAxis::default()
+        };
+        Self {
+            bounds: Rect::default(),
+            children: Vec::new(),
+            book,
+            fonts,
+            lines: None,
+            looks: LookCache::default(),
+            scroll: (0.0, 0.0),
+            scrolls: std::collections::HashMap::new(),
+            v_bar: bar(),
+            h_bar: bar(),
+            drag: None,
+            edit: None,
+        }
+    }
+
+    /// Brings what is derived from the sheet up to date. Every entry point calls this first.
+    fn sync(&mut self) {
+        let book = self.book.borrow();
+        let Some(sheet) = book.sheet() else { return };
+        let key = book.key();
+        let zoom = f64::from(sheet.zoom);
+        match &self.lines {
+            Some((k, z, _)) if *k == key && *z == zoom => return,
+            Some((k, ..)) if (k.doc, k.sheet) != (key.doc, key.sheet) => {
+                self.scrolls.insert((k.doc, k.sheet), self.scroll);
+                self.scroll = self
+                    .scrolls
+                    .get(&(key.doc, key.sheet))
+                    .copied()
+                    .unwrap_or_default();
+            }
+            _ => {}
+        }
+        let lines = Lines::of(sheet);
+        self.looks.sync(key, lines.zoom);
+        self.lines = Some((key, zoom, lines));
+    }
+
+    /// The geometry of the current frame; `None` without a workbook.
+    fn view(&self) -> Option<View<'_>> {
+        let lines = &self.lines.as_ref()?.2;
+        let scale = agg_gui::device_scale::device_scale().max(0.5);
+        let snap = |v: f64| (v * scale).round() / scale;
+        let scroll = (snap(self.scroll.0), snap(self.scroll.1));
+        // As many digits as the lowest visible row needs, three at least.
+        let last = lines
+            .rows
+            .at((scroll.1 + self.bounds.height) / lines.zoom)
+            .saturating_add(1);
+        let digits = last.to_string().len().max(3);
+        let digit = measure_advance(&self.fonts.ui(), "0", HEADER_FONT_SIZE);
+        Some(View {
+            lines,
+            width: self.bounds.width,
+            height: self.bounds.height,
+            scroll,
+            header_w: (digits as f64 * digit + 14.0).ceil(),
+            header_h: HEADER_H,
+            scale,
+        })
+    }
+
+    /// Runs `f` on the current view.
+    fn with_view<R>(&mut self, f: impl FnOnce(&View<'_>) -> R) -> Option<R> {
+        self.sync();
+        self.view().map(|v| f(&v))
+    }
+
+    fn set_scroll(&mut self, to: (f64, f64)) -> bool {
+        let Some((max, _)) = self.with_view(|v| v.extents()) else {
+            return false;
+        };
+        let to = (to.0.clamp(0.0, max.0), to.1.clamp(0.0, max.1));
+        let moved = to != self.scroll;
+        self.scroll = to;
+        if moved {
+            self.place_editor();
+            agg_gui::animation::request_draw();
+        }
+        moved
+    }
+
+    /// Where the grid is scrolled to, in logical pixels.
+    pub fn scroll(&self) -> (f64, f64) {
+        self.scroll
+    }
+
+    pub fn scroll_by(&mut self, dx: f64, dy: f64) -> bool {
+        self.set_scroll((self.scroll.0 + dx, self.scroll.1 + dy))
+    }
+
+    /// Scrolls just enough to show the end of the selection that moves.
+    fn reveal_selection(&mut self) {
+        let cell = self.book.borrow().selection().moving_end();
+        let range = self
+            .book
+            .borrow()
+            .sheet()
+            .and_then(|s| s.merge_at(cell))
+            .unwrap_or(gridcraft_engine::core::RangeRef::cell(cell));
+        self.sync();
+        // Clear of the scroll bars, which are drawn over the last row and column.
+        let to = self.view().map(|mut v| {
+            v.width -= BAR_ROOM;
+            v.height -= BAR_ROOM;
+            v.scroll_to(range)
+        });
+        if let Some(to) = to {
+            self.set_scroll(to);
+        }
+    }
+
+    /// The scroll bars' style, room and tracks: vertical, then horizontal.
+    fn bars(&self) -> Option<[(f64, ScrollbarGeometry); 2]> {
+        let view = self.view()?;
+        let area = view.scrolled();
+        let geometry = |orientation, track_start, track_end, cross_end| ScrollbarGeometry {
+            orientation,
+            track_start,
+            track_end,
+            cross_end,
+            hit_margin: 4.0,
+        };
+        Some([
+            (
+                area.height(),
+                geometry(
+                    ScrollbarOrientation::Vertical,
+                    14.0,
+                    view.height - area.top,
+                    view.width - 2.0,
+                ),
+            ),
+            (
+                area.width(),
+                geometry(
+                    ScrollbarOrientation::Horizontal,
+                    area.left,
+                    view.width - 14.0,
+                    2.0,
+                ),
+            ),
+        ])
+    }
+
+    /// Gives the bars the current scroll position and extent.
+    fn sync_bars(&mut self) {
+        let Some((_, (w, h))) = self.view().map(|v| v.extents()) else {
+            return;
+        };
+        (self.h_bar.offset, self.h_bar.content) = (self.scroll.0, w);
+        (self.v_bar.offset, self.v_bar.content) = (self.scroll.1, h);
+    }
+
+    fn bar_style() -> ScrollBarStyle {
+        ScrollBarStyle {
+            handle_min_length: 28.0,
+            ..agg_gui::current_scroll_style()
+        }
+    }
+
+    fn paint_bars(&mut self, ctx: &mut dyn DrawCtx) {
+        self.sync_bars();
+        let Some([(vh, v), (vw, h)]) = self.bars() else {
+            return;
+        };
+        let style = Self::bar_style();
+        let show = ScrollBarVisibility::AlwaysVisible;
+        let bars: [Option<PreparedScrollbar>; 2] = [
+            self.v_bar.prepare_paint(vh, style, show, v),
+            self.h_bar.prepare_paint(vw, style, show, h),
+        ];
+        for bar in bars.into_iter().flatten() {
+            paint_prepared_scrollbar(ctx, bar);
+        }
+    }
+}
+
+impl Widget for Grid {
+    fn type_name(&self) -> &'static str {
+        "Grid"
+    }
+    fn bounds(&self) -> Rect {
+        self.bounds
+    }
+    fn set_bounds(&mut self, bounds: Rect) {
+        self.bounds = bounds;
+    }
+    fn children(&self) -> &[Box<dyn Widget>] {
+        &self.children
+    }
+    fn children_mut(&mut self) -> &mut Vec<Box<dyn Widget>> {
+        &mut self.children
+    }
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+    fn is_focusable(&self) -> bool {
+        true
+    }
+    fn focus_id(&self) -> Option<agg_gui::focus::FocusId> {
+        Some(GRID_FOCUS)
+    }
+
+    fn layout(&mut self, available: Size) -> Size {
+        self.bounds.width = available.width;
+        self.bounds.height = available.height;
+        // A smaller window or a changed sheet can leave the scroll position past the end.
+        self.set_scroll(self.scroll);
+        self.place_editor();
+        available
+    }
+
+    fn paint(&mut self, ctx: &mut dyn DrawCtx) {
+        self.sync();
+        self.drag_past_edge();
+        self.paint_cells(ctx);
+    }
+
+    /// Headers and scroll bars go over the editor, which can be scrolled partly under them.
+    fn paint_overlay(&mut self, ctx: &mut dyn DrawCtx) {
+        self.paint_headers(ctx);
+        self.paint_bars(ctx);
+    }
+
+    fn preview_event(&mut self, event: &Event) -> EventResult {
+        self.preview_editor_event(event)
+    }
+
+    fn on_event(&mut self, event: &Event) -> EventResult {
+        self.sync();
+        self.handle_event(event)
+    }
+}
+
+/// Turns an event position (Y up) into the geometry's Y-down space.
+fn y_down(pos: Point, height: f64) -> Point {
+    Point::new(pos.x, height - pos.y)
+}

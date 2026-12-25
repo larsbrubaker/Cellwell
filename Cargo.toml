@@ -1,0 +1,45 @@
+# Cellwell workspace: a spreadsheet whose interface is agg-gui and whose engine (formulas,
+# recalculation, XLSX, undo) is GridCraft's, used unmodified.
+#
+# - cellwell-core   (rlib) everything testable: the open workbook, geometry, painting, the grid.
+# - cellwell-native (bin)  the desktop shell (agg-gui-shell).
+[workspace]
+resolver = "2"
+members = ["cellwell-core", "cellwell-native"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+# GridCraft's crates require 1.95.
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/larsbrubaker/Cellwell"
+publish = false
+
+[workspace.dependencies]
+agg-gui = { version = "0.9.0", features = ["clipboard"] }
+agg-gui-shell = "0.11.0"
+# GridCraft's engine at a fixed revision: its crates are not on crates.io and change daily.
+gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "04a1d839658321eb0aececfcdccc437fe0491cec" }
+serde_json = "1"
+
+# Inside the rust-apps superproject, its `.cargo/config.toml` swaps in the local agg-gui; a clone
+# on its own builds with the releases above.
+[patch.crates-io]
+# craft-pdf (under the engine) calls into craft-libs' vendored hayro crates. A dependency's own
+# [patch] does not apply here, so GridCraft's is repeated, at the revision GridCraft uses.
+hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436", version = "=0.3.0" }
+
+# Both dev sections are needed: agg-gui's generic drawing code is compiled into the calling
+# crate and takes that crate's opt-level.
+[profile.dev]
+opt-level = 1
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16

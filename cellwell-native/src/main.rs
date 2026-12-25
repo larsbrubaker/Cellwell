@@ -1,0 +1,129 @@
+//! # Desktop shell for cellwell
+//!
+//! agg-gui-shell owns the window, input and GPU; this crate opens what the command line names.
+//!
+//! `cellwell [FILE | --sample sales|budget|grades | --rows N]`
+//!
+//! `CELLWELL_SCREENSHOT=out.png` draws one picture and exits. `CELLWELL_BENCH=N` scrolls for N
+//! frames as fast as the GPU takes them, prints the frame times and exits.
+
+mod bench;
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use agg_gui::App;
+use agg_gui_shell::wgpu::PresentMode;
+use agg_gui_shell::{
+    Frame, RedrawPolicy, ShellConfig, ShellControl, ShellError, ShellHost, WgpuGfxCtx, run,
+};
+use cellwell_core::{Book, FontBook, SharedBook, build_app, share};
+
+const USAGE: &str = "usage: cellwell [FILE | --sample sales|budget|grades | --rows N]";
+
+struct Host {
+    book: SharedBook,
+    bench: Option<bench::Bench>,
+}
+
+impl ShellHost for Host {
+    fn on_frame(&mut self, app: &mut App, frame: &Frame) {
+        if let Some(bench) = &mut self.bench {
+            bench.frame(app, frame);
+        }
+    }
+
+    fn paint(&mut self, app: &mut App, ctx: &mut WgpuGfxCtx, frame: &Frame) {
+        let start = std::time::Instant::now();
+        agg_gui_shell::default_paint(app, ctx, frame);
+        if let Some(bench) = &mut self.bench {
+            bench.painted(start.elapsed());
+        }
+    }
+
+    fn on_idle(&mut self, _app: &mut App, control: &mut ShellControl<'_>) {
+        if self.bench.as_ref().is_some_and(|b| b.finished()) {
+            control.request_exit();
+        }
+    }
+
+    fn on_open_files(&mut self, _app: &mut App, paths: Vec<PathBuf>) {
+        if let Some(path) = paths.first() {
+            self.book.borrow_mut().open(path);
+            agg_gui::animation::request_draw();
+        }
+    }
+
+    fn on_exit(&mut self, _app: &mut App) {
+        if let Some(bench) = &self.bench {
+            println!("{}", bench.report());
+        }
+    }
+}
+
+fn book_from(args: &[String]) -> Result<Book, String> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args[..] {
+        [] => Ok(Book::new()),
+        ["--sample", name] => Book::sample(name).ok_or_else(|| format!("no sample {name:?}")),
+        ["--rows", n] => {
+            let rows = n.parse().map_err(|_| format!("not a row count: {n:?}"))?;
+            Ok(Book::large(rows))
+        }
+        [path] if !path.starts_with('-') => {
+            let mut book = Book::new();
+            if book.open(Path::new(path)) {
+                Ok(book)
+            } else {
+                Err(book
+                    .message
+                    .unwrap_or_else(|| "it could not be opened".into()))
+            }
+        }
+        _ => Err(USAGE.to_string()),
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let book = match book_from(&args) {
+        Ok(book) => book,
+        Err(message) => {
+            eprintln!("cellwell: {message}");
+            return ExitCode::from(2);
+        }
+    };
+    let title = book.doc().map_or_else(
+        || "Cellwell".into(),
+        |d| format!("{} - Cellwell", d.display_title()),
+    );
+    let mut config = ShellConfig::new(title)
+        .with_logical_size(1280.0, 800.0)
+        .with_min_logical_size(400.0, 300.0);
+    if let Ok(path) = std::env::var("CELLWELL_SCREENSHOT") {
+        config = config.with_screenshot(path, 8);
+    }
+    let bench = std::env::var("CELLWELL_BENCH")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .map(bench::Bench::new);
+    if bench.is_some() {
+        // Not held to the display's refresh, so the times are the work's.
+        config = config
+            .with_present_mode(PresentMode::Immediate)
+            .with_redraw_policy(RedrawPolicy::Continuous);
+    }
+    let book = share(book);
+    let result: Result<(), ShellError> = run(config, move |_init| {
+        let app = build_app(book.clone(), Arc::new(FontBook::system()));
+        Ok((app, Host { book, bench }))
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("cellwell: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

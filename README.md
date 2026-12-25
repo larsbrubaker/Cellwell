@@ -1,0 +1,57 @@
+# Cellwell
+
+![Cellwell showing a sales workbook](readme_hero.png)
+
+A spreadsheet drawn entirely with [agg-gui](https://github.com/larsbrubaker/agg-gui). It exists to
+show what agg-gui can do in a demanding app, and to find what it still lacks.
+
+Workbooks, formulas and XLSX files are handled by the engine of
+[GridCraft](https://github.com/storytold/gridcraft) (MIT OR Apache-2.0), used unmodified. This
+project is not affiliated with GridCraft.
+
+Early days: it opens, scrolls, selects, edits and recalculates. **It cannot save yet.**
+
+## Run
+
+You need Rust; the right version is picked up from `rust-toolchain.toml`.
+
+```
+cargo run --release -- file.xlsx
+cargo run --release -- --sample sales      # or budget, grades
+cargo run --release -- --rows 200000       # a made-up sheet, 20 columns wide
+```
+
+A file can also be dropped on the window.
+
+| Keys | |
+| --- | --- |
+| Type, F2 or double-click | edit; Enter, Tab or a click elsewhere commits, Escape cancels |
+| Arrows, Page Up/Down, Home, End | move; with Shift extend, with Cmd/Ctrl jump |
+| Cmd/Ctrl + C, X, V, Z, Y, A | copy, cut, paste, undo, redo, select all |
+
+`CELLWELL_SCREENSHOT=out.png` draws one picture and exits; `CELLWELL_BENCH=400` scrolls that
+many frames and prints their times. `cargo test --release` drives the whole app without a window.
+
+## Not drawn yet
+
+Charts, pictures, sparklines, filter buttons, hatched fills (shown as a blend), stacked text,
+comments and right-to-left sheets. Columns cannot be resized.
+
+## What agg-gui lacks for this
+
+Found while building; the fixes belong in agg-gui.
+
+- **Editing several lines in a cell.** `TextField` keeps line breaks but cannot show or type them.
+- **Starting an IME from the grid.** Composed input (Japanese, Chinese) needs a focused text
+  field, so the first keystroke on a selected cell cannot begin a composition.
+- **A reusable data grid**: two-way virtual scrolling, frozen panes and merged cells, all written
+  here by hand.
+- **Smaller scroll bar issues.** `ScrollbarAxis::page_at` checks only the position along the track,
+  so a caller that does not also check `pos_in_hover` pages on any click. Offsets are rounded to
+  whole pixels.
+- **Right-to-left layout, and screen-reader support for tables.**
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The GridCraft engine is a dependency under its own licence (MIT OR
+Apache-2.0).
