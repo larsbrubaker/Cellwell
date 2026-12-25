@@ -27,7 +27,7 @@ pub struct Book {
     /// What the last refused command said, until the next one succeeds.
     pub message: Option<String>,
     /// The text of the open cell editor, which the formula strip shows as it is typed.
-    pub draft: Option<Rc<RefCell<String>>>,
+    pub draft: Option<Rc<RefCell<agg_gui::TextEditState>>>,
 }
 
 impl Default for Book {

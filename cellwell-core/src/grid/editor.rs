@@ -1,26 +1,31 @@
-//! Typing in a cell. The editor is an agg-gui `TextField` placed over the cell as the grid's
+//! Typing in a cell. The editor is an agg-gui `TextArea` placed over the cell as the grid's
 //! only child. The grid sees its keys first ([`Widget::preview_event`]) and takes the ones that
-//! finish the edit: Enter, Tab, Escape, and the arrows when the edit began by typing.
+//! finish the edit: Enter (Alt+Enter is a line break), Tab, Escape, and the arrows when the edit began by typing.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use agg_gui::text::measure_advance;
-use agg_gui::{
-    Color, Event, EventResult, Font, Insets, Key, Modifiers, Rect, Size, TextField, Widget,
-    widgets::TextFieldTheme,
-};
+use agg_gui::text::{TextMetrics, measure_advance, measure_text_metrics};
+use agg_gui::widgets::{TextArea, TextFieldTheme};
+use agg_gui::{Color, Event, EventResult, Font, Key, Modifiers, Rect, Size, TextEditState, Widget};
 use gridcraft_engine::core::{CellRef, RangeRef};
+use gridcraft_engine::model::{Alignment, VAlign};
 use serde_json::json;
 
-use super::{ACCENT, EDITOR_FOCUS, GRID_FOCUS, Grid};
+use super::{BAR_ROOM, EDITOR_FOCUS, GRID_FOCUS, Grid};
 use crate::fonts::PX_PER_POINT;
+use crate::geometry::Area;
+use crate::look::PAD;
+
+/// How far the outline reaches into the cell.
+const OUTLINE: f64 = 1.0;
 
 pub(super) struct Edit {
     sheet: usize,
     cell: CellRef,
-    text: Rc<RefCell<String>>,
+    /// Text and caret, shared with the `TextArea`.
+    state: Rc<RefCell<TextEditState>>,
     /// The cell's text when the edit began; committing it unchanged is no edit.
     original: String,
     /// Began by typing over the cell: arrow keys then finish the edit instead of moving the
@@ -28,6 +33,17 @@ pub(super) struct Edit {
     typed_over: bool,
     font: Arc<Font>,
     size: f64,
+    metrics: TextMetrics,
+    align: Alignment,
+    /// How many lines the text took when the editor opened.
+    opened_lines: Option<f64>,
+    /// The white box the grid paints behind the text.
+    pub(super) area: Area,
+}
+
+/// The `TextArea`'s own padding. With the outline beside it, text starts where the cell's does.
+fn inner_pad(zoom: f64) -> f64 {
+    (PAD * zoom - OUTLINE).max(0.0)
 }
 
 /// Where to go after an edit.
@@ -62,56 +78,70 @@ impl Grid {
             let Some((wb, sheet)) = book.workbook().zip(book.sheet()) else {
                 return;
             };
-            let style = wb.styles.get(sheet.style_id(cell)).font.clone();
+            let style = wb.styles.get(sheet.style_id(cell)).clone();
             (key.sheet, cell, book.edit_text(cell), style)
         };
         let zoom = self.lines.as_ref().map_or(1.0, |l| l.2.zoom);
-        let font = Arc::clone(self.fonts.face(&style.name, style.bold, style.italic));
-        let size = f64::from(style.size) * PX_PER_POINT * zoom;
-        let text = Rc::new(RefCell::new(typed.unwrap_or(&original).to_string()));
+        let font = Arc::clone(self.fonts.face(
+            &style.font.name,
+            style.font.bold,
+            style.font.italic,
+        ));
+        let size = f64::from(style.font.size) * PX_PER_POINT * zoom;
+        let metrics = measure_text_metrics(&font, "Ag", size);
+        // One spelling of a line break, the editor's.
+        let original = original.replace("\r\n", "\n").replace('\r', "\n");
+        let text = typed.unwrap_or(&original).to_string();
+        let end = text.len();
+        let state = Rc::new(RefCell::new(TextEditState {
+            text,
+            cursor: end,
+            anchor: end,
+            ..TextEditState::default()
+        }));
 
-        let field = TextField::new(Arc::clone(&font))
-            .with_text(text.borrow().clone())
-            .with_text_cell(Rc::clone(&text))
+        // Frameless: the grid paints the box, which is the cell grown to fit the text.
+        let mut field = TextArea::new(Arc::clone(&font))
+            .with_edit_state(Rc::clone(&state))
+            .with_hint_text("")
             .with_font_size(size)
-            .with_padding(crate::look::PAD * zoom + 1.0)
-            .with_text_insets(Insets::ZERO)
+            .with_line_spacing(metrics.line_height / size)
+            .with_padding(inner_pad(zoom))
+            .with_frame(false)
             .with_focus_id(EDITOR_FOCUS)
             .with_theme(TextFieldTheme {
-                background: Some(Color::white()),
-                background_hovered: Some(Color::white()),
-                background_focused: Some(Color::white()),
                 text_color: Some(Color::black()),
                 text_color_focused: Some(Color::black()),
-                border_color: Some(ACCENT),
-                border_color_hovered: Some(ACCENT),
                 ..TextFieldTheme::default()
             });
-        self.book.borrow_mut().draft = Some(Rc::clone(&text));
+        self.book.borrow_mut().draft = Some(Rc::clone(&state));
         self.book.borrow_mut().message = None;
         self.edit = Some(Edit {
             sheet,
             cell,
-            text,
+            state,
             original,
             typed_over: typed.is_some(),
             font,
             size,
+            metrics,
+            align: style.align,
+            opened_lines: None,
+            area: Area::default(),
         });
-        let mut field: Box<dyn Widget> = Box::new(field);
         // The app moves the keyboard here at the next layout. Keys typed before then are passed
         // on by the grid, and a field that is not focused would drop them.
         field.on_event(&Event::FocusGained);
-        self.children = vec![field];
+        self.children = vec![Box::new(field)];
         self.place_editor();
         agg_gui::focus::request_focus(EDITOR_FOCUS);
         agg_gui::animation::request_draw();
     }
 
-    /// Puts the editor over its cell, widened to the right for long text.
+    /// Puts the editor over its cell, grown to the right for long lines and down for more of
+    /// them. A cell that wraps its text keeps its width. What does not fit the window scrolls.
     pub(super) fn place_editor(&mut self) {
         let Some(edit) = &self.edit else { return };
-        let wide = measure_advance(&edit.font, &edit.text.borrow(), edit.size) + edit.size;
         let range = self
             .book
             .borrow()
@@ -119,20 +149,79 @@ impl Grid {
             .and_then(|s| s.merge_at(edit.cell))
             .unwrap_or(RangeRef::cell(edit.cell));
         let Some(view) = self.view() else { return };
+        let (cells, height) = (view.cells(), view.height);
+        let pad = inner_pad(view.lines.zoom);
         let mut area = view.range(range);
-        area.right = area
-            .right
-            .max((area.left + wide).min(view.width - 2.0))
-            .max(area.left + 1.0);
+        {
+            let state = edit.state.borrow();
+            if !edit.align.wrap || state.text.starts_with('=') {
+                let widest = state
+                    .text
+                    .split('\n')
+                    .map(|line| measure_advance(&edit.font, line, edit.size))
+                    .fold(0.0, f64::max);
+                // Room for the caret and the next letter.
+                let wide = (area.left + widest + edit.size + 2.0 * PAD).min(cells.right - BAR_ROOM);
+                area.right = area.right.max(wide);
+            }
+        }
+        area.right = area.right.max(area.left + 24.0);
+
+        let Some(field) = self.children.first_mut() else {
+            return;
+        };
+        let width = area.width() - 1.0 - 2.0 * OUTLINE;
+        // Laid out once for the number of lines, then at the height they take.
+        field.layout(Size::new(width, area.height()));
+        let lines = field
+            .as_any()
+            .and_then(|f| f.downcast_ref::<TextArea>())
+            .map_or(1, TextArea::visual_line_count)
+            .max(1) as f64;
+        let line = edit.metrics.line_height;
+        let block = line * lines;
+        // Where the cell itself draws the text, so that opening the editor does not move it. A
+        // line box is taller than its letters by `lead`, half above them and half below.
+        let lead = line - (edit.metrics.ascent + edit.metrics.descent);
+        let slack = |block: f64| area.height() - 2.0 - (block - lead);
+        // Text that does not quite fit its row starts a little above it, as in the cell. Text far
+        // too tall, and lines added since, grow the box down instead.
+        let opened = slack(line * edit.opened_lines.unwrap_or(lines));
+        let above = if opened > -line / 2.0 {
+            opened.min(0.0)
+        } else {
+            0.0
+        };
+        let slack = slack(block).max(above);
+        let first = match edit.align.v {
+            VAlign::Top => 0.0,
+            VAlign::Bottom => slack,
+            _ => slack / 2.0,
+        };
+        let mut top = area.top + 1.0 + first - lead / 2.0;
+        let end = top + block - lead / 2.0 + 1.0;
+        let grown = end > area.bottom + 0.01;
+        area.bottom = area.bottom.max(end);
+        // Near the bottom of the window it grows upwards instead.
+        let over = (area.bottom - (cells.bottom - BAR_ROOM)).max(0.0);
+        let up = over.min((area.top - cells.top).max(0.0));
+        if grown {
+            area.top -= up;
+            top -= up;
+            area.bottom = (area.bottom - up).min(cells.bottom.max(area.top + line + 2.0));
+        }
+        let bottom = (top + block).min(area.bottom + lead / 2.0).max(top + line);
         let bounds = Rect::new(
-            area.left - 1.0,
-            view.height - area.bottom - 1.0,
-            area.width() + 2.0,
-            area.height() + 2.0,
+            area.left + OUTLINE,
+            height - bottom - pad,
+            width,
+            bottom - top + 2.0 * pad,
         );
-        if let Some(field) = self.children.first_mut() {
-            field.layout(Size::new(bounds.width, bounds.height));
-            field.set_bounds(bounds);
+        field.layout(Size::new(bounds.width, bounds.height));
+        field.set_bounds(bounds);
+        if let Some(edit) = &mut self.edit {
+            edit.area = area;
+            edit.opened_lines.get_or_insert(lines);
         }
     }
 
@@ -148,7 +237,7 @@ impl Grid {
     /// editor stays open with the reason in the formula strip.
     pub(super) fn commit_edit(&mut self, after: After) -> bool {
         if let Some(edit) = &self.edit {
-            let text = edit.text.borrow().clone();
+            let text = edit.state.borrow().text.clone();
             if text != edit.original && !self.book.borrow_mut().enter(edit.sheet, edit.cell, &text)
             {
                 agg_gui::animation::request_draw();
@@ -204,7 +293,8 @@ impl Grid {
         let arrows = self.edit.as_ref().is_some_and(|e| e.typed_over)
             && !(mods.shift || mods.ctrl || mods.meta || mods.alt);
         let after = match key {
-            Key::Enter if mods.alt => return self.insert_line_break(),
+            // The editor's own Enter: a line break.
+            Key::Enter if mods.alt => return EventResult::Ignored,
             Key::Enter => After::Move {
                 dr: if mods.shift { -1 } else { 1 },
                 dc: 0,
@@ -229,14 +319,6 @@ impl Grid {
             }
         };
         self.commit_edit(after);
-        EventResult::Consumed
-    }
-
-    fn insert_line_break(&mut self) -> EventResult {
-        // `TextField` is a one-line editor, so a break can be kept but not typed yet.
-        self.book.borrow_mut().message =
-            Some("Line breaks can't be typed in a cell yet.".to_string());
-        agg_gui::animation::request_draw();
         EventResult::Consumed
     }
 }

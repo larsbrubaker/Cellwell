@@ -3,7 +3,8 @@
 
 use std::sync::Arc;
 
-use agg_gui::{App, Framebuffer, GfxCtx, Key, Modifiers, MouseButton, Size};
+use agg_gui::{App, Framebuffer, GfxCtx, Key, Modifiers, MouseButton, Rect, Size, Widget};
+use cellwell_core::geometry::Lines;
 use cellwell_core::{Book, FontBook, Grid, SharedBook, build_app, share};
 use gridcraft_engine::core::CellRef;
 use serde_json::json;
@@ -80,6 +81,34 @@ impl Rig {
             .as_any_mut()
             .and_then(|w| w.downcast_mut())
             .expect("the grid is the middle strip")
+    }
+
+    /// Where the open editor is, in the grid.
+    fn editor(&mut self) -> Rect {
+        self.grid().children()[0].bounds()
+    }
+
+    /// The first and last pixel rows with dark letters in column B, whose text starts at x 101.
+    /// The letters end before x 118, and the caret comes after them.
+    fn ink(&self) -> (usize, usize) {
+        let pixels = self.pixels.pixels_flipped();
+        let width = SIZE.width as usize;
+        let dark = |y: &usize| {
+            (101..116).any(|x| {
+                let i = (y * width + x) * 4;
+                // By average: subpixel text has coloured edges.
+                pixels[i..i + 3].iter().map(|c| u32::from(*c)).sum::<u32>() < 3 * 150
+            })
+        };
+        let mut rows = (72..300).filter(dark);
+        let first = rows.next().expect("some text");
+        (first, rows.next_back().unwrap_or(first))
+    }
+
+    fn row_height(&self, row: u32) -> f64 {
+        let book = self.book.borrow();
+        let lines = Lines::of(book.sheet().expect("a sheet"));
+        lines.rows.start(row + 1) - lines.rows.start(row)
     }
 
     fn selected(&self) -> String {
@@ -169,16 +198,114 @@ fn escape_drops_an_edit_and_f2_keeps_the_text() {
     assert_eq!(rig.text("A1"), "keep!");
 }
 
-/// A one-line field must not cost a cell its line breaks.
+const ALT: Modifiers = Modifiers { alt: true, ..NONE };
+
 #[test]
-fn editing_a_cell_keeps_its_line_breaks() {
+fn alt_enter_types_a_line_break_and_the_cell_shows_both_lines() {
+    let mut rig = Rig::new(Book::new());
+    let cell = CellRef::new(0, 0);
+    let before = rig.row_height(0);
+    rig.type_text("one");
+    rig.key(Key::Enter, ALT);
+    assert!(rig.grid().is_editing());
+    rig.type_text("two");
+    rig.key(Key::Enter, NONE);
+    assert_eq!(rig.book.borrow().edit_text(cell), "one\ntwo");
+    assert!(
+        rig.row_height(0) > before * 1.5,
+        "the row grows to two lines"
+    );
+    rig.key(Key::Char('z'), CTRL);
+    assert_eq!(rig.book.borrow().edit_text(cell), "");
+}
+
+/// Also before the editor has the keyboard, as with fast typing.
+#[test]
+fn alt_enter_works_before_the_next_frame() {
+    let mut rig = Rig::new(Book::new());
+    rig.key_only(Key::Char('a'), NONE);
+    rig.key_only(Key::Enter, ALT);
+    rig.key_only(Key::Char('b'), NONE);
+    rig.key_only(Key::Enter, NONE);
+    rig.frame();
+    assert_eq!(rig.book.borrow().edit_text(CellRef::new(0, 0)), "a\nb");
+}
+
+#[test]
+fn editing_reaches_every_line_of_a_cell() {
     let mut rig = Rig::new(Book::new());
     rig.set("A1", "one\ntwo");
     rig.key(Key::F(2), NONE);
     rig.type_text("!");
+    rig.key(Key::ArrowUp, NONE);
+    assert!(rig.grid().is_editing(), "F2 leaves the arrows to the text");
+    rig.key(Key::End, NONE);
+    rig.type_text("?");
     rig.key(Key::Enter, NONE);
     let text = rig.book.borrow().edit_text(CellRef::new(0, 0));
-    assert_eq!(text, "one\ntwo!");
+    assert_eq!(text, "one?\ntwo!");
+}
+
+/// Opening a cell and leaving it is no edit, however its line breaks are spelled.
+#[test]
+fn an_unchanged_edit_adds_no_undo_step() {
+    let mut rig = Rig::new(Book::new());
+    rig.set("A1", "one\r\ntwo");
+    let revision = rig.book.borrow().key().revision;
+    rig.key(Key::F(2), NONE);
+    rig.key(Key::Enter, NONE);
+    let text = rig.book.borrow().edit_text(CellRef::new(0, 0));
+    assert_eq!(text.replace('\r', ""), "one\ntwo");
+    rig.key(Key::Char('z'), CTRL);
+    assert_eq!(rig.text("A1"), "", "undo takes back the entry before it");
+    assert!(rig.book.borrow().key().revision >= revision);
+}
+
+/// Opening the editor must not make the text jump.
+#[test]
+fn the_text_stays_where_it_was_when_the_editor_opens() {
+    let mut rig = Rig::new(Book::new());
+    for text in ["Hx", "Hx\nHx\nHx"] {
+        rig.set("B2", text);
+        let (x, y) = at(1.0, 1.0);
+        rig.click(x, y, NONE);
+        let cell = rig.ink();
+        rig.key(Key::F(2), NONE);
+        let editor = rig.ink();
+        rig.key(Key::Escape, NONE);
+        assert!(
+            cell.0.abs_diff(editor.0) <= 1 && cell.1.abs_diff(editor.1) <= 1,
+            "{text:?}: {cell:?} became {editor:?}"
+        );
+    }
+}
+
+/// The editor grows with its text, and near the window's bottom edge it grows upwards.
+#[test]
+fn the_editor_stays_inside_the_window() {
+    let mut rig = Rig::new(Book::new());
+    for row in [0.0, 24.0] {
+        let (x, y) = at(1.0, row);
+        rig.click(x, y, NONE);
+        rig.type_text("x");
+        let one = rig.editor();
+        for _ in 0..5 {
+            rig.key(Key::Enter, ALT);
+        }
+        let six = rig.editor();
+        assert!(six.height > one.height * 4.0, "{one:?} to {six:?}");
+        assert!(six.y >= 0.0, "row {row}: {six:?}");
+        for _ in 0..60 {
+            rig.key(Key::Enter, ALT);
+        }
+        let many = rig.editor();
+        let room = rig.grid().bounds().height;
+        assert!(
+            many.y >= -2.0 && many.y + many.height <= room,
+            "{many:?} in {room}"
+        );
+        rig.key(Key::Escape, NONE);
+    }
 }
 
 #[test]
@@ -239,11 +366,6 @@ fn switching_sheets_commits_to_the_sheet_being_edited() {
     rig.frame();
     rig.type_text("first");
     rig.click(100.0, 590.0, NONE);
-    eprintln!(
-        "DBG tab {} {:?}",
-        rig.book.borrow().key().sheet,
-        rig.book.borrow().message
-    );
     rig.frame();
     assert_eq!(
         rig.book.borrow().key().sheet,

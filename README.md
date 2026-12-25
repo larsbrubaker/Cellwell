@@ -26,6 +26,7 @@ A file can also be dropped on the window.
 | Keys | |
 | --- | --- |
 | Type, F2 or double-click | edit; Enter, Tab or a click elsewhere commits, Escape cancels |
+| Alt/Option + Enter | a line break in the cell |
 | Arrows, Page Up/Down, Home, End | move; with Shift extend, with Cmd/Ctrl jump |
 | Cmd/Ctrl + C, X, V, Z, Y, A | copy, cut, paste, undo, redo, select all |
 
@@ -41,7 +42,6 @@ comments and right-to-left sheets. Columns cannot be resized.
 
 Found while building; the fixes belong in agg-gui.
 
-- **Editing several lines in a cell.** `TextField` keeps line breaks but cannot show or type them.
 - **Starting an IME from the grid.** Composed input (Japanese, Chinese) needs a focused text
   field, so the first keystroke on a selected cell cannot begin a composition.
 - **A reusable data grid**: two-way virtual scrolling, frozen panes and merged cells, all written

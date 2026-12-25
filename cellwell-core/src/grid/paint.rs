@@ -165,6 +165,12 @@ impl Grid {
                 });
             }
             freeze_lines(&mut p, &view);
+            if let Some(edit) = &self.edit {
+                let a = edit.area;
+                let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
+                p.fill(a, Color::white());
+                p.frame(a, 2.0, ACCENT);
+            }
         }
         self.looks = looks;
     }

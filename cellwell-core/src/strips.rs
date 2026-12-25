@@ -83,7 +83,7 @@ impl Widget for FormulaStrip {
         let cell = book.selection().active;
         let (text, color) = match (&book.message, &book.draft) {
             (Some(message), _) => (message.clone(), ERROR),
-            (None, Some(draft)) => (draft.borrow().clone(), TEXT),
+            (None, Some(draft)) => (draft.borrow().text.clone(), TEXT),
             (None, None) => (book.edit_text(cell), TEXT),
         };
         // One line: a cell can hold thousands of characters and line breaks.

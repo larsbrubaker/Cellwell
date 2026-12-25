@@ -3,7 +3,7 @@
 //! - this file: the widget itself, its scroll position and its layout.
 //! - [`paint`] does the drawing.
 //! - [`input`] handles the pointer and keyboard.
-//! - [`editor`] handles typing in a cell (an agg-gui `TextField` placed over it).
+//! - [`editor`] handles typing in a cell (an agg-gui `TextArea` placed over it).
 
 mod editor;
 mod input;
