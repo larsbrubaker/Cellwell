@@ -1,59 +1,62 @@
-//! Where rows and columns are on screen.
+//! A sheet's rows and columns for [`agg_gui::grid`], which works out where they are on screen:
+//! zoom, scrolling, frozen panes and hidden lines.
 //!
-//! Coordinates here are logical pixels from the grid's **top-left**, Y down, because rows count
-//! down; [`crate::grid`]'s painter turns them over into agg-gui's Y-up space in one place. The
-//! grid has up to four panes: frozen or scrolled rows, by frozen or scrolled columns.
+//! Here is only what is the sheet's own: the sizes, read from GridCraft's index, how far the
+//! scroll bars reach, and the way between the engine's cells and agg-gui's. Coordinates are
+//! logical pixels from the grid's **top-left**, Y down; [`crate::grid`]'s painter turns them over
+//! into agg-gui's Y-up space in one place.
 
-use agg_gui::Point;
+use agg_gui::grid::{CellPos, CellRange, GridView, LineSizes};
 use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use gridcraft_engine::model::{LineIndex, Sheet};
 
-/// A rectangle with Y down.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Area {
-    pub left: f64,
-    pub top: f64,
-    pub right: f64,
-    pub bottom: f64,
+/// The sizes of a sheet's rows, or of its columns.
+pub struct SheetLines {
+    index: LineIndex,
+    count: u32,
 }
 
-impl Area {
-    pub fn new(left: f64, top: f64, right: f64, bottom: f64) -> Self {
-        Self {
-            left,
-            top,
-            right,
-            bottom,
+impl SheetLines {
+    /// `line` for the engine, which counts in `u32`; the end of the sheet for any past it.
+    fn clamped(&self, line: usize) -> u32 {
+        u32::try_from(line).map_or(self.count, |l| l.min(self.count))
+    }
+}
+
+impl LineSizes for SheetLines {
+    fn count(&self) -> usize {
+        self.count as usize
+    }
+
+    fn start(&self, line: usize) -> f64 {
+        self.index.start(self.clamped(line))
+    }
+
+    fn size(&self, line: usize) -> f64 {
+        self.start(line.saturating_add(1)) - self.start(line)
+    }
+
+    fn at(&self, pos: f64) -> Option<usize> {
+        if !(pos >= 0.0 && pos < self.total()) {
+            return None;
         }
+        // The engine gives the first line for 0, also when that is hidden.
+        self.next_sized(self.index.at(pos) as usize)
     }
-    pub fn width(&self) -> f64 {
-        self.right - self.left
-    }
-    pub fn height(&self) -> f64 {
-        self.bottom - self.top
-    }
-    pub fn is_empty(&self) -> bool {
-        self.right <= self.left || self.bottom <= self.top
-    }
-    pub fn contains(&self, p: Point) -> bool {
-        p.x >= self.left && p.x < self.right && p.y >= self.top && p.y < self.bottom
-    }
-    pub fn intersect(&self, o: &Area) -> Area {
-        Area::new(
-            self.left.max(o.left),
-            self.top.max(o.top),
-            self.right.min(o.right),
-            self.bottom.min(o.bottom),
-        )
+
+    fn next_sized(&self, line: usize) -> Option<usize> {
+        let found = self.index.next_visible(self.clamped(line))?;
+        Some(found as usize)
     }
 }
 
 /// The sizes of a sheet's rows and columns, indexed for fast lookup. Rebuilt when the sheet
 /// changes, since building walks every row that has its own height.
 pub struct Lines {
-    pub rows: LineIndex,
-    pub cols: LineIndex,
+    pub rows: SheetLines,
+    pub cols: SheetLines,
     pub used: Option<RangeRef>,
+    /// Frozen rows and columns.
     pub freeze: (u32, u32),
     pub zoom: f64,
 }
@@ -61,8 +64,14 @@ pub struct Lines {
 impl Lines {
     pub fn of(sheet: &Sheet) -> Self {
         Self {
-            rows: LineIndex::new(&sheet.rows, sheet.default_row_height, MAX_ROWS),
-            cols: LineIndex::new(&sheet.cols, sheet.default_col_width, MAX_COLS),
+            rows: SheetLines {
+                index: LineIndex::new(&sheet.rows, sheet.default_row_height, MAX_ROWS),
+                count: MAX_ROWS,
+            },
+            cols: SheetLines {
+                index: LineIndex::new(&sheet.cols, sheet.default_col_width, MAX_COLS),
+                count: MAX_COLS,
+            },
             used: sheet.used_range(),
             freeze: sheet.freeze.unwrap_or((0, 0)),
             zoom: (f64::from(sheet.zoom) / 100.0).clamp(0.1, 4.0),
@@ -70,205 +79,52 @@ impl Lines {
     }
 }
 
-/// Part of the grid that scrolls as one: its rows, its columns, and where it is drawn.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pane {
-    pub rows: (u32, u32),
-    pub cols: (u32, u32),
-    pub clip: Area,
-}
-
 /// One frame's view of the sheet.
-pub struct View<'a> {
-    pub lines: &'a Lines,
-    pub width: f64,
-    pub height: f64,
-    /// Scrolled distance in screen pixels, already on whole device pixels.
-    pub scroll: (f64, f64),
-    pub header_w: f64,
-    pub header_h: f64,
-    /// Device pixels per logical pixel, which edges are rounded to.
-    pub scale: f64,
+pub type View<'a> = GridView<'a, SheetLines, SheetLines>;
+
+/// The engine's cell as agg-gui's.
+pub fn pos(cell: CellRef) -> CellPos {
+    CellPos::new(cell.row as usize, cell.col as usize)
 }
 
-impl View<'_> {
-    fn snap(&self, v: f64) -> f64 {
-        (v * self.scale).round() / self.scale
-    }
-    fn col_start(&self, col: u32) -> f64 {
-        self.lines.cols.start(col) * self.lines.zoom
-    }
-    fn row_start(&self, row: u32) -> f64 {
-        self.lines.rows.start(row) * self.lines.zoom
-    }
-    pub fn frozen_w(&self) -> f64 {
-        self.snap(self.col_start(self.lines.freeze.1))
-    }
-    pub fn frozen_h(&self) -> f64 {
-        self.snap(self.row_start(self.lines.freeze.0))
-    }
-    /// The area that holds cells (all but the headers).
-    pub fn cells(&self) -> Area {
-        Area::new(self.header_w, self.header_h, self.width, self.height)
-    }
-    /// The part of [`cells`](Self::cells) that scrolls.
-    pub fn scrolled(&self) -> Area {
-        Area::new(
-            self.header_w + self.frozen_w(),
-            self.header_h + self.frozen_h(),
-            self.width,
-            self.height,
-        )
-    }
+/// The engine's range as agg-gui's.
+pub fn block(range: RangeRef) -> CellRange {
+    CellRange::new(pos(range.start), pos(range.end))
+}
 
-    /// The left edge of `col` when it is laid out with `beside` (in the same pane): the far edge
-    /// of the last frozen column is not where the next, scrolled, column starts.
-    fn col_edge(&self, col: u32, beside: u32) -> f64 {
-        let at = self.col_start(col);
-        self.header_w
-            + if beside < self.lines.freeze.1 {
-                self.snap(at)
-            } else {
-                self.snap(at) - self.scroll.0
-            }
-    }
-    fn row_edge(&self, row: u32, beside: u32) -> f64 {
-        let at = self.row_start(row);
-        self.header_h
-            + if beside < self.lines.freeze.0 {
-                self.snap(at)
-            } else {
-                self.snap(at) - self.scroll.1
-            }
-    }
-    pub fn col_span(&self, col: u32) -> (f64, f64) {
-        (self.col_edge(col, col), self.col_edge(col + 1, col))
-    }
-    pub fn row_span(&self, row: u32) -> (f64, f64) {
-        (self.row_edge(row, row), self.row_edge(row + 1, row))
-    }
-    pub fn cell(&self, c: CellRef) -> Area {
-        self.range(RangeRef::cell(c))
-    }
-    pub fn range(&self, r: RangeRef) -> Area {
-        let (left, _) = self.col_span(r.start.col);
-        let (_, right) = self.col_span(r.end.col);
-        let (top, _) = self.row_span(r.start.row);
-        let (_, bottom) = self.row_span(r.end.row);
-        Area::new(left, top, right, bottom)
-    }
+/// agg-gui's cell as the engine's. It comes from a view of the sheet, so it is on the sheet.
+pub fn cell_ref(pos: CellPos) -> CellRef {
+    CellRef::new(pos.row as u32, pos.col as u32)
+}
 
-    pub fn col_at(&self, x: f64) -> u32 {
-        let x = (x - self.header_w).max(0.0);
-        let x = if x < self.frozen_w() {
-            x
-        } else {
-            x + self.scroll.0
-        };
-        self.lines.cols.at(x / self.lines.zoom).min(MAX_COLS - 1)
-    }
-    pub fn row_at(&self, y: f64) -> u32 {
-        let y = (y - self.header_h).max(0.0);
-        let y = if y < self.frozen_h() {
-            y
-        } else {
-            y + self.scroll.1
-        };
-        self.lines.rows.at(y / self.lines.zoom).min(MAX_ROWS - 1)
-    }
-    pub fn cell_at(&self, p: Point) -> CellRef {
-        CellRef::new(self.row_at(p.y), self.col_at(p.x))
-    }
-
-    /// The panes with anything to draw, scrolled part first.
-    pub fn panes(&self) -> Vec<Pane> {
-        let cells = self.cells();
-        let scrolled = self.scrolled();
-        let (fr, fc) = self.lines.freeze;
-        let mut rows = Vec::new();
-        let mut cols = Vec::new();
-        if !(Area {
-            left: 0.0,
-            right: 1.0,
-            ..scrolled
-        })
-        .is_empty()
-        {
-            let first = self.row_at(scrolled.top).max(fr);
-            rows.push(((first, self.row_at(self.height)), scrolled.top, self.height));
-        }
-        if fr > 0 {
-            rows.push(((0, fr - 1), cells.top, scrolled.top.min(self.height)));
-        }
-        if scrolled.width() > 0.0 {
-            let first = self.col_at(scrolled.left).max(fc);
-            cols.push(((first, self.col_at(self.width)), scrolled.left, self.width));
-        }
-        if fc > 0 {
-            cols.push(((0, fc - 1), cells.left, scrolled.left.min(self.width)));
-        }
-        let mut panes = Vec::new();
-        for &(r, top, bottom) in &rows {
-            for &(c, left, right) in &cols {
-                panes.push(Pane {
-                    rows: r,
-                    cols: c,
-                    clip: Area::new(left, top, right, bottom),
-                });
-            }
-        }
-        panes
-    }
-
-    /// The scroll position that shows all of `r` (its start, when it does not fit), moving as
-    /// little as possible. Frozen rows and columns are always in view.
-    pub fn scroll_to(&self, r: RangeRef) -> (f64, f64) {
-        let area = self.range(r);
-        let view = self.scrolled();
-        let shift = |start: f64, end: f64, lo: f64, hi: f64| {
-            if start < lo {
-                start - lo
-            } else if end > hi {
-                (end - hi).min(start - lo)
-            } else {
-                0.0
-            }
-        };
-        let dx = if r.start.col < self.lines.freeze.1 {
-            0.0
-        } else {
-            shift(area.left, area.right, view.left, view.right)
-        };
-        let dy = if r.start.row < self.lines.freeze.0 {
-            0.0
-        } else {
-            shift(area.top, area.bottom, view.top, view.bottom)
-        };
-        ((self.scroll.0 + dx).max(0.0), (self.scroll.1 + dy).max(0.0))
-    }
-
-    /// The furthest the sheet scrolls, and the extent its scroll bars stand for: the used cells
-    /// and one more screen, or further when already scrolled past that.
-    pub fn extents(&self) -> ((f64, f64), (f64, f64)) {
-        let view = self.scrolled();
-        let (vw, vh) = (view.width().max(0.0), view.height().max(0.0));
-        let full = (
-            self.col_start(MAX_COLS) - self.frozen_w(),
-            self.row_start(MAX_ROWS) - self.frozen_h(),
-        );
-        let max = ((full.0 - vw).max(0.0), (full.1 - vh).max(0.0));
-        let (used_w, used_h) = self.lines.used.map_or((0.0, 0.0), |u| {
-            (
-                self.col_start(u.end.col + 1) - self.frozen_w(),
-                self.row_start(u.end.row + 1) - self.frozen_h(),
-            )
-        });
-        let bars = (
-            (used_w + vw).max(self.scroll.0 + vw).min(full.0.max(vw)),
-            (used_h + vh).max(self.scroll.1 + vh).min(full.1.max(vh)),
-        );
-        (max, bars)
-    }
+/// The width and height the scroll bars stand for: the used cells and one more screen, or
+/// further when already scrolled past that. The whole sheet would leave them no room to move.
+pub fn bar_extents(view: &View<'_>, used: Option<RangeRef>) -> (f64, f64) {
+    let area = view.scrolled();
+    let end = used.map_or(CellPos::default(), |u| {
+        CellPos::new(u.end.row as usize + 1, u.end.col as usize + 1)
+    });
+    let extent = |room: f64, used: f64, frozen: f64, scroll: f64, max: f64| {
+        let room = room.max(0.0);
+        (used - frozen + room).max(scroll + room).min(max + room)
+    };
+    let (max_x, max_y) = view.max_scroll();
+    (
+        extent(
+            area.width(),
+            view.cols.start(end.col) * view.zoom,
+            view.frozen_w(),
+            view.scroll.0,
+            max_x,
+        ),
+        extent(
+            area.height(),
+            view.rows.start(end.row) * view.zoom,
+            view.frozen_h(),
+            view.scroll.1,
+            max_y,
+        ),
+    )
 }
 
 /// A column's letters: A, Z, AA…
@@ -282,4 +138,58 @@ pub fn col_name(col: u32) -> String {
     }
     out.reverse();
     String::from_utf8(out).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every line and position, checked against sizes added up one by one: hidden lines at the
+    /// start, in a run and at the end, a line of its own size, and a default size that does not
+    /// divide evenly.
+    #[test]
+    fn sheet_lines_agree_with_the_sizes_added_up() {
+        for default in [14.4_f32, 20.0, 0.0] {
+            let mut sheet = Sheet::new("S");
+            for hidden in [0, 1, 7, 8, 9, 39] {
+                sheet.rows.entry(hidden).or_default().hidden = true;
+            }
+            sheet.rows.entry(12).or_default().size = Some(33.3);
+            sheet.rows.entry(13).or_default().size = Some(0.0);
+            let count = 40;
+            let lines = SheetLines {
+                index: LineIndex::new(&sheet.rows, default, count),
+                count,
+            };
+            let mut sized = Vec::new();
+            let mut pos = 0.0;
+            for line in 0..count as usize {
+                let size = lines.size(line);
+                assert!((lines.start(line) - pos).abs() < 1e-9, "start of {line}");
+                if size > 0.0 {
+                    sized.push(line);
+                    assert_eq!(lines.at(lines.start(line)), Some(line), "its own start");
+                    assert_eq!(lines.at(lines.start(line) + size / 2.0), Some(line));
+                }
+                pos += size;
+            }
+            let expected = if default > 0.0 { 33 } else { 1 };
+            assert_eq!(sized.len(), expected, "default {default}");
+            for line in 0..count as usize {
+                let next = sized.iter().find(|l| **l >= line).copied();
+                let prev = sized.iter().rfind(|l| **l <= line).copied();
+                assert_eq!(lines.next_sized(line), next, "after {line}");
+                assert_eq!(lines.prev_sized(line), prev, "before {line}");
+            }
+            assert_eq!(lines.at(-1.0), None);
+            assert_eq!(lines.at(lines.total()), None);
+            assert_eq!(lines.next_sized(usize::MAX), None);
+        }
+    }
+
+    #[test]
+    fn column_names_carry() {
+        let names = [0, 25, 26, 701, 702, MAX_COLS - 1].map(col_name);
+        assert_eq!(names, ["A", "Z", "AA", "ZZ", "AAA", "XFD"]);
+    }
 }

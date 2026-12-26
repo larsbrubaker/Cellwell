@@ -44,8 +44,9 @@ Found while building; the fixes belong in agg-gui.
 
 - **Starting an IME from the grid.** Composed input (Japanese, Chinese) needs a focused text
   field, so the first keystroke on a selected cell cannot begin a composition.
-- **A reusable data grid**: two-way virtual scrolling, frozen panes and merged cells, all written
-  here by hand.
+- **A complete data grid widget.** agg-gui's `grid` module works out where the cells are (scrolling
+  both ways, frozen panes, hidden lines, zoom), and Cellwell uses it. Selecting ranges, scrolling
+  while dragging past an edge and merged cells are still written here.
 - **Smaller scroll bar issues.** `ScrollbarAxis::page_at` checks only the position along the track,
   so a caller that does not also check `pos_in_hover` pages on any click. Offsets are rounded to
   whole pixels.

@@ -180,7 +180,9 @@ dependencies = [
 
 [[package]]
 name = "agg-gui"
-version = "0.9.0"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aca40e0d94c3fd16d6d76df1c6e0e0f65fa3e8ffc24393432f1f6f1bd90fd3f3"
 dependencies = [
  "agg-path-edit",
  "agg-rust",
@@ -214,7 +216,9 @@ dependencies = [
 
 [[package]]
 name = "agg-gui-shell"
-version = "0.11.0"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b899e220d1bb45a44b1fbdb19b44be43f750ec27ded5952547f9cf550a894c59"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -231,7 +235,9 @@ dependencies = [
 
 [[package]]
 name = "agg-gui-wgpu"
-version = "0.11.1"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "08e3b7fb223bf6ffffdf80a608a825e8c00df9b4f7df61d8cfe4f56fbf265b2a"
 dependencies = [
  "agg-gui",
  "agg-rust",
@@ -245,6 +251,8 @@ dependencies = [
 [[package]]
 name = "agg-os"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e1e46200a3dfd1c52d1fb5fb1f18fcf0ac04bac36e2188076db9e95c972254d"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -255,10 +263,14 @@ dependencies = [
 [[package]]
 name = "agg-path-edit"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2329e06afc68a14adbdd0a37e27ead09638e41871650797f233519ff684edca8"
 
 [[package]]
 name = "agg-rust"
 version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2caa3571efce22b6c61a267fd8d92241713f74574cd0cf7c2da6b23a0c78e1fa"
 
 [[package]]
 name = "ahash"
@@ -4830,6 +4842,8 @@ dependencies = [
 [[package]]
 name = "tess2-rust"
 version = "1.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95fbba038c9213ad8f0904fba1c6d5e6f61a45be8a5a8c6a1540558b2a32f4d5"
 
 [[package]]
 name = "thiserror"
@@ -6568,15 +6582,3 @@ dependencies = [
  "syn 3.0.10",
  "winnow 1.0.5",
 ]
-
-[[patch.unused]]
-name = "manifold-rust"
-version = "0.19.10"
-
-[[patch.unused]]
-name = "ni-installer"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "ni-payload"
-version = "0.1.0"

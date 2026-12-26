@@ -5,7 +5,7 @@
 //! looks and how the pointer and keyboard reach it.
 //!
 //! - [`book`]: the open workbook and the few engine calls the interface makes.
-//! - [`geometry`]: where rows and columns are on screen (zoom, scrolling, frozen panes).
+//! - [`geometry`]: a sheet's rows and columns for `agg_gui::grid`, which places them on screen.
 //! - [`look`]: a cell resolved for painting (text, font, colours, borders), and its cache.
 //! - [`fonts`]: the faces cells are drawn with.
 //! - [`grid`]: the grid widget.

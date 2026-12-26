@@ -2,18 +2,18 @@
 //! then the selection. Positions come from [`View`] with Y down and are turned over by
 //! [`Painter`] alone.
 
-use std::collections::HashSet;
 use std::f64::consts::PI;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use agg_gui::grid::{Area, Pane};
 use agg_gui::text::measure_advance;
 use agg_gui::{Color, DrawCtx};
 use gridcraft_engine::core::{CellRef, MAX_COLS, RangeRef, Value};
 use gridcraft_engine::model::{BorderStyle, HAlign, Sheet, Underline, VAlign};
 
 use super::{ACCENT, Grid, HEADER_FONT_SIZE};
-use crate::geometry::{Area, Pane, View, col_name};
+use crate::geometry::{View, block, col_name, pos};
 use crate::look::{CellText, Look};
 
 const GRIDLINE: Color = Color::from_rgb8(0xe1, 0xe4, 0xe8);
@@ -151,7 +151,7 @@ impl Grid {
                     };
                     let shown = cells_in(&view, sheet, &pane, &mut resolve);
                     for s in &shown {
-                        backdrop(p, s, view.lines.zoom);
+                        backdrop(p, s, view.zoom);
                     }
                     for s in &shown {
                         if let Some(text) = &s.look.text {
@@ -187,48 +187,43 @@ impl Grid {
         p.ctx.set_font(Arc::clone(&font));
         p.ctx.set_font_size(HEADER_FONT_SIZE);
 
-        let mut done = (HashSet::new(), HashSet::new());
-        for pane in view.panes() {
-            if done.0.insert(pane.cols.0) {
-                let strip = Area::new(pane.clip.left, 0.0, pane.clip.right, h);
-                p.clipped(strip, |p| {
-                    p.fill(strip, HEADER);
-                    for col in view.lines.cols.visible(pane.cols.0, pane.cols.1) {
-                        let (left, right) = view.col_span(col);
-                        let on = ranges
-                            .iter()
-                            .any(|r| r.start.col <= col && col <= r.end.col);
-                        if on {
-                            p.fill(Area::new(left, 0.0, right, h), HEADER_ON);
-                        }
-                        p.fill(Area::new(right - 1.0, 0.0, right, h), HEADER_RULE);
-                        let name = col_name(col);
-                        let wide = measure_advance(&font, &name, HEADER_FONT_SIZE);
-                        p.ctx.set_fill_color(if on { ACCENT } else { HEADER_TEXT });
-                        p.text(&name, (left + right - wide) / 2.0, h - 7.0);
+        p.fill(Area::new(0.0, 0.0, view.width, h), HEADER);
+        p.fill(Area::new(0.0, h, w, view.height), HEADER);
+        for (cols, left, right) in view.col_bands() {
+            p.clipped(Area::new(left, 0.0, right, h), |p| {
+                for (col, left, right) in view.col_spans(cols) {
+                    let col = col as u32;
+                    let on = ranges
+                        .iter()
+                        .any(|r| r.start.col <= col && col <= r.end.col);
+                    if on {
+                        p.fill(Area::new(left, 0.0, right, h), HEADER_ON);
                     }
-                });
-            }
-            if done.1.insert(pane.rows.0) {
-                let strip = Area::new(0.0, pane.clip.top, w, pane.clip.bottom);
-                p.clipped(strip, |p| {
-                    p.fill(strip, HEADER);
-                    for row in view.lines.rows.visible(pane.rows.0, pane.rows.1) {
-                        let (top, bottom) = view.row_span(row);
-                        let on = ranges
-                            .iter()
-                            .any(|r| r.start.row <= row && row <= r.end.row);
-                        if on {
-                            p.fill(Area::new(0.0, top, w, bottom), HEADER_ON);
-                        }
-                        p.fill(Area::new(0.0, bottom - 1.0, w, bottom), HEADER_RULE);
-                        let name = (row + 1).to_string();
-                        let wide = measure_advance(&font, &name, HEADER_FONT_SIZE);
-                        p.ctx.set_fill_color(if on { ACCENT } else { HEADER_TEXT });
-                        p.text(&name, w - wide - 6.0, (top + bottom) / 2.0 + 4.0);
+                    p.fill(Area::new(right - 1.0, 0.0, right, h), HEADER_RULE);
+                    let name = col_name(col);
+                    let wide = measure_advance(&font, &name, HEADER_FONT_SIZE);
+                    p.ctx.set_fill_color(if on { ACCENT } else { HEADER_TEXT });
+                    p.text(&name, (left + right - wide) / 2.0, h - 7.0);
+                }
+            });
+        }
+        for (rows, top, bottom) in view.row_bands() {
+            p.clipped(Area::new(0.0, top, w, bottom), |p| {
+                for (row, top, bottom) in view.row_spans(rows) {
+                    let row = row as u32;
+                    let on = ranges
+                        .iter()
+                        .any(|r| r.start.row <= row && row <= r.end.row);
+                    if on {
+                        p.fill(Area::new(0.0, top, w, bottom), HEADER_ON);
                     }
-                });
-            }
+                    p.fill(Area::new(0.0, bottom - 1.0, w, bottom), HEADER_RULE);
+                    let name = (row + 1).to_string();
+                    let wide = measure_advance(&font, &name, HEADER_FONT_SIZE);
+                    p.ctx.set_fill_color(if on { ACCENT } else { HEADER_TEXT });
+                    p.text(&name, w - wide - 6.0, (top + bottom) / 2.0 + 4.0);
+                }
+            });
         }
         p.fill(Area::new(0.0, 0.0, w, h), HEADER);
         p.fill(Area::new(0.0, h - 1.0, view.width, h), HEADER_RULE);
@@ -241,15 +236,14 @@ fn gridlines(p: &mut Painter<'_>, view: &View<'_>, pane: &Pane) {
     p.ctx.set_fill_color(GRIDLINE);
     p.ctx.begin_path();
     let clip = pane.clip;
-    for col in view.lines.cols.visible(pane.cols.0, pane.cols.1) {
-        let x = view.col_span(col).1 - 1.0;
-        p.ctx.rect(x, p.height - clip.bottom, 1.0, clip.height());
+    for (_, _, right) in view.col_spans(pane.cols.clone()) {
+        p.ctx
+            .rect(right - 1.0, p.height - clip.bottom, 1.0, clip.height());
     }
     p.ctx.fill();
     p.ctx.begin_path();
-    for row in view.lines.rows.visible(pane.rows.0, pane.rows.1) {
-        let y = view.row_span(row).1;
-        p.ctx.rect(clip.left, p.height - y, clip.width(), 1.0);
+    for (_, _, bottom) in view.row_spans(pane.rows.clone()) {
+        p.ctx.rect(clip.left, p.height - bottom, clip.width(), 1.0);
     }
     p.ctx.fill();
 }
@@ -265,43 +259,44 @@ fn cells_in(
     pane: &Pane,
     resolve: &mut impl FnMut(CellRef, Area) -> Rc<Look>,
 ) -> Vec<Shown> {
-    let (r0, r1) = pane.rows;
-    let (c0, c1) = pane.cols;
-    let seen = RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1));
+    let (r0, r1) = (pane.rows.start as u32, pane.rows.end as u32);
+    let (c0, c1) = (pane.cols.start as u32, pane.cols.end as u32);
+    let seen = RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1 - 1, c1 - 1));
     let merges: Vec<RangeRef> = sheet
         .merges
         .iter()
         .filter(|m| m.intersects(&seen))
         .copied()
         .collect();
-    let cols: Vec<u32> = view.lines.cols.visible(c0, c1).collect();
-    let frozen = view.lines.freeze.1;
+    let cols: Vec<_> = view.col_spans(pane.cols.clone()).collect();
+    let frozen = view.frozen_cols as u32;
     let mut shown = Vec::new();
     let mut add = |cell: CellRef, area: Area| {
         let look = resolve(cell, area);
         shown.push(Shown { cell, area, look });
     };
     for m in &merges {
-        add(m.start, view.range(*m));
+        add(m.start, view.range(block(*m)));
     }
-    for row in view.lines.rows.visible(r0, r1) {
-        for &col in &cols {
-            let cell = CellRef::new(row, col);
+    for (row, top, bottom) in view.row_spans(pane.rows.clone()) {
+        let row = row as u32;
+        for &(col, left, right) in &cols {
+            let cell = CellRef::new(row, col as u32);
             if !merges.iter().any(|m| m.contains(cell)) {
-                add(cell, view.cell(cell));
+                add(cell, Area::new(left, top, right, bottom));
             }
         }
         // Frozen and scrolled columns move apart, so text does not run between them.
         let first = if c0 >= frozen { frozen } else { 0 };
         let last = if c0 >= frozen { MAX_COLS } else { frozen };
         let left = (c0.saturating_sub(REACH).max(first)..c0).rev();
-        let right = c1 + 1..(c1 + 1 + REACH).min(last);
+        let right = c1..(c1 + REACH).min(last);
         for mut side in [left.collect::<Vec<_>>(), right.collect()] {
             side.retain(|&col| !is_blank(sheet, CellRef::new(row, col)));
             if let Some(&col) = side.first() {
                 let cell = CellRef::new(row, col);
                 if sheet.merge_at(cell).is_none() {
-                    add(cell, view.cell(cell));
+                    add(cell, view.cell(pos(cell)));
                 }
             }
         }
@@ -380,7 +375,7 @@ fn paint_text(
     }
     let widest = text.lines.iter().map(|l| l.width).fold(0.0, f64::max);
     let icon_room = if s.look.icon.is_some() {
-        15.0 * view.lines.zoom
+        15.0 * view.zoom
     } else {
         0.0
     };
@@ -399,7 +394,7 @@ fn paint_text(
             })
             .last();
         if let Some(col) = wb_run {
-            home.right = view.col_span(col).1;
+            home.right = view.col_span(col as usize).1;
         }
     }
     let left_of = |width: f64| match text.h {
@@ -413,7 +408,7 @@ fn paint_text(
     // Long text runs on over blank cells of its own pane, as far as it needs.
     let mut clip = home;
     if text.overflows && !merged {
-        let frozen = view.lines.freeze.1;
+        let frozen = view.frozen_cols as u32;
         let (from, to) = (left_of(widest), left_of(widest) + widest);
         let end = if s.cell.col < frozen {
             frozen
@@ -422,14 +417,14 @@ fn paint_text(
         };
         let mut col = s.cell.col + 1;
         while clip.right < to && clip.right < pane.clip.right && col < end && free(col) {
-            clip.right = view.col_span(col).1;
+            clip.right = view.col_span(col as usize).1;
             col += 1;
         }
         let start = if s.cell.col < frozen { 0 } else { frozen };
         let mut col = s.cell.col;
         while clip.left > from && clip.left > pane.clip.left && col > start && free(col - 1) {
             col -= 1;
-            clip.left = view.col_span(col).0;
+            clip.left = view.col_span(col as usize).0;
         }
         // The gridlines it crosses would strike through it.
         for (from, to) in [(clip.left, cell.left), (cell.right - 1.0, clip.right - 1.0)] {
@@ -560,12 +555,12 @@ fn paint_selection(
     let active = sheet
         .merge_at(selection.active)
         .unwrap_or(RangeRef::cell(selection.active));
-    let hole = view.range(active);
+    let hole = view.range(block(active));
     let tint = ACCENT.with_alpha(0.12);
     let window = Area::new(-10.0, -10.0, view.width + 10.0, view.height + 10.0);
     for range in &selection.ranges {
         // Whole columns are millions of pixels tall; only what is near the window is drawn.
-        let mut a = view.range(*range);
+        let mut a = view.range(block(*range));
         a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom).intersect(&window);
         if a.is_empty() {
             continue;
@@ -593,7 +588,7 @@ fn paint_selection(
 
 fn freeze_lines(p: &mut Painter<'_>, view: &View<'_>) {
     let a = view.scrolled();
-    let (fr, fc) = view.lines.freeze;
+    let (fr, fc) = (view.frozen_rows, view.frozen_cols);
     if fr > 0 {
         p.fill(Area::new(0.0, a.top - 1.0, view.width, a.top), FREEZE_LINE);
     }

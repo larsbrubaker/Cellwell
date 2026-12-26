@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use agg_gui::grid::Area;
 use agg_gui::text::{TextMetrics, measure_advance, measure_text_metrics};
 use agg_gui::widgets::{TextArea, TextFieldTheme};
 use agg_gui::{Color, Event, EventResult, Font, Key, Modifiers, Rect, Size, TextEditState, Widget};
@@ -15,7 +16,7 @@ use serde_json::json;
 
 use super::{BAR_ROOM, EDITOR_FOCUS, GRID_FOCUS, Grid};
 use crate::fonts::PX_PER_POINT;
-use crate::geometry::Area;
+use crate::geometry::block;
 use crate::look::PAD;
 
 /// How far the outline reaches into the cell.
@@ -150,8 +151,8 @@ impl Grid {
             .unwrap_or(RangeRef::cell(edit.cell));
         let Some(view) = self.view() else { return };
         let (cells, height) = (view.cells(), view.height);
-        let pad = inner_pad(view.lines.zoom);
-        let mut area = view.range(range);
+        let pad = inner_pad(view.zoom);
+        let mut area = view.range(block(range));
         {
             let state = edit.state.borrow();
             if !edit.align.wrap || state.text.starts_with('=') {

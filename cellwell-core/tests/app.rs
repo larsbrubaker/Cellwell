@@ -3,10 +3,12 @@
 
 use std::sync::Arc;
 
+use agg_gui::grid::LineSizes;
 use agg_gui::{App, Framebuffer, GfxCtx, Key, Modifiers, MouseButton, Rect, Size, Widget};
-use cellwell_core::geometry::Lines;
+use cellwell_core::geometry::{Lines, col_name};
 use cellwell_core::{Book, FontBook, Grid, SharedBook, build_app, share};
 use gridcraft_engine::core::CellRef;
+use gridcraft_engine::model::Sheet;
 use serde_json::json;
 
 const SIZE: Size = Size {
@@ -108,7 +110,7 @@ impl Rig {
     fn row_height(&self, row: u32) -> f64 {
         let book = self.book.borrow();
         let lines = Lines::of(book.sheet().expect("a sheet"));
-        lines.rows.start(row + 1) - lines.rows.start(row)
+        lines.rows.size(row as usize)
     }
 
     fn selected(&self) -> String {
@@ -497,4 +499,125 @@ fn a_file_that_is_not_a_workbook_is_refused_with_a_reason() {
     assert!(!book.open(std::path::Path::new("/no/such/file.xlsx")));
     assert!(book.message.is_some());
     assert!(book.sheet().is_some(), "the open workbook stays");
+}
+
+/// Changes the sheet as opening a file would, with no undo step.
+fn shape(rig: &mut Rig, change: impl FnOnce(&mut Sheet)) {
+    let mut book = rig.book.borrow_mut();
+    let doc = book.session.active_mut().expect("a workbook");
+    change(Arc::make_mut(&mut doc.wb).sheet_mut(0).expect("a sheet"));
+    doc.revision += 1;
+    drop(book);
+    rig.frame();
+}
+
+#[test]
+fn a_press_picks_the_cell_drawn_there() {
+    let mut rig = Rig::new(Book::new());
+    // At 90% a column is 57.6 wide, so most edges are drawn up to half a pixel from their place.
+    shape(&mut rig, |sheet| sheet.zoom = 90);
+    let pixels = rig.pixels.pixels_flipped();
+    let row = &pixels[80 * SIZE.width as usize * 4..][..SIZE.width as usize * 4];
+    // The first pixel past each gridline of row 2.
+    let edges: Vec<usize> = (0..SIZE.width as usize)
+        .filter(|x| row[x * 4..x * 4 + 3] == [0xe1, 0xe4, 0xe8])
+        .map(|x| x + 1)
+        .collect();
+    assert!(edges.len() > 10, "{edges:?}");
+    for (col, x) in edges.into_iter().take(10).enumerate() {
+        let name = |col: usize| format!("{}2", col_name(col as u32));
+        rig.click(x as f64 - 1.0, 80.0, NONE);
+        assert_eq!(rig.selected(), name(col), "left of {x}");
+        rig.click(x as f64, 80.0, NONE);
+        assert_eq!(rig.selected(), name(col + 1), "at {x}");
+    }
+}
+
+#[test]
+fn paging_moves_on_when_frozen_rows_fill_the_window() {
+    let mut rig = Rig::new(Book::new());
+    shape(&mut rig, |sheet| sheet.freeze = Some((60, 0)));
+    rig.click(at(1.0, 2.0).0, at(1.0, 2.0).1, NONE);
+    rig.key(Key::PageDown, NONE);
+    assert_eq!(rig.selected(), "B4");
+    rig.key(Key::PageUp, NONE);
+    assert_eq!(rig.selected(), "B3");
+}
+
+#[test]
+fn paging_passes_over_hidden_rows() {
+    let mut rig = Rig::new(Book::new());
+    shape(&mut rig, |sheet| {
+        for row in 0..5 {
+            sheet.rows.entry(row).or_default().hidden = true;
+        }
+    });
+    rig.click(at(1.0, 2.0).0, at(1.0, 2.0).1, NONE);
+    assert_eq!(rig.selected(), "B8");
+    rig.key(Key::PageUp, NONE);
+    assert_eq!(rig.selected(), "B6");
+}
+
+#[test]
+fn a_row_too_thin_to_see_does_not_stop_paging() {
+    let mut rig = Rig::new(Book::new());
+    shape(&mut rig, |sheet| {
+        sheet.rows.entry(0).or_default().size = Some(3e-7);
+        sheet.rows.entry(206).or_default().hidden = true;
+    });
+    rig.book
+        .borrow_mut()
+        .run("selection.set", json!({"range": "A208"}));
+    rig.key(Key::PageUp, NONE);
+    let row = CellRef::parse(&rig.selected()).expect("one cell").row;
+    assert!((150..206).contains(&row), "{row}");
+}
+
+/// Hiding every row or column leaves the headers of the other, which are the way back.
+#[test]
+fn headers_work_with_every_cell_hidden() {
+    let picture = |rig: &mut Rig| {
+        rig.pixels = Framebuffer::new(SIZE.width as u32, SIZE.height as u32);
+        rig.frame();
+        rig.pixels.pixels_flipped()
+    };
+    // The letters are drawn as they are with the rows shown.
+    let mut rig = Rig::new(Book::new());
+    let strip = |pixels: Vec<u8>| pixels[28 * SIZE.width as usize * 4..][..20 * 3600].to_vec();
+    rig.key(Key::ArrowRight, NONE);
+    let shown = strip(picture(&mut rig));
+    shape(&mut rig, |sheet| sheet.default_row_height = 0.0);
+    assert!(strip(picture(&mut rig)) == shown, "the column headers");
+
+    let (e, _) = at(4.0, 0.0);
+    rig.click(e, 35.0, NONE);
+    assert_eq!(rig.selected(), "E:E");
+    rig.press(e, 35.0, NONE);
+    rig.app.on_mouse_move(at(6.0, 0.0).0, 35.0);
+    rig.app.on_mouse_up(e, 35.0, MouseButton::Left, NONE);
+    assert_eq!(rig.selected(), "E:G");
+
+    shape(&mut rig, |sheet| {
+        sheet.default_row_height = 20.0;
+        sheet.default_col_width = 0.0;
+    });
+    rig.click(10.0, at(0.0, 2.0).1, NONE);
+    assert_eq!(rig.selected(), "3:3");
+    rig.click(10.0, 35.0, NONE);
+    assert_eq!(rig.selected(), "A1:XFD1048576");
+}
+
+#[test]
+fn a_press_past_the_last_row_selects_nothing() {
+    let mut rig = Rig::new(Book::new());
+    shape(&mut rig, |sheet| {
+        for row in 0..10 {
+            sheet.rows.entry(row).or_default().size = Some(20.0);
+        }
+        sheet.default_row_height = 0.0;
+    });
+    rig.click(at(2.0, 9.0).0, at(2.0, 9.0).1, NONE);
+    assert_eq!(rig.selected(), "C10");
+    rig.click(at(3.0, 12.0).0, at(3.0, 12.0).1, NONE);
+    assert_eq!(rig.selected(), "C10");
 }

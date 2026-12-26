@@ -1,6 +1,7 @@
 //! Pointer and keyboard on the grid: selecting, scrolling, moving, and the commands behind the
 //! usual shortcuts.
 
+use agg_gui::grid::{GridHit, Motion, move_cell};
 use agg_gui::{
     CursorIcon, Event, EventResult, Key, Modifiers, MouseButton, Point, set_cursor_icon,
 };
@@ -10,6 +11,7 @@ use serde_json::json;
 
 use super::editor::After;
 use super::{Grid, y_down};
+use crate::geometry::{cell_ref, pos as cell_pos};
 
 /// What a held left button is doing.
 #[derive(Clone, Copy, Debug)]
@@ -38,6 +40,14 @@ fn whole_cols(a: u32, b: u32) -> RangeRef {
         CellRef::new(0, a.min(b)),
         CellRef::new(MAX_ROWS - 1, a.max(b)),
     )
+}
+
+fn whole_lines(active: CellRef, range: RangeRef) -> Selection {
+    Selection {
+        active,
+        anchor: active,
+        ranges: vec![range],
+    }
 }
 
 impl Grid {
@@ -122,49 +132,46 @@ impl Grid {
             return EventResult::Consumed;
         }
         let pos = y_down(pos, self.bounds.height);
-        let Some((cell, on_rows, on_cols)) =
-            self.with_view(|v| (v.cell_at(pos), pos.x < v.header_w, pos.y < v.header_h))
-        else {
+        let Some(hit) = self.with_view(|v| v.hit(pos)) else {
             return EventResult::Ignored;
         };
         let mut book = self.book.borrow_mut();
         let mut selection = book.selection();
-        if on_rows && on_cols {
-            book.run("selection.set", json!({"range": "A1:XFD1048576"}));
-            self.drag = None;
-        } else if on_rows || on_cols {
-            let anchor = if mods.shift { selection.anchor } else { cell };
-            let range = if on_rows {
-                whole_rows(anchor.row, cell.row)
-            } else {
-                whole_cols(anchor.col, cell.col)
-            };
-            let active = if on_rows {
-                CellRef::new(anchor.row, 0)
-            } else {
-                CellRef::new(0, anchor.col)
-            };
-            book.select(Selection {
-                active,
-                anchor: active,
-                ranges: vec![range],
-            });
-            self.drag = Some(if on_rows {
-                Drag::Rows { pos }
-            } else {
-                Drag::Cols { pos }
-            });
-        } else {
-            if mods.shift {
-                selection.extend_to(cell);
-            } else if command(mods) {
-                selection.ranges.push(RangeRef::cell(cell));
-                (selection.active, selection.anchor) = (cell, cell);
-            } else {
-                selection = Selection::at(cell);
+        let anchor = selection.anchor;
+        // Shift extends from the anchor's line; without it the pressed one is the anchor.
+        let from = |anchor: u32, pressed: u32| if mods.shift { anchor } else { pressed };
+        match hit {
+            Some(GridHit::Corner) => {
+                book.run("selection.set", json!({"range": "A1:XFD1048576"}));
+                self.drag = None;
             }
-            book.select(selection);
-            self.drag = Some(Drag::Cells { pos });
+            Some(GridHit::RowHeader(row)) => {
+                let from = from(anchor.row, row as u32);
+                let active = CellRef::new(from, 0);
+                book.select(whole_lines(active, whole_rows(from, row as u32)));
+                self.drag = Some(Drag::Rows { pos });
+            }
+            Some(GridHit::ColHeader(col)) => {
+                let from = from(anchor.col, col as u32);
+                let active = CellRef::new(0, from);
+                book.select(whole_lines(active, whole_cols(from, col as u32)));
+                self.drag = Some(Drag::Cols { pos });
+            }
+            Some(GridHit::Cell(cell)) => {
+                let cell = cell_ref(cell);
+                if mods.shift {
+                    selection.extend_to(cell);
+                } else if command(mods) {
+                    selection.ranges.push(RangeRef::cell(cell));
+                    (selection.active, selection.anchor) = (cell, cell);
+                } else {
+                    selection = Selection::at(cell);
+                }
+                book.select(selection);
+                self.drag = Some(Drag::Cells { pos });
+            }
+            // Past the last line.
+            _ => {}
         }
         book.message = None;
         drop(book);
@@ -224,26 +231,34 @@ impl Grid {
         let (Drag::Cells { pos } | Drag::Rows { pos } | Drag::Cols { pos }) = drag else {
             return;
         };
-        let Some(cell) = self.with_view(|v| {
-            // Past an edge, the nearest cell in view; scrolling brings the next ones.
-            let area = v.cells();
-            v.cell_at(Point::new(
-                pos.x.clamp(area.left, (area.right - 1.0).max(area.left)),
-                pos.y.clamp(area.top, (area.bottom - 1.0).max(area.top)),
-            ))
-        }) else {
-            return;
-        };
+        self.sync();
         let mut book = self.book.borrow_mut();
         let mut selection = book.selection();
+        let anchor = selection.anchor;
+        let Some(view) = self.view() else { return };
+        // Past an edge, the nearest in view; scrolling brings the next ones.
+        let area = view.cells();
+        let x = pos.x.clamp(area.left, (area.right - 1.0).max(area.left));
+        let y = pos.y.clamp(area.top, (area.bottom - 1.0).max(area.top));
         match drag {
             Drag::Rows { .. } => {
-                selection.ranges = vec![whole_rows(selection.anchor.row, cell.row)]
+                let Some(row) = view.nearest_row(y) else {
+                    return;
+                };
+                selection.ranges = vec![whole_rows(anchor.row, row as u32)];
             }
             Drag::Cols { .. } => {
-                selection.ranges = vec![whole_cols(selection.anchor.col, cell.col)]
+                let Some(col) = view.nearest_col(x) else {
+                    return;
+                };
+                selection.ranges = vec![whole_cols(anchor.col, col as u32)];
             }
-            _ => selection.extend_to(cell),
+            _ => {
+                let Some(cell) = view.nearest_cell(Point::new(x, y)) else {
+                    return;
+                };
+                selection.extend_to(cell_ref(cell));
+            }
         }
         if selection != book.selection() {
             book.select(selection);
@@ -311,8 +326,8 @@ impl Grid {
             Key::ArrowDown => self.go(1, 0, mods),
             Key::ArrowLeft => self.go(0, -1, mods),
             Key::ArrowRight => self.go(0, 1, mods),
-            Key::PageUp => self.page(-1, mods),
-            Key::PageDown => self.page(1, mods),
+            Key::PageUp => self.page(Motion::PageUp, mods),
+            Key::PageDown => self.page(Motion::PageDown, mods),
             Key::Home => {
                 let row = if cmd { 0 } else { self.moving_end().row };
                 self.go_to(CellRef::new(row, 0), mods);
@@ -395,19 +410,22 @@ impl Grid {
     }
 
     /// Moves by the rows in view, and scrolls by as much.
-    fn page(&mut self, pages: i64, mods: Modifiers) {
-        let from = self.moving_end();
+    fn page(&mut self, page: Motion, mods: Modifiers) {
+        let from = cell_pos(self.moving_end());
         let Some((to, height)) = self.with_view(|v| {
-            let area = v.scrolled();
-            let zoom = v.lines.zoom;
-            let height = area.height().max(0.0);
-            let y = v.lines.rows.start(from.row) * zoom + pages as f64 * height;
-            let row = v.lines.rows.at((y / zoom).max(0.0)).min(MAX_ROWS - 1);
-            (CellRef::new(row, from.col), height)
+            let height = v.scrolled().height().max(0.0);
+            let to = move_cell(from, page, v.rows, v.cols, height / v.zoom);
+            (to, height)
         }) else {
             return;
         };
-        self.scroll_by(0.0, pages as f64 * height);
-        self.go_to(to, mods);
+        let Some(to) = to else { return };
+        let down = if page == Motion::PageUp {
+            -height
+        } else {
+            height
+        };
+        self.scroll_by(0.0, down);
+        self.go_to(cell_ref(to), mods);
     }
 }

@@ -11,6 +11,7 @@ mod paint;
 
 use std::sync::Arc;
 
+use agg_gui::grid::LineSizes;
 use agg_gui::text::measure_advance;
 use agg_gui::widgets::scrollbar::{
     PreparedScrollbar, ScrollbarAxis, ScrollbarGeometry, ScrollbarOrientation,
@@ -23,7 +24,7 @@ use agg_gui::{
 
 use crate::book::{SharedBook, SheetKey};
 use crate::fonts::FontBook;
-use crate::geometry::{Lines, View};
+use crate::geometry::{Lines, View, bar_extents, block};
 use crate::look::LookCache;
 
 pub const GRID_FOCUS: agg_gui::focus::FocusId = 0x6772_6964;
@@ -109,18 +110,20 @@ impl Grid {
         let last = lines
             .rows
             .at((scroll.1 + self.bounds.height) / lines.zoom)
-            .saturating_add(1);
+            .or_else(|| lines.rows.prev_sized(lines.rows.count() - 1))
+            .map_or(1, |row| row + 1);
         let digits = last.to_string().len().max(3);
         let digit = measure_advance(&self.fonts.ui(), "0", HEADER_FONT_SIZE);
-        Some(View {
-            lines,
-            width: self.bounds.width,
-            height: self.bounds.height,
-            scroll,
-            header_w: (digits as f64 * digit + 14.0).ceil(),
-            header_h: HEADER_H,
-            scale,
-        })
+        let (width, height) = (self.bounds.width, self.bounds.height);
+        let mut view = View::new(&lines.rows, &lines.cols, width, height);
+        view.header_w = (digits as f64 * digit + 14.0).ceil();
+        view.header_h = HEADER_H;
+        view.frozen_rows = lines.freeze.0 as usize;
+        view.frozen_cols = lines.freeze.1 as usize;
+        view.scroll = scroll;
+        view.zoom = lines.zoom;
+        view.scale = scale;
+        Some(view)
     }
 
     /// Runs `f` on the current view.
@@ -130,7 +133,7 @@ impl Grid {
     }
 
     fn set_scroll(&mut self, to: (f64, f64)) -> bool {
-        let Some((max, _)) = self.with_view(|v| v.extents()) else {
+        let Some(max) = self.with_view(|v| v.max_scroll()) else {
             return false;
         };
         let to = (to.0.clamp(0.0, max.0), to.1.clamp(0.0, max.1));
@@ -166,7 +169,7 @@ impl Grid {
         let to = self.view().map(|mut v| {
             v.width -= BAR_ROOM;
             v.height -= BAR_ROOM;
-            v.scroll_to(range)
+            v.scroll_to(block(range))
         });
         if let Some(to) = to {
             self.set_scroll(to);
@@ -208,7 +211,8 @@ impl Grid {
 
     /// Gives the bars the current scroll position and extent.
     fn sync_bars(&mut self) {
-        let Some((_, (w, h))) = self.view().map(|v| v.extents()) else {
+        let used = self.lines.as_ref().and_then(|l| l.2.used);
+        let Some((w, h)) = self.view().map(|v| bar_extents(&v, used)) else {
             return;
         };
         (self.h_bar.offset, self.h_bar.content) = (self.scroll.0, w);
