@@ -121,7 +121,7 @@ fn rgb([r, g, b]: [u8; 3]) -> Color {
     Color::from_rgb8(r, g, b)
 }
 
-fn color(c: CellColor, wb: &Workbook) -> Option<Color> {
+pub(crate) fn color(c: CellColor, wb: &Workbook) -> Option<Color> {
     c.resolve(&wb.theme).map(rgb)
 }
 

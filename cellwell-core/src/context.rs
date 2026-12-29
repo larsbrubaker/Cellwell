@@ -1,0 +1,153 @@
+//! The menus a right click opens, and what is in each.
+
+use std::sync::Arc;
+
+use agg_gui::widget::current_viewport;
+use agg_gui::widgets::menu::{MenuEntry, MenuResponse, MenuWidth};
+use agg_gui::{DrawCtx, Event, EventResult, Font, Point, PopupMenu};
+
+use crate::book::{Book, SharedBook};
+use crate::commands::Invoke;
+use crate::menus::row;
+
+/// A line between groups of commands.
+const LINE: &str = "";
+
+pub(crate) const CELLS: &[&str] = &[
+    "edit.cut",
+    "edit.copy",
+    "edit.paste",
+    "edit.pasteSpecial",
+    LINE,
+    "home.insertCopiedCells",
+    "home.insertCells",
+    "home.deleteCells",
+    "edit.clearContents",
+    LINE,
+    "data.sortAscending",
+    "data.sortDescending",
+    "data.filter",
+    LINE,
+    "review.newComment",
+    "review.newNote",
+    "home.formatCells",
+    "insert.link",
+    "formulas.defineName",
+];
+
+pub(crate) const ROWS: &[&str] = &[
+    "edit.cut",
+    "edit.copy",
+    "edit.paste",
+    LINE,
+    "home.insertRows",
+    "home.deleteRows",
+    "edit.clearContents",
+    LINE,
+    "home.rowHeight",
+    "home.autofitRowHeight",
+    "home.hideRows",
+    "home.unhideRows",
+    LINE,
+    "home.formatCells",
+];
+
+pub(crate) const COLS: &[&str] = &[
+    "edit.cut",
+    "edit.copy",
+    "edit.paste",
+    LINE,
+    "home.insertColumns",
+    "home.deleteColumns",
+    "edit.clearContents",
+    LINE,
+    "home.columnWidth",
+    "home.autofitColumnWidth",
+    "home.hideColumns",
+    "home.unhideColumns",
+    LINE,
+    "home.formatCells",
+];
+
+pub(crate) const SHEETS: &[&str] = &[
+    "home.insertSheet",
+    "home.deleteSheet",
+    "sheet.rename",
+    "sheet.move",
+    LINE,
+    "sheet.tabColor",
+    "review.protectSheet",
+    LINE,
+    "sheet.hide",
+    "sheet.unhide",
+];
+
+fn entries(book: &Book, ids: &[&'static str]) -> Vec<MenuEntry> {
+    ids.iter()
+        .filter_map(|id| match *id {
+            LINE => Some(MenuEntry::Separator),
+            id => row(book, id),
+        })
+        .collect()
+}
+
+const TEXT_SIZE: f64 = 13.0;
+
+/// An open menu, held by the widget that was clicked. That widget passes its events here while
+/// the menu is open, and draws it over everything else.
+pub(crate) struct ContextMenu {
+    menu: PopupMenu,
+    book: SharedBook,
+    font: Arc<Font>,
+}
+
+impl ContextMenu {
+    pub fn new(book: SharedBook, font: Arc<Font>) -> Self {
+        let mut menu = PopupMenu::new(Vec::new()).with_width(MenuWidth::FitContent);
+        menu.set_measure_font(Arc::clone(&font), TEXT_SIZE);
+        Self { menu, book, font }
+    }
+
+    /// Opens at `pos`, in the coordinates of the widget that holds it.
+    pub fn open(&mut self, ids: &[&'static str], pos: Point) {
+        self.menu.replace_items(entries(&self.book.borrow(), ids));
+        self.menu.open_at_local(pos);
+        agg_gui::animation::request_draw();
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.menu.is_open()
+    }
+
+    /// Passes on an event that belongs to the menu; `None` when it does not.
+    pub fn event(&mut self, event: &Event) -> Option<EventResult> {
+        // The release of the press that opened or closed it.
+        if matches!(event, Event::MouseUp { .. }) && self.menu.take_suppress_mouse_up() {
+            return Some(EventResult::Consumed);
+        }
+        if !self.menu.is_open() {
+            return None;
+        }
+        let (result, response) = self.menu.handle_local_event(event, current_viewport());
+        if let MenuResponse::Action(action) = response {
+            self.menu.close();
+            self.book.borrow_mut().queue(Invoke::from_action(&action));
+            agg_gui::animation::request_draw();
+            return Some(EventResult::Consumed);
+        }
+        Some(result)
+    }
+
+    /// Called from the holder's `paint`, which knows where it is in the window.
+    pub fn sync(&mut self, ctx: &dyn DrawCtx) {
+        self.menu.sync_root_origin(ctx);
+    }
+
+    /// Called from the holder's `paint_global_overlay`.
+    pub fn paint(&mut self, ctx: &mut dyn DrawCtx) {
+        if self.menu.is_open() {
+            self.menu
+                .paint_local(ctx, Arc::clone(&self.font), TEXT_SIZE, current_viewport());
+        }
+    }
+}

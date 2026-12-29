@@ -37,7 +37,7 @@ const ALWAYS: &[&str] = &[
 const SOMETIMES: &[&str] = &["Table", "Table Design"];
 
 /// One command as a menu row. A command that is off is greyed and says why.
-fn row(book: &Book, id: &'static str) -> Option<MenuEntry> {
+pub(crate) fn row(book: &Book, id: &'static str) -> Option<MenuEntry> {
     let spec = gridcraft_engine::find_command(id)?;
     let how = reach(id)?;
     let mut item = match how {

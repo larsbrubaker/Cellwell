@@ -3,9 +3,11 @@
 //! - this file: the widget itself, its scroll position and its layout.
 //! - [`paint`] does the drawing.
 //! - [`input`] handles the pointer and keyboard.
+//! - [`hand`]: resizing, filling and moving with the pointer.
 //! - [`editor`] handles typing in a cell (an agg-gui `TextArea` placed over it).
 
 mod editor;
+mod hand;
 mod input;
 mod paint;
 
@@ -23,6 +25,7 @@ use agg_gui::{
 };
 
 use crate::book::{SharedBook, SheetKey};
+use crate::context::ContextMenu;
 use crate::fonts::FontBook;
 use crate::geometry::{Lines, View, bar_extents, block};
 use crate::look::LookCache;
@@ -53,6 +56,9 @@ pub struct Grid {
     h_bar: ScrollbarAxis,
     drag: Option<input::Drag>,
     edit: Option<editor::Edit>,
+    menu: ContextMenu,
+    /// The part of a percent that wheel zooming has still to come to.
+    zoom_owed: f64,
 }
 
 impl Grid {
@@ -61,9 +67,12 @@ impl Grid {
             enabled: true,
             ..ScrollbarAxis::default()
         };
+        let menu = ContextMenu::new(std::rc::Rc::clone(&book), fonts.ui());
         Self {
             bounds: Rect::default(),
             children: Vec::new(),
+            menu,
+            zoom_owed: 0.0,
             book,
             fonts,
             lines: None,
@@ -284,6 +293,7 @@ impl Widget for Grid {
 
     fn paint(&mut self, ctx: &mut dyn DrawCtx) {
         self.sync();
+        self.menu.sync(ctx);
         self.drag_past_edge();
         self.paint_cells(ctx);
     }
@@ -292,6 +302,19 @@ impl Widget for Grid {
     fn paint_overlay(&mut self, ctx: &mut dyn DrawCtx) {
         self.paint_headers(ctx);
         self.paint_bars(ctx);
+        self.paint_hand(ctx);
+    }
+
+    fn paint_global_overlay(&mut self, ctx: &mut dyn DrawCtx) {
+        self.menu.paint(ctx);
+    }
+
+    fn has_active_modal(&self) -> bool {
+        self.menu.is_open()
+    }
+
+    fn hit_test_global_overlay(&self, _pos: Point) -> bool {
+        self.menu.is_open()
     }
 
     fn preview_event(&mut self, event: &Event) -> EventResult {

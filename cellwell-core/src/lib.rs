@@ -12,10 +12,12 @@
 //! - [`commands`]: how each engine command is reached, and the keys, menus and dialogs that do it.
 //! - [`files`]: when opening, saving and closing ask first.
 //! - [`menus`], [`dialogs`]: the menu bar and the dialogs over the window.
-//! - [`strips`]: the formula strip above the grid and the sheet tabs below it.
+//! - [`strips`]: the formula strip above the grid.
+//! - [`tabs`]: the sheet tabs, sums and zoom below it.
 
 pub mod book;
 pub mod commands;
+mod context;
 pub mod dialogs;
 pub mod files;
 pub mod fonts;
@@ -24,6 +26,7 @@ pub mod grid;
 pub mod look;
 pub mod menus;
 pub mod strips;
+pub mod tabs;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -55,10 +58,7 @@ pub fn build_app(book: SharedBook, fonts: Arc<FontBook>) -> App {
             Box::new(Grid::new(Rc::clone(&book), Arc::clone(&fonts))),
             1.0,
         )
-        .add(Box::new(strips::TabStrip::new(
-            Rc::clone(&book),
-            fonts.ui(),
-        )));
+        .add(Box::new(tabs::TabStrip::new(Rc::clone(&book), fonts.ui())));
     let root = Stack::new()
         .add(Box::new(root))
         .add(dialogs::layer(&book, fonts.ui()));

@@ -118,6 +118,8 @@ pub fn reach(id: &str) -> Option<Reach> {
         "selection.set" => Direct("clicking and dragging"),
         "selection.move" => Direct("the arrow keys"),
         "selection.next" => Direct("Enter and Tab in a selection"),
+        "edit.autoFill" => Direct("dragging the fill handle"),
+        "range.move" => Direct("dragging the selection's border"),
         "sheet.activate" => Direct("the sheet tabs"),
         "selection.stats" => Direct("the status bar"),
         "app.commands" => Direct("the menus"),

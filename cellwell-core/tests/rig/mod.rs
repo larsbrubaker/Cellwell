@@ -82,6 +82,43 @@ impl Rig {
         self.app.on_mouse_up(x, y + MENU, MouseButton::Left, NONE);
     }
 
+    /// Presses at one place and lets go at another, passing between them.
+    pub fn drag(&mut self, from: (f64, f64), to: (f64, f64)) {
+        self.press(from.0, from.1, NONE);
+        self.move_to((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+        self.frame();
+        self.move_to(to.0, to.1);
+        self.frame();
+        self.release(to.0, to.1);
+        self.frame();
+    }
+
+    pub fn double_click(&mut self, x: f64, y: f64) {
+        self.click(x, y, NONE);
+        self.app
+            .on_mouse_down_clicks(x, y + MENU, MouseButton::Left, NONE, 2);
+        self.release(x, y);
+        self.frame();
+    }
+
+    pub fn right_click(&mut self, x: f64, y: f64) {
+        self.move_to(x, y);
+        self.app
+            .on_mouse_down(x, y + MENU, MouseButton::Right, NONE);
+        self.app.on_mouse_up(x, y + MENU, MouseButton::Right, NONE);
+        self.frame();
+    }
+
+    pub fn width(&self, col: u32) -> f32 {
+        self.book.borrow().sheet().expect("a sheet").col_width(col)
+    }
+
+    pub fn sheets(&self) -> Vec<String> {
+        let book = self.book.borrow();
+        let wb = book.workbook().expect("a workbook");
+        wb.sheets.iter().map(|s| s.name.to_string()).collect()
+    }
+
     pub fn click(&mut self, x: f64, y: f64, mods: Modifiers) {
         self.press(x, y, mods);
         self.release(x, y);

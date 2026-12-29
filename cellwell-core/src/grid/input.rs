@@ -12,16 +12,59 @@ use serde_json::json;
 use super::editor::After;
 use super::{Grid, y_down};
 use crate::commands::shortcuts;
+use crate::context;
 use crate::geometry::{cell_ref, pos as cell_pos};
 
 /// What a held left button is doing.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Drag {
-    Cells { pos: Point },
-    Rows { pos: Point },
-    Cols { pos: Point },
+    Cells {
+        pos: Point,
+    },
+    Rows {
+        pos: Point,
+    },
+    Cols {
+        pos: Point,
+    },
     VBar,
     HBar,
+    /// A row's or column's far edge: from `start` to `end`, once it has `moved`.
+    Size {
+        rows: bool,
+        line: u32,
+        start: f64,
+        grab: f64,
+        end: f64,
+        moved: bool,
+    },
+    /// The fill handle.
+    Fill {
+        pos: Point,
+        from: Point,
+        source: RangeRef,
+    },
+    /// The selection's border, taken at the cell `held`.
+    Move {
+        pos: Point,
+        from: Point,
+        source: RangeRef,
+        held: CellRef,
+    },
+}
+
+impl Drag {
+    /// The pointer, for a drag that scrolls when it leaves the window.
+    fn pos(self) -> Option<Point> {
+        match self {
+            Drag::Cells { pos }
+            | Drag::Rows { pos }
+            | Drag::Cols { pos }
+            | Drag::Fill { pos, .. }
+            | Drag::Move { pos, .. } => Some(pos),
+            Drag::VBar | Drag::HBar | Drag::Size { .. } => None,
+        }
+    }
 }
 
 /// Command on a Mac, Ctrl elsewhere; either works on both.
@@ -53,7 +96,16 @@ fn whole_lines(active: CellRef, range: RangeRef) -> Selection {
 
 impl Grid {
     pub(super) fn handle_event(&mut self, event: &Event) -> EventResult {
+        if let Some(result) = self.menu.event(event) {
+            return result;
+        }
         match event {
+            Event::MouseWheel {
+                delta_y, modifiers, ..
+            } if command(*modifiers) => {
+                self.zoom_by(*delta_y);
+                EventResult::Consumed
+            }
             Event::MouseWheel {
                 delta_x,
                 delta_y,
@@ -76,18 +128,28 @@ impl Grid {
                 modifiers,
             } => self.press(*pos, *modifiers),
             Event::MouseMove { pos } => self.pointer_moved(*pos),
+            Event::MouseDown {
+                pos,
+                button: MouseButton::Right,
+                ..
+            } => self.open_menu(*pos),
             Event::MouseUp {
                 button: MouseButton::Left,
+                modifiers,
                 ..
-            }
-            | Event::MouseCaptureLost => {
-                self.v_bar.dragging = false;
-                self.h_bar.dragging = false;
-                if self.drag.take().is_some() {
+            } => {
+                let held = self.drag.is_some();
+                self.let_go(*modifiers);
+                self.end_drag();
+                if held {
                     EventResult::Consumed
                 } else {
                     EventResult::Ignored
                 }
+            }
+            Event::MouseCaptureLost => {
+                self.end_drag();
+                EventResult::Ignored
             }
             Event::FileDropped { paths, .. } => {
                 let Some(path) = paths.first() else {
@@ -106,6 +168,83 @@ impl Grid {
             }
             _ => EventResult::Ignored,
         }
+    }
+
+    /// Forgets the drag without carrying it out.
+    fn end_drag(&mut self) {
+        self.v_bar.dragging = false;
+        self.h_bar.dragging = false;
+        if self.drag.take().is_some() {
+            agg_gui::animation::request_draw();
+        }
+    }
+
+    /// Zooms by wheel notches, a tenth each.
+    fn zoom_by(&mut self, notches: f64) {
+        let mut book = self.book.borrow_mut();
+        let Some(zoom) = book.sheet().map(|s| f64::from(s.zoom)) else {
+            return;
+        };
+        self.zoom_owed += notches * 10.0;
+        // A trackpad sends small parts of a notch; the engine counts in whole percents.
+        let step = self.zoom_owed.trunc();
+        if step != 0.0 {
+            self.zoom_owed -= step;
+            let percent = (zoom + step).clamp(10.0, 400.0);
+            book.run("view.zoom", json!({"percent": percent as i64}));
+            agg_gui::animation::request_draw();
+        }
+    }
+
+    /// The menu for what is under the pointer, which is selected first unless it already is.
+    fn open_menu(&mut self, pos: Point) -> EventResult {
+        if !self.commit_edit(After::Stay) {
+            return EventResult::Consumed;
+        }
+        let down = y_down(pos, self.bounds.height);
+        let Some(Some(hit)) = self.with_view(|v| v.hit(down)) else {
+            return EventResult::Ignored;
+        };
+        let mut book = self.book.borrow_mut();
+        let selection = book.selection();
+        let has = |range: RangeRef| selection.ranges.iter().any(|r| r.union(&range) == *r);
+        let ids = match hit {
+            GridHit::RowHeader(row) => {
+                let range = whole_rows(row as u32, row as u32);
+                if !has(range) {
+                    book.select(whole_lines(range.start, range));
+                }
+                context::ROWS
+            }
+            GridHit::ColHeader(col) => {
+                let range = whole_cols(col as u32, col as u32);
+                if !has(range) {
+                    book.select(whole_lines(range.start, range));
+                }
+                context::COLS
+            }
+            GridHit::Cell(cell) => {
+                let cell = cell_ref(cell);
+                if !selection.contains(cell) {
+                    book.select(Selection::at(cell));
+                }
+                // On whole rows or columns, inserting and deleting mean those.
+                let now = book.selection().current();
+                if now.height() == MAX_ROWS && now.width() < MAX_COLS {
+                    context::COLS
+                } else if now.width() == MAX_COLS && now.height() < MAX_ROWS {
+                    context::ROWS
+                } else {
+                    context::CELLS
+                }
+            }
+            _ => return EventResult::Ignored,
+        };
+        book.message = None;
+        drop(book);
+        self.end_drag();
+        self.menu.open(ids, pos);
+        EventResult::Consumed
     }
 
     fn press(&mut self, pos: Point, mods: Modifiers) -> EventResult {
@@ -133,6 +272,14 @@ impl Grid {
             return EventResult::Consumed;
         }
         let pos = y_down(pos, self.bounds.height);
+        if !mods.shift
+            && !command(mods)
+            && let Some(grip) = self.grip(pos)
+        {
+            self.take(grip, pos);
+            self.book.borrow_mut().message = None;
+            return EventResult::Consumed;
+        }
         let Some(hit) = self.with_view(|v| v.hit(pos)) else {
             return EventResult::Ignored;
         };
@@ -203,6 +350,28 @@ impl Grid {
                 *pos = down;
                 self.drag_selection();
             }
+            (Some(Drag::Fill { pos, .. } | Drag::Move { pos, .. }), _) => {
+                *pos = down;
+                agg_gui::animation::request_draw();
+            }
+            (
+                Some(Drag::Size {
+                    rows,
+                    start,
+                    grab,
+                    end,
+                    moved,
+                    ..
+                }),
+                _,
+            ) => {
+                let to = (if *rows { down.y } else { down.x } + *grab).max(*start);
+                *moved |= (to - *end).abs() >= 1.0;
+                if *moved {
+                    *end = to;
+                    agg_gui::animation::request_draw();
+                }
+            }
             (None, Some([(vh, v), (vw, h)])) => {
                 self.sync_bars();
                 let changed = self.v_bar.update_hover(pos, vh, style, v)
@@ -214,10 +383,11 @@ impl Grid {
                 let on_cells = self
                     .with_view(|v| v.cells().contains(down))
                     .unwrap_or(false);
-                set_cursor_icon(if on_cells && !on_bar {
-                    CursorIcon::Cell
-                } else {
-                    CursorIcon::Default
+                let grip = if on_bar { None } else { self.grip(down) };
+                set_cursor_icon(match grip {
+                    Some(grip) => grip.cursor(),
+                    None if on_cells && !on_bar => CursorIcon::Cell,
+                    None => CursorIcon::Default,
                 });
                 return EventResult::Ignored;
             }
@@ -270,9 +440,7 @@ impl Grid {
     /// Keeps scrolling while a selection is dragged past an edge. Runs once per frame.
     pub(super) fn drag_past_edge(&mut self) {
         let Some(drag) = self.drag else { return };
-        let (Drag::Cells { pos } | Drag::Rows { pos } | Drag::Cols { pos }) = drag else {
-            return;
-        };
+        let Some(pos) = drag.pos() else { return };
         let Some((dx, dy)) = self.with_view(|v| {
             let area = v.cells();
             let past = |p: f64, lo: f64, hi: f64| {
@@ -303,6 +471,10 @@ impl Grid {
     }
 
     fn key(&mut self, key: &Key, mods: Modifiers) -> EventResult {
+        if *key == Key::Escape && self.drag.is_some() {
+            self.end_drag();
+            return EventResult::Consumed;
+        }
         if self.edit.is_some() {
             // The editor opens focused from the next layout on; keys typed before that arrive
             // here and are passed on, so fast typing loses nothing.

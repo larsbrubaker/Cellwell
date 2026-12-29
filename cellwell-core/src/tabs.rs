@@ -1,0 +1,419 @@
+//! The strip below the grid: the sheet tabs, the sums of the selected cells, and the zoom.
+//!
+//! A press shows a sheet, a double press renames it, a drag moves it, and a right click opens
+//! its menu. Tabs that do not fit are scrolled with the wheel; the active one is kept in view.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use agg_gui::text::measure_advance;
+use agg_gui::{Color, DrawCtx, Event, EventResult, Font, MouseButton, Point, Rect, Size, Widget};
+use gridcraft_engine::display;
+use gridcraft_engine::model::Visibility;
+use serde_json::{Value as Json, json};
+
+use crate::book::{SharedBook, SheetKey};
+use crate::commands::Invoke;
+use crate::context::{self, ContextMenu};
+use crate::strips::{BASELINE, DIM, FONT_SIZE, RULE, STRIP, TEXT, fill, leaf};
+
+/// Before the first tab.
+const MARGIN: f64 = 8.0;
+/// The button that adds a sheet.
+const ADD: f64 = 28.0;
+/// The zoom's minus and plus, and the percentage between them.
+const ZOOM_BUTTON: f64 = 24.0;
+const ZOOM_TEXT: f64 = 46.0;
+/// How far a tab is dragged before it moves.
+const DRAG: f64 = 5.0;
+
+struct Tab {
+    sheet: usize,
+    left: f64,
+    right: f64,
+    name: String,
+    color: Option<Color>,
+}
+
+/// A tab being dragged.
+struct Lifted {
+    sheet: usize,
+    from: f64,
+    at: f64,
+    moving: bool,
+}
+
+/// What a press on the strip lands on.
+#[derive(Debug, PartialEq)]
+enum Part {
+    Tab(usize),
+    Add,
+    ZoomOut,
+    Zoom,
+    ZoomIn,
+}
+
+pub struct TabStrip {
+    bounds: Rect,
+    children: Vec<Box<dyn Widget>>,
+    book: SharedBook,
+    font: Arc<Font>,
+    tabs: Vec<Tab>,
+    scroll: f64,
+    /// The sheet last scrolled to.
+    shown: Option<(u64, usize, usize)>,
+    lifted: Option<Lifted>,
+    menu: ContextMenu,
+    /// The sums shown, for the selection they were added up from: adding up a whole column on
+    /// every frame would slow scrolling.
+    sums: Option<(SheetKey, String, String)>,
+}
+
+impl TabStrip {
+    pub fn new(book: SharedBook, font: Arc<Font>) -> Self {
+        Self {
+            bounds: Rect::default(),
+            children: Vec::new(),
+            menu: ContextMenu::new(Rc::clone(&book), Arc::clone(&font)),
+            book,
+            font,
+            tabs: Vec::new(),
+            scroll: 0.0,
+            shown: None,
+            lifted: None,
+            sums: None,
+        }
+    }
+
+    fn sums(&mut self) -> String {
+        let book = self.book.borrow();
+        let selection = book.selection();
+        let (key, area) = (book.key(), selection.a1());
+        if let Some((k, a, text)) = &self.sums
+            && *k == key
+            && *a == area
+        {
+            return text.clone();
+        }
+        let text = match book.sheet() {
+            Some(sheet) if !selection.is_single_cell() => {
+                let s = display::stats(sheet, &selection.ranges);
+                if s.numeric > 0 {
+                    let show = |n: f64| {
+                        gridcraft_engine::numfmt::format_general_fit_in(
+                            n,
+                            11,
+                            book.session.region(),
+                        )
+                        .unwrap_or_default()
+                    };
+                    format!(
+                        "Average: {}   Count: {}   Sum: {}",
+                        show(s.sum / s.numeric as f64),
+                        s.count,
+                        show(s.sum)
+                    )
+                } else if s.count > 1 {
+                    format!("Count: {}", s.count)
+                } else {
+                    String::new()
+                }
+            }
+            _ => String::new(),
+        };
+        drop(book);
+        self.sums = Some((key, area, text.clone()));
+        text
+    }
+
+    /// Where the zoom starts.
+    fn zoom_left(&self) -> f64 {
+        self.bounds.width - 2.0 * ZOOM_BUTTON - ZOOM_TEXT - 4.0
+    }
+
+    /// The room for the tabs, the add button at its end included.
+    fn room(&mut self) -> f64 {
+        let sums = self.sums();
+        let wide = if sums.is_empty() {
+            0.0
+        } else {
+            measure_advance(&self.font, &sums, FONT_SIZE) + 24.0
+        };
+        // The sums give way before the last tab does.
+        (self.zoom_left() - wide).max(MARGIN + ADD + 60.0)
+    }
+
+    /// Places the tabs, and brings the active one into view when it has changed.
+    fn place(&mut self) {
+        let room = self.room();
+        self.tabs.clear();
+        let mut x = MARGIN;
+        let mut active = None;
+        {
+            let book = self.book.borrow();
+            let Some(wb) = book.workbook() else { return };
+            for (sheet, s) in wb.sheets.iter().enumerate() {
+                if s.visibility != Visibility::Visible {
+                    continue;
+                }
+                let wide = measure_advance(&self.font, &s.name, FONT_SIZE) + 24.0;
+                if sheet == wb.active_sheet() {
+                    let doc = book.key().doc;
+                    active = Some(((doc, sheet, wb.sheets.len()), x, x + wide));
+                }
+                self.tabs.push(Tab {
+                    sheet,
+                    left: x,
+                    right: x + wide,
+                    name: s.name.to_string(),
+                    color: s.tab_color.and_then(|c| crate::look::color(c, wb)),
+                });
+                x += wide;
+            }
+        }
+        let past = (x + ADD - room).max(0.0);
+        if let Some((key, left, right)) = active
+            && self.shown != Some(key)
+        {
+            self.shown = Some(key);
+            self.scroll = self.scroll.clamp(
+                (right + ADD - room).max(0.0),
+                (left - MARGIN).max(0.0).max(right + ADD - room),
+            );
+        }
+        self.scroll = self.scroll.clamp(0.0, past);
+        for tab in &mut self.tabs {
+            tab.left -= self.scroll;
+            tab.right -= self.scroll;
+        }
+    }
+
+    /// Where the button that adds a sheet starts.
+    fn add_left(&self) -> f64 {
+        self.tabs.last().map_or(MARGIN, |t| t.right)
+    }
+
+    fn part(&mut self, x: f64) -> Option<Part> {
+        let zoom = self.zoom_left();
+        if x >= zoom {
+            return Some(if x < zoom + ZOOM_BUTTON {
+                Part::ZoomOut
+            } else if x < zoom + ZOOM_BUTTON + ZOOM_TEXT {
+                Part::Zoom
+            } else {
+                Part::ZoomIn
+            });
+        }
+        if x >= self.room() {
+            return None;
+        }
+        let add = self.add_left();
+        if (add..add + ADD).contains(&x) {
+            return Some(Part::Add);
+        }
+        self.tabs
+            .iter()
+            .find(|t| (t.left..t.right).contains(&x))
+            .map(|t| Part::Tab(t.sheet))
+    }
+
+    fn run(&self, id: &str, params: Json) {
+        self.book.borrow_mut().queue(Invoke::new(id, params));
+    }
+
+    /// The next step of zoom in tens.
+    fn zoom_step(&self, up: bool) {
+        let zoom = self.book.borrow().sheet().map_or(100, |s| s.zoom);
+        let zoom = i64::from(zoom);
+        let to = if up { zoom / 10 + 1 } else { (zoom - 1) / 10 };
+        self.run("view.zoom", json!({"percent": (to * 10).clamp(10, 400)}));
+    }
+
+    fn press(&mut self, pos: Point) -> EventResult {
+        let Some(part) = self.part(pos.x) else {
+            return EventResult::Ignored;
+        };
+        // Taking the keyboard back to the grid commits an open editor, to its own sheet.
+        agg_gui::focus::request_focus(crate::grid::GRID_FOCUS);
+        match part {
+            Part::Tab(sheet) => {
+                self.book
+                    .borrow_mut()
+                    .run("sheet.activate", json!({"sheet": sheet}));
+                if agg_gui::event::current_click_count() == 2 {
+                    self.run("sheet.rename", json!({}));
+                } else {
+                    self.lifted = Some(Lifted {
+                        sheet,
+                        from: pos.x,
+                        at: pos.x,
+                        moving: false,
+                    });
+                }
+            }
+            Part::Add => {
+                let after = self.book.borrow().key().sheet + 1;
+                self.run("home.insertSheet", json!({"before": after}));
+            }
+            Part::ZoomOut => self.zoom_step(false),
+            Part::ZoomIn => self.zoom_step(true),
+            Part::Zoom => self.run("view.zoom", json!({})),
+        }
+        agg_gui::animation::request_draw();
+        EventResult::Consumed
+    }
+
+    /// Which tab a lifted one would come before, as a place in `tabs`.
+    fn slot(&self, x: f64) -> usize {
+        self.tabs
+            .iter()
+            .filter(|t| (t.left + t.right) / 2.0 < x)
+            .count()
+    }
+
+    fn drop_tab(&mut self) {
+        let Some(lifted) = self.lifted.take().filter(|l| l.moving) else {
+            return;
+        };
+        agg_gui::animation::request_draw();
+        let slot = self.slot(lifted.at);
+        // Among all the sheets, hidden ones too: just before the tab there, or after the last.
+        let before = match self.tabs.get(slot) {
+            Some(tab) => tab.sheet,
+            None => self.tabs.last().map_or(0, |t| t.sheet + 1),
+        };
+        // The engine counts places without the sheet that moves.
+        let to = before - usize::from(before > lifted.sheet);
+        if to != lifted.sheet {
+            self.run("sheet.move", json!({"sheet": lifted.sheet, "to": to}));
+        }
+    }
+}
+
+impl Widget for TabStrip {
+    leaf!("TabStrip");
+
+    fn paint(&mut self, ctx: &mut dyn DrawCtx) {
+        self.menu.sync(ctx);
+        self.place();
+        let (w, h) = (self.bounds.width, self.bounds.height);
+        let (room, sums, add, zoom_left) =
+            (self.room(), self.sums(), self.add_left(), self.zoom_left());
+        fill(ctx, STRIP, 0.0, 0.0, w, h);
+        fill(ctx, RULE, 0.0, h - 1.0, w, 1.0);
+        ctx.set_font(Arc::clone(&self.font));
+        ctx.set_font_size(FONT_SIZE);
+
+        let (active, zoom) = {
+            let book = self.book.borrow();
+            let zoom = book.sheet().map_or(100, |s| s.zoom);
+            (book.key().sheet, zoom)
+        };
+        ctx.save();
+        ctx.clip_rect(0.0, 0.0, room, h);
+        for tab in &self.tabs {
+            let (x, wide) = (tab.left, tab.right - tab.left);
+            let on = tab.sheet == active;
+            if on {
+                fill(ctx, Color::white(), x, 3.0, wide, h - 3.0);
+                fill(ctx, crate::grid::ACCENT, x, 3.0, wide, 2.0);
+            }
+            if let Some(color) = tab.color {
+                fill(ctx, color, x + 4.0, 5.0, wide - 8.0, 3.0);
+            }
+            ctx.set_fill_color(if on { TEXT } else { DIM });
+            ctx.fill_text(&tab.name, x + 12.0, BASELINE);
+        }
+        ctx.set_fill_color(DIM);
+        ctx.fill_text("+", add + 10.0, BASELINE);
+        if let Some(lifted) = self.lifted.as_ref().filter(|l| l.moving) {
+            let slot = self.slot(lifted.at);
+            let x = self.tabs.get(slot).map_or(add, |t| t.left);
+            fill(ctx, TEXT, x - 1.0, 3.0, 2.0, h - 3.0);
+        }
+        ctx.restore();
+
+        ctx.set_fill_color(DIM);
+        let wide = measure_advance(&self.font, &sums, FONT_SIZE);
+        ctx.fill_text(&sums, zoom_left - wide - 12.0, BASELINE);
+        ctx.fill_text("\u{2212}", zoom_left + 8.0, BASELINE);
+        let percent = format!("{zoom}%");
+        let wide = measure_advance(&self.font, &percent, FONT_SIZE);
+        let middle = zoom_left + ZOOM_BUTTON + (ZOOM_TEXT - wide) / 2.0;
+        ctx.fill_text(&percent, middle, BASELINE);
+        ctx.fill_text("+", zoom_left + ZOOM_BUTTON + ZOOM_TEXT + 8.0, BASELINE);
+    }
+
+    fn paint_global_overlay(&mut self, ctx: &mut dyn DrawCtx) {
+        self.menu.paint(ctx);
+    }
+
+    fn has_active_modal(&self) -> bool {
+        self.menu.is_open()
+    }
+
+    fn hit_test_global_overlay(&self, _pos: Point) -> bool {
+        self.menu.is_open()
+    }
+
+    fn on_event(&mut self, event: &Event) -> EventResult {
+        if let Some(result) = self.menu.event(event) {
+            return result;
+        }
+        match event {
+            Event::MouseDown {
+                pos,
+                button: MouseButton::Left,
+                ..
+            } => {
+                self.place();
+                self.press(*pos)
+            }
+            Event::MouseDown {
+                pos,
+                button: MouseButton::Right,
+                ..
+            } => {
+                self.place();
+                let Some(Part::Tab(sheet)) = self.part(pos.x) else {
+                    return EventResult::Ignored;
+                };
+                agg_gui::focus::request_focus(crate::grid::GRID_FOCUS);
+                self.book
+                    .borrow_mut()
+                    .run("sheet.activate", json!({"sheet": sheet}));
+                self.menu.open(context::SHEETS, *pos);
+                EventResult::Consumed
+            }
+            Event::MouseMove { pos } => {
+                let Some(lifted) = &mut self.lifted else {
+                    return EventResult::Ignored;
+                };
+                lifted.at = pos.x;
+                lifted.moving |= (pos.x - lifted.from).abs() > DRAG;
+                agg_gui::animation::request_draw();
+                EventResult::Consumed
+            }
+            Event::MouseUp {
+                button: MouseButton::Left,
+                ..
+            } => {
+                self.drop_tab();
+                EventResult::Consumed
+            }
+            Event::MouseCaptureLost => {
+                self.lifted = None;
+                EventResult::Ignored
+            }
+            Event::MouseWheel {
+                delta_x, delta_y, ..
+            } => {
+                self.scroll -= (delta_x + delta_y) * agg_gui::wheel::PIXELS_PER_NOTCH;
+                self.place();
+                agg_gui::animation::request_draw();
+                EventResult::Consumed
+            }
+            _ => EventResult::Ignored,
+        }
+    }
+}

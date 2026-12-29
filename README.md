@@ -36,6 +36,15 @@ A file can also be dropped on the window.
 | Cmd/Ctrl + C, X, V, Z, Y, A | copy, cut, paste, undo, redo, select all |
 | Cmd/Ctrl + B, I, U, 1 | bold, italic, underline, Format Cells |
 
+| Mouse | |
+| --- | --- |
+| Drag or double-click a header's edge | resize, or fit to the content |
+| Drag or double-click the square at a selection's corner | continue a series, or fill beside the data |
+| Drag a selection's border | move the cells |
+| Right-click cells, headers or tabs | the commands for them |
+| Drag, double-click a sheet tab | reorder, rename |
+| Cmd/Ctrl + wheel | zoom |
+
 The menus show the rest.
 
 `CELLWELL_SCREENSHOT=out.png` draws one picture and exits; `CELLWELL_BENCH=400` scrolls that
@@ -44,7 +53,7 @@ many frames and prints their times. `cargo test --release` drives the whole app 
 ## Not drawn yet
 
 Charts, pictures, sparklines, filter buttons, hatched fills (shown as a blend), stacked text,
-comments and right-to-left sheets. Columns cannot be resized by dragging yet.
+comments and right-to-left sheets.
 
 ## What agg-gui lacks for this
 
@@ -58,6 +67,8 @@ Found while building; the fixes belong in agg-gui.
 - **Smaller scroll bar issues.** `ScrollbarAxis::page_at` checks only the position along the track,
   so a caller that does not also check `pos_in_hover` pages on any click. Offsets are rounded to
   whole pixels.
+- **Sheet tabs.** `DocumentTabs` is made for documents: it always has a close button, and has no
+  tab colours. The tabs here are Cellwell's own.
 - **Right-to-left layout.**
 
 ## Licence

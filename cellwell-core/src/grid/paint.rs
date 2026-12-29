@@ -12,6 +12,8 @@ use agg_gui::{Color, DrawCtx};
 use gridcraft_engine::core::{CellRef, MAX_COLS, RangeRef, Value};
 use gridcraft_engine::model::{BorderStyle, HAlign, Sheet, Underline, VAlign};
 
+use super::hand::HANDLE;
+use super::input::Drag;
 use super::{ACCENT, Grid, HEADER_FONT_SIZE};
 use crate::geometry::{View, block, col_name, pos};
 use crate::look::{CellText, Look};
@@ -164,6 +166,14 @@ impl Grid {
                     paint_selection(p, &view, sheet, &book.selection());
                 });
             }
+            if self.edit.is_none()
+                && let [range] = book.selection().ranges.as_slice()
+                && let Some(at) = super::hand::handle_at(&view, *range)
+            {
+                let square = |r: f64| Area::new(at.x - r, at.y - r, at.x + r, at.y + r);
+                p.fill(square(HANDLE + 1.0), Color::white());
+                p.fill(square(HANDLE), ACCENT);
+            }
             freeze_lines(&mut p, &view);
             if let Some(edit) = &self.edit {
                 let a = edit.area;
@@ -173,6 +183,41 @@ impl Grid {
             }
         }
         self.looks = looks;
+    }
+
+    /// Where a drag would leave things: the new edge of a line, or the outline of the cells.
+    pub(super) fn paint_hand(&mut self, ctx: &mut dyn DrawCtx) {
+        let range = self.drop_range();
+        let label = self.size_label();
+        let (font, drag) = (self.fonts.ui(), self.drag);
+        let Some(view) = self.view() else { return };
+        let mut p = Painter {
+            ctx,
+            height: view.height,
+        };
+        if let Some(range) = range {
+            let a = view.range(block(range));
+            let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
+            p.clipped(view.cells(), |p| p.frame(a, 2.0, FREEZE_LINE));
+        }
+        if let (Some(Drag::Size { rows, end, .. }), Some(label)) = (drag, label) {
+            let (at, line) = if rows {
+                let line = Area::new(0.0, end - 1.0, view.width, end);
+                ((view.header_w + 6.0, end + 6.0), line)
+            } else {
+                let line = Area::new(end - 1.0, 0.0, end, view.height);
+                ((end + 6.0, view.header_h + 6.0), line)
+            };
+            p.fill(line, ACCENT);
+            let wide = measure_advance(&font, &label, HEADER_FONT_SIZE);
+            let x = at.0.min(view.width - wide - 16.0);
+            let y = at.1.min(view.height - 22.0);
+            p.fill(Area::new(x, y, x + wide + 12.0, y + 20.0), HEADER_TEXT);
+            p.ctx.set_font(font);
+            p.ctx.set_font_size(HEADER_FONT_SIZE);
+            p.ctx.set_fill_color(Color::white());
+            p.text(&label, x + 6.0, y + 14.0);
+        }
     }
 
     pub(super) fn paint_headers(&mut self, ctx: &mut dyn DrawCtx) {

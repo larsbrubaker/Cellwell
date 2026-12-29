@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use gridcraft_engine::core::{CellRef, RangeRef, Value};
 use gridcraft_engine::model::{Sheet, Workbook};
-use gridcraft_engine::{DocState, Selection, Session, UiRequest, display, selection};
+use gridcraft_engine::{DocState, EngineError, Selection, Session, UiRequest, display, selection};
 use serde_json::{Value as Json, json};
 
 use crate::commands::{Invoke, Reach, reach};
@@ -178,9 +178,26 @@ impl Book {
                     });
                 }
             }
+            _ if id == "range.move" => self.move_cells(params),
             _ => {
                 self.run(&id, params);
             }
+        }
+    }
+
+    /// Moves cells, asking first when others would be replaced.
+    fn move_cells(&mut self, mut params: Json) {
+        match self.session.execute("range.move", params.clone()) {
+            Err(EngineError::Confirm(text)) => {
+                params["overwrite"] = json!(true);
+                self.show(Dialog::Confirm {
+                    text,
+                    yes: "Replace",
+                    then: Invoke::new("range.move", params),
+                });
+            }
+            Err(e) => self.message = Some(e.to_string()),
+            Ok(_) => self.message = None,
         }
     }
 

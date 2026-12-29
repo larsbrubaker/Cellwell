@@ -24,7 +24,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Draw | 0 | 4 |
 | PivotTable Analyze | 0 | 9 |
 | PivotTable Design | 0 | 5 |
-| Not in a menu | 25 | 103 |
+| Not in a menu | 27 | 103 |
 
 ## File
 
@@ -427,9 +427,9 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Select Current Region | `selection.currentRegion` | Ctrl+Shift+8 |
 | Select Entire Row | `selection.row` | Shift+Space |
 | Select Entire Column | `selection.column` | Ctrl+Space |
-| Drag and Drop | `range.move` | **not yet** |
+| Drag and Drop | `range.move` | dragging the selection's border |
 | Cancel Copy | `edit.clearClipboard` | Escape |
-| AutoFill | `edit.autoFill` | **not yet** |
+| AutoFill | `edit.autoFill` | dragging the fill handle |
 | Edit Cell | `edit.beginEdit` | F2 |
 | Shrink to Fit | `home.shrinkToFit` |  |
 | Move Columns | `sheet.moveColumns` | **not yet** |

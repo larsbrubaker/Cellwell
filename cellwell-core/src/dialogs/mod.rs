@@ -16,6 +16,7 @@ use agg_gui::{
 use serde_json::Value as Json;
 
 use crate::book::SharedBook;
+use crate::commands::Invoke;
 use crate::files::{FileAsk, Then};
 
 pub use form::OpenForm;
@@ -40,6 +41,12 @@ pub enum Dialog {
         text: String,
         path: String,
         then: Then,
+    },
+    /// The engine asks before it goes on; `then` runs on a yes.
+    Confirm {
+        text: String,
+        yes: &'static str,
+        then: Invoke,
     },
     Form(OpenForm),
 }
@@ -113,6 +120,7 @@ fn sheet(book: &SharedBook, font: &Arc<Font>) -> Option<Box<dyn Widget>> {
         Some(Dialog::Notice { title, text }) => notice(book, font, title, text),
         Some(Dialog::SaveChanges { title, then }) => save_changes(book, font, title, *then),
         Some(Dialog::Replace { text, path, then }) => replace(book, font, text, path, *then),
+        Some(Dialog::Confirm { text, yes, then }) => confirm(book, font, text, yes, then),
         Some(Dialog::Form(open)) => form::content(book, font, open),
     };
     let cancel = Rc::clone(book);
@@ -262,6 +270,28 @@ fn replace(
     ];
     (
         frame(font, &format!("Save {name}?"), reading(font, text), buttons),
+        reading_size(text),
+    )
+}
+
+fn confirm(
+    book: &SharedBook,
+    font: &Arc<Font>,
+    text: &str,
+    yes: &str,
+    then: &Invoke,
+) -> (Box<dyn Widget>, Size) {
+    let (go, then) = (Rc::clone(book), then.clone());
+    let buttons = vec![
+        main_button(font, yes, move || {
+            let mut book = go.borrow_mut();
+            book.close_dialog();
+            book.queue(then.clone());
+        }),
+        cancel_button(book, font, "Cancel"),
+    ];
+    (
+        frame(font, "Cellwell", reading(font, text), buttons),
         reading_size(text),
     )
 }
