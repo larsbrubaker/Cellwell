@@ -11,6 +11,7 @@ pub(crate) mod buttons;
 mod editor;
 mod hand;
 mod input;
+pub(crate) mod outline;
 mod paint;
 mod point;
 
@@ -131,8 +132,12 @@ impl Grid {
         let digit = measure_advance(&self.fonts.ui(), "0", HEADER_FONT_SIZE);
         let (width, height) = (self.bounds.width, self.bounds.height);
         let mut view = View::new(&lines.rows, &lines.cols, width, height);
-        view.header_w = (digits as f64 * digit + 14.0).ceil();
-        view.header_h = HEADER_H;
+        if lines.headings {
+            view.header_w = (digits as f64 * digit + 14.0).ceil();
+            view.header_h = HEADER_H;
+        }
+        view.header_w += lines.outline.gutter(true);
+        view.header_h += lines.outline.gutter(false);
         view.frozen_rows = lines.freeze.0 as usize;
         view.frozen_cols = lines.freeze.1 as usize;
         view.scroll = scroll;
@@ -344,6 +349,7 @@ impl Widget for Grid {
     /// Headers and scroll bars go over the editor, which can be scrolled partly under them.
     fn paint_overlay(&mut self, ctx: &mut dyn DrawCtx) {
         self.paint_headers(ctx);
+        self.paint_outline(ctx);
         self.paint_bars(ctx);
         self.paint_hand(ctx);
         self.paint_hint(ctx);

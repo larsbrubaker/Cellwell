@@ -238,6 +238,7 @@ impl Grid {
             height: view.height,
         };
         let (w, h) = (view.header_w, view.header_h);
+        let named = self.lines.as_ref().is_some_and(|l| l.2.headings);
         p.ctx.set_font(Arc::clone(&font));
         p.ctx.set_font_size(HEADER_FONT_SIZE);
 
@@ -261,7 +262,9 @@ impl Grid {
                     } else {
                         HEADER_TEXT.now()
                     });
-                    p.text(&name, (left + right - wide) / 2.0, h - 7.0);
+                    if named {
+                        p.text(&name, (left + right - wide) / 2.0, h - 7.0);
+                    }
                 }
             });
         }
@@ -283,7 +286,9 @@ impl Grid {
                     } else {
                         HEADER_TEXT.now()
                     });
-                    p.text(&name, w - wide - 6.0, (top + bottom) / 2.0 + 4.0);
+                    if named {
+                        p.text(&name, w - wide - 6.0, (top + bottom) / 2.0 + 4.0);
+                    }
                 }
             });
         }

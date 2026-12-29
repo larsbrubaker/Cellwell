@@ -301,6 +301,13 @@ impl Grid {
         let pos = y_down(pos, self.bounds.height);
         // With a dialog waiting for cells, a press only selects.
         let picks = self.book.borrow().picks();
+        if let Some(asked) = self.outline_press(pos) {
+            if let Some(invoke) = asked.filter(|_| !picks) {
+                self.book.borrow_mut().queue(invoke);
+                self.run_pending();
+            }
+            return EventResult::Consumed;
+        }
         if !picks && let Some(button) = self.button_at(pos) {
             self.press_button(button);
             return EventResult::Consumed;

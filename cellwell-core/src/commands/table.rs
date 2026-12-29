@@ -116,6 +116,7 @@ pub fn reach(id: &str) -> Option<Reach> {
         // Working in the grid and its strips.
         "cell.set" | "range.setValues" => Direct("typing in a cell"),
         "selection.set" => Direct("clicking and dragging"),
+        "data.showLevels" => Direct("the numbered buttons beside the headers"),
         "data.validationList" => Direct("the button beside a cell with a list"),
         "data.filterBy" => Ask(&super::forms_filter::FILTER),
         "selection.move" => Direct("the arrow keys"),

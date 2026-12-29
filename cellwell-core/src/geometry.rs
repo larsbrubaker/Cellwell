@@ -10,6 +10,8 @@ use agg_gui::grid::{CellPos, CellRange, GridView, LineSizes};
 use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use gridcraft_engine::model::{LineIndex, Sheet};
 
+use crate::grid::outline::Outline;
+
 /// The sizes of a sheet's rows, or of its columns.
 pub struct SheetLines {
     index: LineIndex,
@@ -59,6 +61,9 @@ pub struct Lines {
     /// Frozen rows and columns.
     pub freeze: (u32, u32),
     pub zoom: f64,
+    /// Whether the rows and columns are named along the edges.
+    pub headings: bool,
+    pub outline: Outline,
 }
 
 impl Lines {
@@ -75,6 +80,8 @@ impl Lines {
             used: sheet.used_range(),
             freeze: sheet.freeze.unwrap_or((0, 0)),
             zoom: (f64::from(sheet.zoom) / 100.0).clamp(0.1, 4.0),
+            headings: sheet.show_headings,
+            outline: Outline::of(sheet),
         }
     }
 }

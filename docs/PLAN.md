@@ -73,7 +73,7 @@ was seen working in the real window.
   pick ranges on the grid, Format Cells, light and dark.* To do: a styles gallery with pictures.
 - [ ] **5. Data.** Sort, filters, tables, validation, conditional format rules, names, outline,
   remove duplicates, text to columns. *Done: filter buttons with their list, search and conditions;
-  the lists of cells whose values come from one.*
+  the lists of cells whose values come from one; the outline beside the headers.*
 - [ ] **6. Objects.** Sparklines, charts, pictures, shapes, text boxes, links, comments.
 - [ ] **7. Pages.** Page setup, page breaks, page layout view, headers and footers, PDF, printing.
 - [ ] **8. Analysis and the rest.** Pivot tables, Goal Seek, Solver, scenarios, protection, spelling,

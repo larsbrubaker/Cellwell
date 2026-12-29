@@ -45,6 +45,7 @@ A file can also be dropped on the window.
 | Right-click cells, headers or tabs | the commands for them |
 | Drag, double-click a sheet tab | reorder, rename |
 | The button in a filtered header, or beside a cell with a list | choose the values to show, or the value |
+| The boxes beside the headers of grouped rows or columns | hide or show a group, or all of a level |
 | Cmd/Ctrl + wheel | zoom |
 
 | In a formula | |
