@@ -82,7 +82,7 @@ pub(crate) const SHEETS: &[&str] = &[
     "sheet.unhide",
 ];
 
-fn entries(book: &Book, ids: &[&'static str]) -> Vec<MenuEntry> {
+pub(crate) fn entries(book: &Book, ids: &[&'static str]) -> Vec<MenuEntry> {
     ids.iter()
         .filter_map(|id| match *id {
             LINE => Some(MenuEntry::Separator),
@@ -110,7 +110,13 @@ impl ContextMenu {
 
     /// Opens at `pos`, in the coordinates of the widget that holds it.
     pub fn open(&mut self, ids: &[&'static str], pos: Point) {
-        self.menu.replace_items(entries(&self.book.borrow(), ids));
+        let entries = entries(&self.book.borrow(), ids);
+        self.open_with(entries, pos);
+    }
+
+    /// Opens with these rows, whose actions are [`Invoke::to_action`].
+    pub fn open_with(&mut self, entries: Vec<MenuEntry>, pos: Point) {
+        self.menu.replace_items(entries);
         self.menu.open_at_local(pos);
         agg_gui::animation::request_draw();
     }

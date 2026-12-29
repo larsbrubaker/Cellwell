@@ -53,6 +53,10 @@ A file can also be dropped on the window.
 | F4 | goes round `A1`, `$A$1`, `A$1`, `$A1` |
 | F2 | switches the arrows between pointing and moving the caret |
 
+The toolbar shows how the active cell is formatted and changes the selection. The format painter
+(the brush) gives the next cells selected the formats of these ones; Escape puts it down. A window
+too narrow for the whole toolbar leaves its last tools out; the menus have them all.
+
 The Name Box, left of the formula, goes to an address or name typed in it, and names the selection
 when the name is new. The menus show the rest.
 
@@ -76,6 +80,8 @@ Found while building; the fixes belong in agg-gui.
   whole pixels.
 - **Sheet tabs.** `DocumentTabs` is made for documents: it always has a close button, and has no
   tab colours. The tabs here are Cellwell's own.
+- **Disabled toolbar buttons.** A disabled `Button::with_ghost` is painted as a grey box, where an
+  idle one is clear.
 - **Right-to-left layout.**
 
 ## Licence

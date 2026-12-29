@@ -43,6 +43,8 @@ pub struct Book {
     pub edit_caret: Option<usize>,
     /// The formula bar asks for the open editor to be entered (`true`) or given up.
     pub finish_edit: Option<bool>,
+    /// The next cells selected take the formats that were picked up.
+    pub painting: bool,
     /// The active cell was moved from outside the grid, which is to scroll to it.
     pub reveal: bool,
     /// The dialog that is open.
@@ -78,6 +80,7 @@ impl Book {
             edit_request: None,
             edit_caret: None,
             finish_edit: None,
+            painting: false,
             reveal: false,
             dialog: None,
             dialog_version: 0,
@@ -185,9 +188,21 @@ impl Book {
                 }
             }
             _ if id == "range.move" => self.move_cells(params),
+            _ if id == "edit.formatPainter" && nothing_given => {
+                // Picking it again puts it down.
+                self.painting = !self.painting && self.run(&id, params).is_some();
+            }
             _ => {
                 self.run(&id, params);
             }
+        }
+    }
+
+    /// Gives the selection the formats the format painter picked up.
+    pub fn paint_formats(&mut self) {
+        if std::mem::take(&mut self.painting) {
+            let to = self.selection().current().a1();
+            self.run("edit.formatPainter", json!({"apply": to}));
         }
     }
 

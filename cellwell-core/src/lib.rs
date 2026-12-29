@@ -13,6 +13,7 @@
 //! - [`commands`]: how each engine command is reached, and the keys, menus and dialogs that do it.
 //! - [`files`]: when opening, saving and closing ask first.
 //! - [`menus`], [`dialogs`]: the menu bar and the dialogs over the window.
+//! - [`toolbar`]: the formatting tools under the menus.
 //! - [`bar`]: the formula bar above the grid.
 //! - [`tabs`]: the sheet tabs, sums and zoom below it.
 
@@ -30,6 +31,7 @@ pub mod look;
 pub mod menus;
 mod strips;
 pub mod tabs;
+pub mod toolbar;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -53,6 +55,7 @@ pub fn build_app(book: SharedBook, fonts: Arc<FontBook>) -> App {
     let root = FlexColumn::new()
         .with_gap(0.0)
         .add(Box::new(menus::bar(&book, fonts.ui())))
+        .add(Box::new(toolbar::Toolbar::new(Rc::clone(&book), &fonts)))
         .add(Box::new(bar::FormulaStrip::new(
             Rc::clone(&book),
             fonts.ui(),

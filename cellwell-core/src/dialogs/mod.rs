@@ -53,6 +53,11 @@ pub enum Dialog {
     },
     Form(OpenForm),
     Functions(OpenFunctions),
+    /// Any colour, for a command that takes one.
+    Color {
+        command: String,
+        from: agg_gui::Color,
+    },
 }
 
 /// The layer above the app that shows the open dialog. With none open it is not there at all:
@@ -127,6 +132,7 @@ fn sheet(book: &SharedBook, font: &Arc<Font>) -> Option<Box<dyn Widget>> {
         Some(Dialog::Confirm { text, yes, then }) => confirm(book, font, text, yes, then),
         Some(Dialog::Form(open)) => form::content(book, font, open),
         Some(Dialog::Functions(open)) => functions::content(book, font, open),
+        Some(Dialog::Color { command, from }) => color(book, font, command, *from),
     };
     let cancel = Rc::clone(book);
     Some(Box::new(
@@ -298,6 +304,35 @@ fn confirm(
     (
         frame(font, "Cellwell", reading(font, text), buttons),
         reading_size(text),
+    )
+}
+
+fn color(
+    book: &SharedBook,
+    font: &Arc<Font>,
+    command: &str,
+    from: agg_gui::Color,
+) -> (Box<dyn Widget>, Size) {
+    let (cancel, pick) = (Rc::clone(book), Rc::clone(book));
+    let title = crate::commands::label(command);
+    let command = command.to_string();
+    let picker = agg_gui::ColorWheelPicker::new(from, Arc::clone(font))
+        .with_font_size(TEXT_SIZE)
+        .with_show_alpha(false)
+        .on_cancel(move || cancel.borrow_mut().close_dialog())
+        .on_select(move |color| {
+            let mut book = pick.borrow_mut();
+            book.close_dialog();
+            if let Some(c) = color {
+                let part = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                let hex = format!("#{:02X}{:02X}{:02X}", part(c.r), part(c.g), part(c.b));
+                let params = serde_json::json!({"color": hex});
+                book.queue(Invoke::new(command.clone(), params));
+            }
+        });
+    (
+        frame(font, title, Box::new(picker), Vec::new()),
+        Size::new(320.0, 480.0),
     )
 }
 

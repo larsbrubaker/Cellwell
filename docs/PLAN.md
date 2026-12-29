@@ -66,9 +66,10 @@ was seen working in the real window.
 - [x] **3. Entering formulas.** Formula bar and Name Box, pointing at cells, coloured references,
   completion, argument hints, Insert Function; composed input (Japanese, Chinese) begun on a cell. *Left: composed input
   is tested without a window, and still has to be tried with a real input method.*
-- [ ] **4. Ribbon and formatting.** The ribbon's parts are built in agg-gui. The Home tab, Format
-  Cells, Paste Special, Find and Replace, styles, format painter, a dialog kit with a field that
-  picks ranges on the grid, dark mode.
+- [ ] **4. Toolbar and formatting.** One toolbar under the menus, in place of a ribbon with tabs: the
+  menus already reach every command, and a ribbon would take four times the height from the grid.
+  *Done: the toolbar, colours, format painter.* To do: the rest of Format Cells, Paste Special, Find
+  and Replace, styles, a dialog field that picks ranges on the grid, dark mode.
 - [ ] **5. Data.** Sort, filters, tables, validation, conditional format rules, names, outline,
   remove duplicates, text to columns.
 - [ ] **6. Objects.** Sparklines, charts, pictures, shapes, text boxes, links, comments.

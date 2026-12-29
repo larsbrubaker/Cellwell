@@ -139,7 +139,14 @@ impl Grid {
                 ..
             } => {
                 let held = self.drag.is_some();
+                let chose = matches!(
+                    self.drag,
+                    Some(Drag::Cells { .. } | Drag::Rows { .. } | Drag::Cols { .. })
+                );
                 self.let_go(*modifiers);
+                if chose && self.edit.is_none() {
+                    self.book.borrow_mut().paint_formats();
+                }
                 self.end_drag();
                 if held {
                     EventResult::Consumed
@@ -493,6 +500,10 @@ impl Grid {
     fn key(&mut self, key: &Key, mods: Modifiers) -> EventResult {
         if *key == Key::Escape && self.drag.is_some() {
             self.end_drag();
+            return EventResult::Consumed;
+        }
+        if *key == Key::Escape && std::mem::take(&mut self.book.borrow_mut().painting) {
+            agg_gui::animation::request_draw();
             return EventResult::Consumed;
         }
         if self.edit.is_some() {

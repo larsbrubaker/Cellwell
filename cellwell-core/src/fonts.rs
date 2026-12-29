@@ -140,6 +140,22 @@ impl FontBook {
         Arc::clone(&self.ui)
     }
 
+    /// The families that are drawn as themselves, by the names people know.
+    pub fn names(&self) -> Vec<String> {
+        let title = |name: &str| {
+            let words = name.split(' ').map(|w| {
+                let (first, rest) = w.split_at(w.len().min(1));
+                first.to_uppercase() + rest
+            });
+            words.collect::<Vec<_>>().join(" ")
+        };
+        self.families
+            .iter()
+            .filter_map(|f| f.names.first())
+            .map(|name| title(name))
+            .collect()
+    }
+
     /// The face a cell font is drawn with.
     pub fn face(&self, name: &str, bold: bool, italic: bool) -> &Arc<Font> {
         let name = name.to_ascii_lowercase();

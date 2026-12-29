@@ -15,8 +15,8 @@ pub const SIZE: Size = Size {
     width: 900.0,
     height: 600.0 + MENU,
 };
-/// The menu bar's height. Positions given to the rig count from below it.
-pub const MENU: f64 = 26.0;
+/// The height of the menus and the toolbar. Positions given to the rig count from below them.
+pub const MENU: f64 = 26.0 + cellwell_core::toolbar::HEIGHT;
 pub const NONE: Modifiers = Modifiers {
     shift: false,
     ctrl: false,
@@ -33,23 +33,30 @@ pub struct Rig {
     pub app: App,
     pub book: SharedBook,
     pub pixels: Framebuffer,
+    size: Size,
 }
 
 impl Rig {
     pub fn new(book: Book) -> Self {
+        Self::sized(book, SIZE)
+    }
+
+    /// In a window of another width; its height has to be [`SIZE`]'s.
+    pub fn sized(book: Book, size: Size) -> Self {
         let _ = agg_gui::clipboard::simulate();
         let book = share(book);
         let mut rig = Self {
             app: build_app(book.clone(), Arc::new(FontBook::bundled())),
             book,
-            pixels: Framebuffer::new(SIZE.width as u32, SIZE.height as u32),
+            pixels: Framebuffer::new(size.width as u32, size.height as u32),
+            size,
         };
         rig.frame();
         rig
     }
 
     pub fn frame(&mut self) {
-        self.app.layout(SIZE);
+        self.app.layout(self.size);
         self.app.paint(&mut GfxCtx::new(&mut self.pixels));
     }
 
@@ -126,7 +133,7 @@ impl Rig {
     }
 
     pub fn grid(&mut self) -> &mut Grid {
-        self.app.root_mut().children_mut()[0].children_mut()[2]
+        self.app.root_mut().children_mut()[0].children_mut()[3]
             .as_any_mut()
             .and_then(|w| w.downcast_mut())
             .expect("the grid is under the formula strip")

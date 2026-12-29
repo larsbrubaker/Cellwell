@@ -2,14 +2,14 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**176 of the 295 commands that have a place in the menus can be reached in Cellwell (59%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**177 of the 295 commands that have a place in the menus can be reached in Cellwell (60%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
 | File | 9 | 13 |
 | Window | 0 | 3 |
 | Edit | 3 | 3 |
-| Home | 83 | 89 |
+| Home | 84 | 89 |
 | Insert | 5 | 21 |
 | Table | 9 | 10 |
 | Chart Design | 0 | 8 |
@@ -84,7 +84,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Flash Fill | `edit.flashFill` | menu, Ctrl+E |
 | Find… | `edit.find` | menu, dialog, Ctrl+F |
 | Replace… | `edit.replace` | menu, dialog, Ctrl+H |
-| Format Painter | `edit.formatPainter` | **not yet** |
+| Format Painter | `edit.formatPainter` | menu |
 | Bold | `home.bold` | menu, Ctrl+B |
 | Italic | `home.italic` | menu, Ctrl+I |
 | Underline | `home.underline` | menu, Ctrl+U |
