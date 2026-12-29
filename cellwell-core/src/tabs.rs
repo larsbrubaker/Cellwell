@@ -15,7 +15,7 @@ use serde_json::{Value as Json, json};
 use crate::book::{SharedBook, SheetKey};
 use crate::commands::Invoke;
 use crate::context::{self, ContextMenu};
-use crate::strips::{BASELINE, DIM, FONT_SIZE, RULE, STRIP, TEXT, fill, leaf};
+use crate::strips::{BASELINE, DIM, FIELD, FONT_SIZE, RULE, STRIP, TEXT, fill, leaf};
 
 /// Before the first tab.
 const MARGIN: f64 = 8.0;
@@ -303,8 +303,8 @@ impl Widget for TabStrip {
         let (w, h) = (self.bounds.width, self.bounds.height);
         let (room, sums, add, zoom_left) =
             (self.room(), self.sums(), self.add_left(), self.zoom_left());
-        fill(ctx, STRIP, 0.0, 0.0, w, h);
-        fill(ctx, RULE, 0.0, h - 1.0, w, 1.0);
+        fill(ctx, STRIP.now(), 0.0, 0.0, w, h);
+        fill(ctx, RULE.now(), 0.0, h - 1.0, w, 1.0);
         ctx.set_font(Arc::clone(&self.font));
         ctx.set_font_size(FONT_SIZE);
 
@@ -319,29 +319,29 @@ impl Widget for TabStrip {
             let (x, wide) = (tab.left, tab.right - tab.left);
             let on = tab.sheet == active;
             if on {
-                fill(ctx, Color::white(), x, 3.0, wide, h - 3.0);
+                fill(ctx, FIELD.now(), x, 3.0, wide, h - 3.0);
                 fill(ctx, crate::grid::ACCENT, x, 3.0, wide, 2.0);
             }
             if let Some(color) = tab.color {
                 fill(ctx, color, x + 4.0, 5.0, wide - 8.0, 3.0);
             }
-            ctx.set_fill_color(if on { TEXT } else { DIM });
+            ctx.set_fill_color(if on { TEXT.now() } else { DIM.now() });
             ctx.fill_text(&tab.name, x + 12.0, BASELINE);
         }
-        ctx.set_fill_color(DIM);
+        ctx.set_fill_color(DIM.now());
         ctx.fill_text("+", add + 10.0, BASELINE);
         if let Some(lifted) = self.lifted.as_ref().filter(|l| l.moving) {
             let slot = self.slot(lifted.at);
             let x = self.tabs.get(slot).map_or(add, |t| t.left);
-            fill(ctx, TEXT, x - 1.0, 3.0, 2.0, h - 3.0);
+            fill(ctx, TEXT.now(), x - 1.0, 3.0, 2.0, h - 3.0);
         }
         ctx.restore();
 
-        ctx.set_fill_color(DIM);
+        ctx.set_fill_color(DIM.now());
         let wide = measure_advance(&self.font, &sums, FONT_SIZE);
         ctx.fill_text(&sums, zoom_left - wide - 12.0, BASELINE);
         // Drawn, since the interface's font has no minus sign.
-        fill(ctx, DIM, zoom_left + 8.0, BASELINE + 4.0, 7.0, 1.0);
+        fill(ctx, DIM.now(), zoom_left + 8.0, BASELINE + 4.0, 7.0, 1.0);
         let percent = format!("{zoom}%");
         let wide = measure_advance(&self.font, &percent, FONT_SIZE);
         let middle = zoom_left + ZOOM_BUTTON + (ZOOM_TEXT - wide) / 2.0;

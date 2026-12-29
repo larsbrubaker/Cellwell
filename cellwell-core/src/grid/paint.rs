@@ -17,12 +17,17 @@ use super::input::Drag;
 use super::{ACCENT, Grid, HEADER_FONT_SIZE};
 use crate::geometry::{View, block, col_name, pos};
 use crate::look::{CellText, Look};
+use crate::strips::Ink;
 
 const GRIDLINE: Color = Color::from_rgb8(0xe1, 0xe4, 0xe8);
-const HEADER: Color = Color::from_rgb8(0xf3, 0xf4, 0xf6);
-const HEADER_ON: Color = Color::from_rgb8(0xd6, 0xe4, 0xfb);
-const HEADER_RULE: Color = Color::from_rgb8(0xc9, 0xce, 0xd6);
-const HEADER_TEXT: Color = Color::from_rgb8(0x4a, 0x52, 0x5e);
+const HEADER: Ink = Ink::new(0xf3f4f6, 0x26272b);
+const HEADER_ON: Ink = Ink::new(0xd6e4fb, 0x2b4468);
+const HEADER_RULE: Ink = Ink::new(0xc9ced6, 0x43454c);
+const HEADER_TEXT: Ink = Ink::new(0x4a525e, 0xb4b9c2);
+/// The selected columns' and rows' names.
+const HEADER_LIT: Ink = Ink::new(0x1a73e8, 0x9cc4ff);
+/// The size shown while a column or row is dragged wider.
+const NOTE: Ink = Ink::new(0x4a525e, 0x4a525e);
 const FREEZE_LINE: Color = Color::from_rgb8(0x9a, 0xa2, 0xae);
 /// How far outside a pane a text cell can be and still run on into it.
 const REACH: u32 = 20;
@@ -215,7 +220,7 @@ impl Grid {
             let wide = measure_advance(&font, &label, HEADER_FONT_SIZE);
             let x = at.0.min(view.width - wide - 16.0);
             let y = at.1.min(view.height - 22.0);
-            p.fill(Area::new(x, y, x + wide + 12.0, y + 20.0), HEADER_TEXT);
+            p.fill(Area::new(x, y, x + wide + 12.0, y + 20.0), NOTE.now());
             p.ctx.set_font(font);
             p.ctx.set_font_size(HEADER_FONT_SIZE);
             p.ctx.set_fill_color(Color::white());
@@ -235,8 +240,8 @@ impl Grid {
         p.ctx.set_font(Arc::clone(&font));
         p.ctx.set_font_size(HEADER_FONT_SIZE);
 
-        p.fill(Area::new(0.0, 0.0, view.width, h), HEADER);
-        p.fill(Area::new(0.0, h, w, view.height), HEADER);
+        p.fill(Area::new(0.0, 0.0, view.width, h), HEADER.now());
+        p.fill(Area::new(0.0, h, w, view.height), HEADER.now());
         for (cols, left, right) in view.col_bands() {
             p.clipped(Area::new(left, 0.0, right, h), |p| {
                 for (col, left, right) in view.col_spans(cols) {
@@ -245,12 +250,16 @@ impl Grid {
                         .iter()
                         .any(|r| r.start.col <= col && col <= r.end.col);
                     if on {
-                        p.fill(Area::new(left, 0.0, right, h), HEADER_ON);
+                        p.fill(Area::new(left, 0.0, right, h), HEADER_ON.now());
                     }
-                    p.fill(Area::new(right - 1.0, 0.0, right, h), HEADER_RULE);
+                    p.fill(Area::new(right - 1.0, 0.0, right, h), HEADER_RULE.now());
                     let name = col_name(col);
                     let wide = measure_advance(&font, &name, HEADER_FONT_SIZE);
-                    p.ctx.set_fill_color(if on { ACCENT } else { HEADER_TEXT });
+                    p.ctx.set_fill_color(if on {
+                        HEADER_LIT.now()
+                    } else {
+                        HEADER_TEXT.now()
+                    });
                     p.text(&name, (left + right - wide) / 2.0, h - 7.0);
                 }
             });
@@ -263,19 +272,23 @@ impl Grid {
                         .iter()
                         .any(|r| r.start.row <= row && row <= r.end.row);
                     if on {
-                        p.fill(Area::new(0.0, top, w, bottom), HEADER_ON);
+                        p.fill(Area::new(0.0, top, w, bottom), HEADER_ON.now());
                     }
-                    p.fill(Area::new(0.0, bottom - 1.0, w, bottom), HEADER_RULE);
+                    p.fill(Area::new(0.0, bottom - 1.0, w, bottom), HEADER_RULE.now());
                     let name = (row + 1).to_string();
                     let wide = measure_advance(&font, &name, HEADER_FONT_SIZE);
-                    p.ctx.set_fill_color(if on { ACCENT } else { HEADER_TEXT });
+                    p.ctx.set_fill_color(if on {
+                        HEADER_LIT.now()
+                    } else {
+                        HEADER_TEXT.now()
+                    });
                     p.text(&name, w - wide - 6.0, (top + bottom) / 2.0 + 4.0);
                 }
             });
         }
-        p.fill(Area::new(0.0, 0.0, w, h), HEADER);
-        p.fill(Area::new(0.0, h - 1.0, view.width, h), HEADER_RULE);
-        p.fill(Area::new(w - 1.0, 0.0, w, view.height), HEADER_RULE);
+        p.fill(Area::new(0.0, 0.0, w, h), HEADER.now());
+        p.fill(Area::new(0.0, h - 1.0, view.width, h), HEADER_RULE.now());
+        p.fill(Area::new(w - 1.0, 0.0, w, view.height), HEADER_RULE.now());
     }
 }
 

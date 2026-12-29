@@ -19,8 +19,11 @@ use crate::book::SharedBook;
 use crate::commands::Invoke;
 use crate::formula;
 use crate::grid::{ACCENT, GRID_FOCUS};
-use crate::strips::{BASELINE, DIM, ERROR, FONT_SIZE, HEIGHT, RULE, STRIP, TEXT, fill};
+use crate::strips::{
+    BASELINE, DIM, ERROR, FIELD, FONT_SIZE, HEIGHT, RULE, STRIP, TEXT, fill, is_dark,
+};
 
+const ENTER: crate::strips::Ink = crate::strips::Ink::new(0x1b874b, 0x6fd39a);
 const NAME_BOX: f64 = 112.0;
 const BUTTON: f64 = 26.0;
 const PAD: f64 = 8.0;
@@ -117,7 +120,7 @@ impl FormulaStrip {
         match (&book.draft, &book.message) {
             (None, Some(message)) => Shown {
                 text: line(message, SHOWN),
-                color: ERROR,
+                color: ERROR.now(),
                 caret: None,
             },
             (Some(draft), _) => {
@@ -126,13 +129,13 @@ impl FormulaStrip {
                 let caret = (state.cursor.min(text.len()), state.anchor.min(text.len()));
                 Shown {
                     text,
-                    color: TEXT,
+                    color: TEXT.now(),
                     caret: Some(caret),
                 }
             }
             (None, None) => Shown {
                 text: line(&book.edit_text(book.selection().active), SHOWN),
-                color: TEXT,
+                color: TEXT.now(),
                 caret: None,
             },
         }
@@ -237,7 +240,9 @@ impl FormulaStrip {
         for r in &references {
             ctx.set_fill_color(shown.color);
             ctx.fill_text(&text[at..r.at.start], x0 + self.wide(&text[..at]), BASELINE);
-            ctx.set_fill_color(r.color);
+            // The colours are for paper; on a dark bar they are too deep to read.
+            let lighter = if is_dark() { 0.45 } else { 0.0 };
+            ctx.set_fill_color(r.color.lerp(Color::white(), lighter));
             let x = x0 + self.wide(&text[..r.at.start]);
             ctx.fill_text(&text[r.at.clone()], x, BASELINE);
             at = r.at.end;
@@ -246,7 +251,7 @@ impl FormulaStrip {
         ctx.fill_text(&text[at..], x0 + self.wide(&text[..at]), BASELINE);
         if let Some((caret, _)) = shown.caret {
             let x = (x0 + self.wide(&text[..caret])).round();
-            fill(ctx, TEXT, x, 6.0, 1.0, h - 12.0);
+            fill(ctx, TEXT.now(), x, 6.0, 1.0, h - 12.0);
         }
         ctx.restore();
     }
@@ -285,17 +290,17 @@ impl Widget for FormulaStrip {
     fn paint(&mut self, ctx: &mut dyn DrawCtx) {
         let (w, h) = (self.bounds.width, self.bounds.height);
         let left = self.text_left();
-        fill(ctx, STRIP, 0.0, 0.0, w, h);
-        fill(ctx, Color::white(), left, 1.0, w - left, h);
-        fill(ctx, RULE, NAME_BOX, 0.0, 1.0, h);
-        fill(ctx, RULE, left, 0.0, 1.0, h);
+        fill(ctx, STRIP.now(), 0.0, 0.0, w, h);
+        fill(ctx, FIELD.now(), left, 1.0, w - left, h);
+        fill(ctx, RULE.now(), NAME_BOX, 0.0, 1.0, h);
+        fill(ctx, RULE.now(), left, 0.0, 1.0, h);
 
         let shown = self.shown();
         let editing = shown.caret.is_some();
         let (cancel, enter) = if editing {
-            (ERROR, Color::from_rgb8(0x1b, 0x87, 0x4b))
+            (ERROR.now(), ENTER.now())
         } else {
-            (RULE, RULE)
+            (RULE.now(), RULE.now())
         };
         let (x, y) = (NAME_BOX + BUTTON / 2.0, h / 2.0);
         stroke(ctx, cancel, &[(x - 4.0, y - 4.0), (x + 4.0, y + 4.0)]);
@@ -308,11 +313,11 @@ impl Widget for FormulaStrip {
         );
         ctx.set_font(Arc::clone(&self.font));
         ctx.set_font_size(FONT_SIZE);
-        ctx.set_fill_color(DIM);
+        ctx.set_fill_color(DIM.now());
         ctx.fill_text("fx", x + BUTTON - self.wide("fx") / 2.0, BASELINE);
 
         self.paint_text(ctx, &shown);
-        fill(ctx, RULE, 0.0, 0.0, w, 1.0);
+        fill(ctx, RULE.now(), 0.0, 0.0, w, 1.0);
     }
 
     fn on_event(&mut self, event: &Event) -> EventResult {

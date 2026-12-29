@@ -5,15 +5,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
-    AccessAction, AccessActionKind, AccessNode, AccessRole, Color, DrawCtx, Event, EventResult,
-    Font, Key, MouseButton, Point, Rect, Size, Widget,
+    AccessAction, AccessActionKind, AccessNode, AccessRole, DrawCtx, Event, EventResult, Font, Key,
+    MouseButton, Point, Rect, Size, Widget,
 };
 use gridcraft_engine::model::{Color as CellColor, Theme};
 
 use super::TEXT_SIZE;
 use crate::grid::ACCENT;
 use crate::palette::{Answer, Palette, Picked, on_screen};
-use crate::strips::{RULE, TEXT};
+use crate::strips::{FIELD, RULE, TEXT};
 
 const HEIGHT: f64 = 26.0;
 
@@ -108,8 +108,8 @@ impl Widget for ColorField {
 
     fn paint(&mut self, ctx: &mut dyn DrawCtx) {
         let (w, h) = (self.bounds.width, self.bounds.height);
-        ctx.set_fill_color(Color::white());
-        ctx.set_stroke_color(if self.focused { ACCENT } else { RULE });
+        ctx.set_fill_color(FIELD.now());
+        ctx.set_stroke_color(if self.focused { ACCENT } else { RULE.now() });
         ctx.set_line_width(if self.focused { 1.5 } else { 1.0 });
         ctx.begin_path();
         ctx.rounded_rect(0.5, 0.5, w - 1.0, h - 1.0, 4.0);
@@ -117,7 +117,7 @@ impl Widget for ColorField {
         let mut x = 8.0;
         if let Some(color) = on_screen(self.color.get(), &self.theme) {
             ctx.set_fill_color(color);
-            ctx.set_stroke_color(RULE);
+            ctx.set_stroke_color(RULE.now());
             ctx.set_line_width(1.0);
             ctx.begin_path();
             ctx.rect(x + 0.5, 5.5, 28.0, h - 11.0);
@@ -126,9 +126,9 @@ impl Widget for ColorField {
         }
         ctx.set_font(Arc::clone(&self.font));
         ctx.set_font_size(TEXT_SIZE);
-        ctx.set_fill_color(TEXT);
+        ctx.set_fill_color(TEXT.now());
         ctx.fill_text(&self.says(), x, 8.5);
-        ctx.set_stroke_color(TEXT);
+        ctx.set_stroke_color(TEXT.now());
         ctx.set_line_width(1.5);
         ctx.begin_path();
         ctx.move_to(w - 16.0, h / 2.0 + 2.0);

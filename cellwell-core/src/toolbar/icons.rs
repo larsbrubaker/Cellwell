@@ -6,6 +6,8 @@ use std::sync::Arc;
 use agg_gui::text::measure_advance;
 use agg_gui::{Color, DrawCtx, Font, LineCap, LineJoin};
 
+use crate::strips::Ink;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Icon {
     Undo,
@@ -50,8 +52,8 @@ pub(super) struct Pen<'a> {
     pub color: Color,
 }
 
-const BLUE: Color = Color::from_rgb8(0x1a, 0x73, 0xe8);
-const RED: Color = Color::from_rgb8(0xc6, 0x28, 0x28);
+const BLUE: Ink = Ink::new(0x1a73e8, 0x7db0ff);
+const RED: Ink = Ink::new(0xc62828, 0xff8a7e);
 
 impl Pen<'_> {
     fn line(&mut self, points: &[(f64, f64)]) {
@@ -191,7 +193,7 @@ impl Pen<'_> {
             Icon::Bigger | Icon::Smaller => {
                 let up = icon == Icon::Bigger;
                 self.letters(&regular, "A", if up { 16.0 } else { 13.0 }, 8.0, 4.8);
-                self.arrow(BLUE, 16.0, if up { 13.0 } else { 16.5 }, up);
+                self.arrow(BLUE.now(), 16.0, if up { 13.0 } else { 16.5 }, up);
             }
             Icon::TextColor => {
                 self.letters(&regular, "A", 14.0, 10.0, 7.0);
@@ -268,8 +270,8 @@ impl Pen<'_> {
                 self.letters(&regular, if more { ".00" } else { ".0" }, 11.0, 10.0, 10.0);
                 let (from, to) = if more { (4.5, 15.5) } else { (15.5, 4.5) };
                 let back = if more { -2.5 } else { 2.5 };
-                self.line_in(BLUE, &[(from, 5.0), (to, 5.0)]);
-                self.line_in(BLUE, &[(to + back, 7.2), (to, 5.0), (to + back, 2.8)]);
+                self.line_in(BLUE.now(), &[(from, 5.0), (to, 5.0)]);
+                self.line_in(BLUE.now(), &[(to + back, 7.2), (to, 5.0), (to + back, 2.8)]);
             }
             Icon::Sum => {
                 self.line(&[
@@ -285,14 +287,14 @@ impl Pen<'_> {
             Icon::Sort => {
                 self.letters(&regular, "A", 9.5, 6.0, 10.8);
                 self.letters(&regular, "Z", 9.5, 6.0, 2.2);
-                self.line_in(BLUE, &[(14.0, 16.5), (14.0, 3.5)]);
-                self.line_in(BLUE, &[(11.3, 6.2), (14.0, 3.5), (16.7, 6.2)]);
+                self.line_in(BLUE.now(), &[(14.0, 16.5), (14.0, 3.5)]);
+                self.line_in(BLUE.now(), &[(11.3, 6.2), (14.0, 3.5), (16.7, 6.2)]);
             }
             Icon::Rules => {
                 self.boxed(3.5, 3.5, 13.0, 13.0);
-                self.bar(RED.with_alpha(0.75), 5.0, 11.8, 9.0, 3.0);
-                self.bar(BLUE.with_alpha(0.75), 5.0, 8.4, 5.5, 3.0);
-                self.bar(RED.with_alpha(0.4), 5.0, 5.0, 7.5, 3.0);
+                self.bar(RED.now().with_alpha(0.75), 5.0, 11.8, 9.0, 3.0);
+                self.bar(BLUE.now().with_alpha(0.75), 5.0, 8.4, 5.5, 3.0);
+                self.bar(RED.now().with_alpha(0.4), 5.0, 5.0, 7.5, 3.0);
             }
             Icon::Find => {
                 self.ctx.set_line_width(1.6);

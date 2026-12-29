@@ -56,8 +56,8 @@ pub(super) fn list(book: &SharedBook, font: &Arc<Font>, open: &OpenForm) -> Box<
                 return;
             };
             let (text, color) = match cell.col {
-                0 => (place, TEXT),
-                _ => (text, DIM),
+                0 => (place, TEXT.now()),
+                _ => (text, DIM.now()),
             };
             ctx.set_font(Arc::clone(cell.font));
             ctx.set_font_size(TEXT_SIZE);

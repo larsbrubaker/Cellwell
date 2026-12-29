@@ -30,6 +30,7 @@ pub mod grid;
 pub mod look;
 pub mod menus;
 mod palette;
+pub mod settings;
 mod strips;
 pub mod tabs;
 pub mod toolbar;
@@ -38,7 +39,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use agg_gui::{App, FlexColumn, Stack, Visuals};
+use agg_gui::{App, FlexColumn, Stack};
 
 pub use book::{Book, SharedBook};
 pub use fonts::FontBook;
@@ -46,8 +47,8 @@ pub use grid::Grid;
 
 /// Builds the whole interface over `book`, with the keyboard in the grid.
 pub fn build_app(book: SharedBook, fonts: Arc<FontBook>) -> App {
-    // A sheet is black on white unless the workbook says otherwise.
-    agg_gui::set_visuals(Visuals::light());
+    // agg-gui starts out dark; this sets it either way.
+    book.borrow().apply_appearance();
     let measure = Arc::clone(&fonts);
     book.borrow_mut().session.text_width = Some(Arc::new(move |text, font, _exact| {
         measure.width(text, font) as f32

@@ -57,8 +57,9 @@ was seen working in the real window.
 
 - [x] **0. Foundation.** Commands dispatched in one place with every interface request answered; the
   coverage report; CI, including a clone on its own; a browser build checked early.
-- [ ] **1. Files.** New, open, save, save as, close; a prompt for unsaved changes; a
-  warning, before a file is replaced, of what the format cannot keep. *Left: recent files.*
+- [x] **1. Files.** New, open, save, save as, close; a prompt for unsaved changes; a
+  warning, before a file is replaced, of what the format cannot keep; recent files; settings kept
+  between runs.
 - [x] **2. The grid by hand.** Resize and AutoFit rows and columns, fill handle, dragging cells,
   context menus, hiding, inserting and deleting; all of the engine's shortcuts; sheet tabs added,
   renamed, moved, coloured and hidden; status bar and zoom. *Left: the grid told to screen readers. agg-gui's main has the
@@ -69,7 +70,7 @@ was seen working in the real window.
 - [ ] **4. Toolbar and formatting.** One toolbar under the menus, in place of a ribbon with tabs: the
   menus already reach every command, and a ribbon would take four times the height from the grid.
   *Done: the toolbar, colours, format painter, Paste Special, Find and Replace, dialog fields that
-  pick ranges on the grid, Format Cells.* To do: styles, dark mode.
+  pick ranges on the grid, Format Cells, light and dark.* To do: a styles gallery with pictures.
 - [ ] **5. Data.** Sort, filters, tables, validation, conditional format rules, names, outline,
   remove duplicates, text to columns.
 - [ ] **6. Objects.** Sparklines, charts, pictures, shapes, text boxes, links, comments.

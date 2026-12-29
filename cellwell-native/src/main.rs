@@ -11,6 +11,7 @@
 
 mod bench;
 mod pick;
+mod store;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -29,10 +30,13 @@ const USAGE: &str = "usage: cellwell [FILE | --sample sales|budget|grades | --ro
 struct Host {
     book: SharedBook,
     bench: Option<bench::Bench>,
+    /// Not for a picture or a measurement, which are to come out the same every time.
+    store: Option<store::Store>,
 }
 
 impl ShellHost for Host {
     fn on_frame(&mut self, app: &mut App, frame: &Frame) {
+        self.book.borrow().apply_appearance();
         if let Some(bench) = &mut self.bench {
             bench.frame(app, frame);
         }
@@ -51,6 +55,9 @@ impl ShellHost for Host {
             control.request_exit();
         }
         pick::serve(&self.book);
+        if let Some(store) = &mut self.store {
+            store.save(&self.book);
+        }
         if self.book.borrow().quit {
             control.request_exit();
         }
@@ -69,6 +76,9 @@ impl ShellHost for Host {
     }
 
     fn on_exit(&mut self, _app: &mut App) {
+        if let Some(store) = &mut self.store {
+            store.save(&self.book);
+        }
         if let Some(bench) = &self.bench {
             println!("{}", bench.report());
         }
@@ -100,6 +110,10 @@ fn book_from(args: &[String]) -> Result<Book, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let plain = ["CELLWELL_SCREENSHOT", "CELLWELL_BENCH"]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some());
+    let mut store = if plain { None } else { store::Store::find() };
     let book = match book_from(&args) {
         Ok(book) => book,
         Err(message) => {
@@ -128,6 +142,12 @@ fn main() -> ExitCode {
             .with_redraw_policy(RedrawPolicy::Continuous);
     }
     let mut book = book;
+    if let Some(store) = &mut store {
+        book.appearance = agg_gui::ThemePreference::System;
+        store.load(&mut book);
+        // The file it was started with, which was opened before the list was read.
+        book.note_recent();
+    }
     // One command to a line, each with its parameters after it if it has any.
     for line in std::env::var("CELLWELL_DO").unwrap_or_default().lines() {
         let (id, params) = line.split_once(' ').unwrap_or((line, "{}"));
@@ -139,7 +159,7 @@ fn main() -> ExitCode {
     let book = share(book);
     let result: Result<(), ShellError> = run(config, move |_init| {
         let app = build_app(book.clone(), Arc::new(FontBook::system()));
-        Ok((app, Host { book, bench }))
+        Ok((app, Host { book, bench, store }))
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,

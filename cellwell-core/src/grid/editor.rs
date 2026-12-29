@@ -158,6 +158,7 @@ impl Grid {
             .with_theme(TextFieldTheme {
                 text_color: Some(Color::black()),
                 text_color_focused: Some(Color::black()),
+                cursor_color: Some(Color::black()),
                 ..TextFieldTheme::default()
             });
         self.book.borrow_mut().draft = Some(Rc::clone(&state));

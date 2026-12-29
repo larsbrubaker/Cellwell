@@ -10,6 +10,7 @@ use serde_json::json;
 
 use crate::book::{Book, SharedBook};
 use crate::commands::{Invoke, Reach, reach, shortcuts};
+use crate::settings;
 
 /// Commands shown in a second place, where people look for them.
 const ALSO: &[(&str, &str)] = &[
@@ -104,7 +105,16 @@ fn entries(book: &Book, name: &str) -> Vec<MenuEntry> {
             out.extend(row(book, id));
         }
     }
+    if name == "View" {
+        out.push(MenuEntry::Separator);
+        out.push(appearance(book));
+    }
     if name == "File" {
+        let open = crate::commands::label("file.open");
+        let at = out
+            .iter()
+            .position(|e| matches!(e, MenuEntry::Item(item) if item.label == open));
+        out.insert(at.map_or(0, |at| at + 1), recent(book));
         let docs = book.session.documents();
         if docs.len() > 1 {
             out.push(MenuEntry::Separator);
@@ -120,6 +130,47 @@ fn entries(book: &Book, name: &str) -> Vec<MenuEntry> {
         }
     }
     out
+}
+
+/// Files opened lately, by name; with their folder where two have the same one.
+fn recent(book: &Book) -> MenuEntry {
+    let name = |path: &str| {
+        let name = std::path::Path::new(path).file_name();
+        name.map_or_else(|| path.into(), |n| n.to_string_lossy().into_owned())
+    };
+    let mut rows: Vec<MenuEntry> = Vec::new();
+    for path in &book.recent {
+        let short = name(path);
+        let alone = book.recent.iter().filter(|p| name(p) == short).count() == 1;
+        let action = Invoke::new(settings::OPEN_RECENT, json!({"path": path})).to_action();
+        let label = if alone { short } else { path.clone() };
+        rows.push(MenuItem::action(label, action).tooltip(path).into());
+    }
+    let mut item = if rows.is_empty() {
+        MenuItem::action("Open Recent", "")
+    } else {
+        rows.push(MenuEntry::Separator);
+        let clear = Invoke::plain(settings::CLEAR_RECENT).to_action();
+        rows.push(MenuItem::action("Clear List", clear).into());
+        MenuItem::submenu("Open Recent", rows)
+    };
+    if book.recent.is_empty() {
+        item = item.disabled();
+    }
+    item.into()
+}
+
+/// Whether the interface is light or dark.
+fn appearance(book: &Book) -> MenuEntry {
+    use agg_gui::ThemePreference::{Dark, Light, System};
+    let row = |(label, to): (&str, agg_gui::ThemePreference)| {
+        let action = Invoke::new(settings::APPEARANCE, json!({"to": to.key()})).to_action();
+        MenuItem::action(label, action)
+            .radio(book.appearance == to)
+            .into()
+    };
+    let rows = [("Light", Light), ("Dark", Dark), ("Same as System", System)];
+    MenuItem::submenu("Appearance", rows.map(row).to_vec()).into()
 }
 
 /// The bar across the top of the window.

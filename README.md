@@ -63,6 +63,10 @@ cells, clicking or dragging on the grid, on any sheet, fills the field.
 The Name Box, left of the formula, goes to an address or name typed in it, and names the selection
 when the name is new. The menus show the rest.
 
+View > Appearance makes the interface light, dark or the same as the system; the sheet stays white.
+That choice, the files opened lately and the engine's preferences are kept in `settings.json` in the
+system's folder for such things, under `Cellwell`.
+
 `CELLWELL_SCREENSHOT=out.png` draws one picture and exits; `CELLWELL_BENCH=400` scrolls that
 many frames and prints their times. `cargo test --release` drives the whole app without a window.
 
@@ -83,6 +87,8 @@ Found while building; the fixes belong in agg-gui.
   whole pixels.
 - **Sheet tabs.** `DocumentTabs` is made for documents: it always has a close button, and has no
   tab colours. The tabs here are Cellwell's own.
+- **Scroll bars over a light page in a dark interface.** Their colours come only from the theme, so
+  the light thumb would vanish on white cells. Cellwell paints a dark track beneath.
 - **Disabled toolbar buttons.** A disabled `Button::with_ghost` is painted as a grey box, where an
   idle one is clear.
 - **Right-to-left layout.**

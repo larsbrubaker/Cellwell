@@ -253,6 +253,16 @@ impl Grid {
             self.v_bar.prepare_paint(vh, style, show, v),
             self.h_bar.prepare_paint(vw, style, show, h),
         ];
+        // The thumbs of a dark interface are light, as is the paper they would lie on.
+        if crate::strips::is_dark()
+            && let Some(view) = self.view()
+        {
+            let area = view.scrolled();
+            let (w, h) = (view.width - 14.0, view.height - area.top);
+            let track = crate::strips::STRIP.now();
+            crate::strips::fill(ctx, track, w, 0.0, 14.0, h);
+            crate::strips::fill(ctx, track, area.left, 0.0, w - area.left, 14.0);
+        }
         for bar in bars.into_iter().flatten() {
             paint_prepared_scrollbar(ctx, bar);
         }

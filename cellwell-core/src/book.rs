@@ -61,6 +61,10 @@ pub struct Book {
     pub quit: bool,
     /// Workbooks whose file may be replaced: Cellwell wrote it, or the person agreed.
     pub(crate) may_replace: HashSet<u64>,
+    /// Light, dark, or as the system is.
+    pub appearance: agg_gui::ThemePreference,
+    /// The files opened or saved lately, the last one first.
+    pub recent: Vec<String>,
 }
 
 impl Default for Book {
@@ -91,6 +95,8 @@ impl Book {
             open_urls: Vec::new(),
             quit: false,
             may_replace: HashSet::new(),
+            appearance: agg_gui::ThemePreference::Light,
+            recent: Vec::new(),
         }
     }
 
@@ -242,7 +248,10 @@ impl Book {
             self.message = Some(why);
             return;
         }
-        if self.file_command(&id) || self.clipboard_command(&id, &params) {
+        if self.settings_command(&id, &params)
+            || self.file_command(&id)
+            || self.clipboard_command(&id, &params)
+        {
             return;
         }
         let nothing_given = params.as_object().is_none_or(serde_json::Map::is_empty);

@@ -432,7 +432,7 @@ pub(super) fn content(
             Box::new(
                 Label::new(shown.borrow().clone(), Arc::clone(&error_font))
                     .with_font_size(TEXT_SIZE)
-                    .with_color(crate::strips::ERROR)
+                    .with_color(crate::strips::ERROR.now())
                     .with_wrap(true),
             )
         },

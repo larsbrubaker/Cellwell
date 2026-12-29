@@ -27,7 +27,7 @@ use crate::dialogs::Dialog;
 use crate::fonts::FontBook;
 use crate::grid::{ACCENT, GRID_FOCUS};
 use crate::palette::{self, Answer, Palette, Picked};
-use crate::strips::{DIM, RULE, STRIP, TEXT, fill};
+use crate::strips::{DIM, RULE, STRIP, TEXT, fill, is_dark};
 use icons::{Icon, Pen};
 
 pub const HEIGHT: f64 = 36.0;
@@ -349,6 +349,9 @@ pub struct Toolbar {
     /// Where the lines between the groups are.
     lines: Vec<f64>,
     menu: ContextMenu,
+    /// Whether the tools were made for a dark interface.
+    dark: bool,
+    fonts: Arc<FontBook>,
     /// The open palette, and the command its colour is for.
     palette: Option<(&'static str, Palette)>,
 }
@@ -393,6 +396,8 @@ impl Toolbar {
             pressed,
             lines: Vec::new(),
             palette: None,
+            dark: is_dark(),
+            fonts: Arc::clone(fonts),
         }
     }
 
@@ -510,7 +515,7 @@ fn button(
             background: ACCENT.with_alpha(0.18),
             background_hovered: ACCENT.with_alpha(0.26),
             background_pressed: ACCENT.with_alpha(0.32),
-            label_color: TEXT,
+            label_color: TEXT.now(),
             border_radius: 4.0,
             ..ButtonTheme::default()
         })
@@ -534,7 +539,7 @@ fn button(
             if opens {
                 let x = BUTTON + ARROW / 2.0 - 5.5;
                 ctx.set_line_width(1.2);
-                ctx.set_stroke_color(DIM);
+                ctx.set_stroke_color(DIM.now());
                 ctx.begin_path();
                 ctx.move_to(x - 3.0, 11.5);
                 ctx.line_to(x, 8.5);
@@ -579,8 +584,6 @@ fn combo(listed: &Listed, width: f64, book: &SharedBook, fonts: &Arc<FontBook>) 
         .with_min_size(Size::new(width, BUTTON))
         .with_max_size(Size::new(width, BUTTON))
         .with_style(ComboBoxStyle {
-            fill: Some(Color::white()),
-            border: Some(RULE),
             height: Some(BUTTON),
             ..ComboBoxStyle::default()
         })
@@ -624,6 +627,12 @@ impl Widget for Toolbar {
     }
 
     fn layout(&mut self, available: Size) -> Size {
+        if self.dark != is_dark() {
+            // The buttons keep the colours they were made with.
+            let bounds = self.bounds;
+            *self = Self::new(Rc::clone(&self.book), &Arc::clone(&self.fonts));
+            self.bounds = bounds;
+        }
         self.sync();
         self.lines.clear();
         let mut x = 6.0;
@@ -659,11 +668,18 @@ impl Widget for Toolbar {
         // The selection can have moved without a layout.
         self.sync();
         self.menu.sync(ctx);
-        fill(ctx, STRIP, 0.0, 0.0, self.bounds.width, self.bounds.height);
+        fill(
+            ctx,
+            STRIP.now(),
+            0.0,
+            0.0,
+            self.bounds.width,
+            self.bounds.height,
+        );
         for x in &self.lines {
-            fill(ctx, RULE, x.round(), 8.0, 1.0, HEIGHT - 16.0);
+            fill(ctx, RULE.now(), x.round(), 8.0, 1.0, HEIGHT - 16.0);
         }
-        fill(ctx, RULE, 0.0, 0.0, self.bounds.width, 1.0);
+        fill(ctx, RULE.now(), 0.0, 0.0, self.bounds.width, 1.0);
     }
 
     fn paint_global_overlay(&mut self, ctx: &mut dyn DrawCtx) {

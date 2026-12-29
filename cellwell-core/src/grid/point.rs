@@ -15,7 +15,7 @@ use super::paint::Painter;
 use super::{Grid, HEADER_FONT_SIZE};
 use crate::formula::{self, Hint};
 use crate::geometry::{block, cell_ref};
-use crate::strips::{DIM, ERROR, RULE, TEXT};
+use crate::strips::{DIM, ERROR, FIELD, RULE, TEXT};
 
 /// A reference put in the formula by pointing. Until something else is typed, pointing again
 /// replaces it.
@@ -324,8 +324,8 @@ impl Grid {
             Area::new(a.left + 1.0, a.top + 2.0, a.right + 2.0, a.bottom + 2.0),
             Color::black().with_alpha(0.12),
         );
-        p.fill(a, Color::white());
-        p.frame(a, 1.0, RULE);
+        p.fill(a, FIELD.now());
+        p.frame(a, 1.0, RULE.now());
         p.clipped(a, |p| {
             p.ctx.set_font(std::sync::Arc::clone(&font));
             p.ctx.set_font_size(size);
@@ -337,12 +337,15 @@ impl Grid {
                         super::ACCENT.with_alpha(0.16),
                     );
                 }
-                p.ctx.set_fill_color(TEXT);
+                p.ctx.set_fill_color(TEXT.now());
                 p.text(part, x, top + 16.0);
                 x += wide;
             }
-            p.ctx
-                .set_fill_color(if refused.is_some() { ERROR } else { DIM });
+            p.ctx.set_fill_color(if refused.is_some() {
+                ERROR.now()
+            } else {
+                DIM.now()
+            });
             p.text(&about, left + 8.0, top + height - 7.0);
         });
     }

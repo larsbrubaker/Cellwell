@@ -66,6 +66,9 @@ impl Book {
         {
             self.session.close_document(index);
         }
+        if opened {
+            self.note_recent();
+        }
         opened
     }
 
@@ -160,6 +163,7 @@ impl Book {
         if let Some(uid) = self.doc().map(|d| d.uid) {
             self.may_replace.insert(uid);
         }
+        self.note_recent();
         self.after_saving(then);
     }
 

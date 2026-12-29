@@ -15,8 +15,8 @@ path = "src/main.rs"
 [dependencies]
 serde_json.workspace = true
 cellwell-core = { path = "../cellwell-core" }
-# The system clipboard is the desktop's; a browser has its own.
-agg-gui = { workspace = true, features = ["clipboard"] }
+# The system clipboard and light or dark setting are the desktop's; a browser has its own.
+agg-gui = { workspace = true, features = ["clipboard", "system-theme"] }
 agg-gui-shell = { workspace = true }
 # The system's file windows, and links in cells.
 rfd = "0.17"

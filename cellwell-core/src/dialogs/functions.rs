@@ -133,8 +133,8 @@ pub(super) fn content(
                 return;
             };
             let (text, color) = match cell.col {
-                0 => (&function.name, TEXT),
-                _ => (&function.description, DIM),
+                0 => (&function.name, TEXT.now()),
+                _ => (&function.description, DIM.now()),
             };
             ctx.set_font(Arc::clone(cell.font));
             ctx.set_font_size(TEXT_SIZE);

@@ -10,7 +10,7 @@ use gridcraft_engine::model::{Color as CellColor, Theme};
 use serde_json::{Value as Json, json};
 
 use crate::grid::ACCENT;
-use crate::strips::{DIM, RULE, TEXT};
+use crate::strips::{DIM, FIELD, RULE, TEXT};
 
 const CELL: f64 = 20.0;
 const PAD: f64 = 10.0;
@@ -214,11 +214,11 @@ impl Palette {
         };
         let shadow = Color::black().with_alpha(0.14);
         rect(shadow, 2.0, 3.0, b.width, b.height);
-        rect(RULE, -1.0, -1.0, b.width + 2.0, b.height + 2.0);
-        rect(Color::white(), 0.0, 0.0, b.width, b.height);
+        rect(RULE.now(), -1.0, -1.0, b.width + 2.0, b.height + 2.0);
+        rect(FIELD.now(), 0.0, 0.0, b.width, b.height);
         let mut words = vec![(
             "Standard colors",
-            DIM,
+            DIM.now(),
             PAD + ROW + 6.0 * CELL + 8.0 + ROW - 8.0,
         )];
         for (r, row) in self.rows().iter().enumerate() {
@@ -233,13 +233,13 @@ impl Palette {
                     if lit {
                         rect(ACCENT.with_alpha(0.14), item.x, item.y, item.w, item.h);
                     }
-                    words.push((word, TEXT, item.y + 15.0));
+                    words.push((word, TEXT.now(), item.y + 15.0));
                     continue;
                 }
                 let Picked::Color(color) = item.pick else {
                     continue;
                 };
-                let edge = if lit { ACCENT } else { RULE };
+                let edge = if lit { ACCENT } else { RULE.now() };
                 let out = if lit { 2.0 } else { 1.0 };
                 let side = CELL - 4.0;
                 let (x, y) = (item.x + 2.0, item.y + 2.0);

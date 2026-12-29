@@ -57,7 +57,10 @@ impl Rig {
 
     pub fn frame(&mut self) {
         self.app.layout(self.size);
-        self.app.paint(&mut GfxCtx::new(&mut self.pixels));
+        let mut ctx = GfxCtx::new(&mut self.pixels);
+        // As the shell does before each frame.
+        ctx.clear(agg_gui::current_visuals().bg_color);
+        self.app.paint(&mut ctx);
     }
 
     pub fn key_only(&mut self, key: Key, mods: Modifiers) {
