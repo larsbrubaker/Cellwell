@@ -1,15 +1,22 @@
 //! The open workbook: GridCraft's `Session` plus what the interface shares between widgets (the
-//! message line and the text being typed). Edits go through engine commands, so undo,
+//! message line, the text being typed, the open dialog). Edits go through engine commands, so undo,
 //! recalculation and sheet protection are the engine's.
+//!
+//! [`Book::invoke`] is the one way a person's command reaches the engine: it asks for what the
+//! command needs, runs it, and answers whatever the engine asks of an interface.
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
 
 use gridcraft_engine::core::{CellRef, RangeRef, Value};
 use gridcraft_engine::model::{Sheet, Workbook};
-use gridcraft_engine::{DocState, Selection, Session, display};
+use gridcraft_engine::{DocState, Selection, Session, UiRequest, display, selection};
 use serde_json::{Value as Json, json};
+
+use crate::commands::{Invoke, Reach, reach};
+use crate::dialogs::{Dialog, OpenForm};
+use crate::files::FileAsk;
 
 pub type SharedBook = Rc<RefCell<Book>>;
 
@@ -28,6 +35,24 @@ pub struct Book {
     pub message: Option<String>,
     /// The text of the open cell editor, which the formula strip shows as it is typed.
     pub draft: Option<Rc<RefCell<agg_gui::TextEditState>>>,
+    /// Commands picked outside the grid. The grid runs them, after entering what is being typed.
+    pub pending: VecDeque<Invoke>,
+    /// The engine asked for the active cell to be edited, holding this text or else its own.
+    pub edit_request: Option<Option<String>>,
+    /// The active cell was moved from outside the grid, which is to scroll to it.
+    pub reveal: bool,
+    /// The dialog that is open.
+    pub dialog: Option<Dialog>,
+    /// Changes whenever `dialog` is replaced, so that its widgets are built again.
+    pub dialog_version: u64,
+    /// A file the desktop shell is asked to have picked.
+    pub file_ask: Option<FileAsk>,
+    /// Web addresses the desktop shell is asked to open.
+    pub open_urls: Vec<String>,
+    /// The person chose to leave, and nothing is left to save.
+    pub quit: bool,
+    /// Workbooks whose file may be replaced: Cellwell wrote it, or the person agreed.
+    pub(crate) may_replace: HashSet<u64>,
 }
 
 impl Default for Book {
@@ -45,6 +70,15 @@ impl Book {
             session,
             message: None,
             draft: None,
+            pending: VecDeque::new(),
+            edit_request: None,
+            reveal: false,
+            dialog: None,
+            dialog_version: 0,
+            file_ask: None,
+            open_urls: Vec::new(),
+            quit: false,
+            may_replace: HashSet::new(),
         }
     }
 
@@ -91,17 +125,11 @@ impl Book {
         book
     }
 
-    /// Opens a workbook file and shows it. On failure the current one stays, and
-    /// [`message`](Self::message) says why.
-    pub fn open(&mut self, path: &Path) -> bool {
-        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-        self.run("file.open", json!({"path": path.to_string_lossy()}))
-            .is_some()
-    }
-
-    /// Runs an engine command, keeping a refusal as the message to show.
+    /// Runs an engine command, keeping a refusal as the message to show, and answers what the
+    /// engine asks of the interface while it runs.
     pub fn run(&mut self, id: &str, params: Json) -> Option<Json> {
-        match self.session.run(id, params) {
+        let result = self.session.run(id, params);
+        let result = match result {
             Ok(result) => {
                 self.message = None;
                 Some(result)
@@ -110,6 +138,142 @@ impl Book {
                 self.message = Some(message);
                 None
             }
+        };
+        for request in self.session.take_ui_requests() {
+            self.answer(request);
+        }
+        result
+    }
+
+    /// Has the grid run a command at the next layout, once it has entered what is being typed.
+    pub fn queue(&mut self, invoke: Invoke) {
+        self.pending.push_back(invoke);
+        agg_gui::animation::request_layout();
+        agg_gui::animation::request_draw();
+    }
+
+    /// Carries out a command a person picked. One that needs to know more opens its dialog.
+    pub fn invoke(&mut self, invoke: Invoke) {
+        let Invoke { id, params } = invoke;
+        if let Some(spec) = gridcraft_engine::find_command(&id)
+            && let Err(why) = (spec.enabled)(&self.session)
+        {
+            self.message = Some(why);
+            return;
+        }
+        if self.file_command(&id) || self.clipboard_command(&id, &params) {
+            return;
+        }
+        let nothing_given = params.as_object().is_none_or(serde_json::Map::is_empty);
+        match reach(&id) {
+            Some(Reach::Ask(form)) if nothing_given => {
+                let initial = (form.initial)(self);
+                self.show(Dialog::Form(OpenForm::new(form, &initial)));
+            }
+            Some(Reach::Show(title)) => {
+                if let Some(result) = self.run(&id, params) {
+                    self.show(Dialog::Notice {
+                        title: title.to_string(),
+                        text: crate::dialogs::describe(&result),
+                    });
+                }
+            }
+            _ => {
+                self.run(&id, params);
+            }
+        }
+    }
+
+    pub fn show(&mut self, dialog: Dialog) {
+        self.dialog = Some(dialog);
+        self.dialog_version += 1;
+        agg_gui::animation::request_layout();
+        agg_gui::animation::request_draw();
+    }
+
+    pub fn close_dialog(&mut self) {
+        self.dialog = None;
+        self.dialog_version += 1;
+        agg_gui::focus::request_focus(crate::grid::GRID_FOCUS);
+        agg_gui::animation::request_layout();
+        agg_gui::animation::request_draw();
+    }
+
+    /// Does what the engine asks of an interface. What cannot be done is said, never dropped.
+    fn answer(&mut self, request: UiRequest) {
+        match request {
+            UiRequest::Message(text) => self.show(Dialog::Notice {
+                title: "Cellwell".into(),
+                text,
+            }),
+            UiRequest::EditCell(text) => {
+                self.edit_request = Some(text);
+                agg_gui::animation::request_layout();
+            }
+            UiRequest::InsertName(name) => {
+                self.edit_request = Some(Some(format!("={name}")));
+                agg_gui::animation::request_layout();
+            }
+            UiRequest::OpenUrl(url) => self.open_urls.push(url),
+            UiRequest::Dialog(name, params) => {
+                if self.file_dialog(&name, &params) {
+                    return;
+                }
+                let command = match name.as_str() {
+                    "sort" => "data.sort",
+                    "formatCells" => "home.formatCells",
+                    "defineName" => "formulas.defineName",
+                    "dataValidation" => "data.validation",
+                    "insertLink" => "insert.link",
+                    "unhideSheet" => "sheet.unhide",
+                    _ => "",
+                };
+                match reach(command) {
+                    Some(Reach::Ask(form)) => {
+                        let given = params.as_object().is_some_and(|p| !p.is_empty());
+                        let initial = if given { params } else { (form.initial)(self) };
+                        self.show(Dialog::Form(OpenForm::new(form, &initial)));
+                    }
+                    _ => {
+                        self.message = Some(format!(
+                            "Cellwell does not have the \u{201c}{name}\u{201d} dialog yet."
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Copying and pasting go through the system's clipboard as well as the engine's.
+    fn clipboard_command(&mut self, id: &str, params: &Json) -> bool {
+        match id {
+            "edit.copy" | "edit.cut" | "edit.copyMarkdown" => {
+                let copied = self.run(id, params.clone());
+                if let Some(text) = copied.as_ref().and_then(|r| r["text"].as_str()) {
+                    agg_gui::clipboard::set_text(text);
+                }
+            }
+            "edit.paste" => {
+                let mut params = params.clone();
+                if let Some(text) = agg_gui::clipboard::get_text() {
+                    params["text"] = json!(text);
+                }
+                self.run(id, params);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The block of filled cells around the active one, or the selection when it is larger than
+    /// a cell: what a command about "this data" means.
+    pub fn region_a1(&self) -> String {
+        let chosen = self.selection();
+        match self.sheet() {
+            Some(sheet) if chosen.is_single_cell() => {
+                selection::current_region(sheet, chosen.active).a1()
+            }
+            _ => chosen.a1(),
         }
     }
 

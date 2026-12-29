@@ -20,7 +20,7 @@ const STRIP: Color = Color::from_rgb8(0xf3, 0xf4, 0xf6);
 const RULE: Color = Color::from_rgb8(0xd0, 0xd4, 0xda);
 const TEXT: Color = Color::from_rgb8(0x20, 0x24, 0x2a);
 const DIM: Color = Color::from_rgb8(0x6a, 0x72, 0x7d);
-const ERROR: Color = Color::from_rgb8(0xb4, 0x23, 0x18);
+pub(crate) const ERROR: Color = Color::from_rgb8(0xb4, 0x23, 0x18);
 
 fn fill(ctx: &mut dyn DrawCtx, color: Color, x: f64, y: f64, w: f64, h: f64) {
     ctx.set_fill_color(color);

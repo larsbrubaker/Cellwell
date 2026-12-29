@@ -5,9 +5,11 @@
 //! `cellwell [FILE | --sample sales|budget|grades | --rows N]`
 //!
 //! `CELLWELL_SCREENSHOT=out.png` draws one picture and exits. `CELLWELL_BENCH=N` scrolls for N
-//! frames as fast as the GPU takes them, prints the frame times and exits.
+//! frames as fast as the GPU takes them, prints the frame times and exits. `CELLWELL_DO=id` picks
+//! an engine command at the start, for a picture of its dialog.
 
 mod bench;
+mod pick;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -18,6 +20,7 @@ use agg_gui_shell::wgpu::PresentMode;
 use agg_gui_shell::{
     Frame, RedrawPolicy, ShellConfig, ShellControl, ShellError, ShellHost, WgpuGfxCtx, run,
 };
+use cellwell_core::commands::Invoke;
 use cellwell_core::{Book, FontBook, SharedBook, build_app, share};
 
 const USAGE: &str = "usage: cellwell [FILE | --sample sales|budget|grades | --rows N]";
@@ -46,6 +49,15 @@ impl ShellHost for Host {
         if self.bench.as_ref().is_some_and(|b| b.finished()) {
             control.request_exit();
         }
+        pick::serve(&self.book);
+        if self.book.borrow().quit {
+            control.request_exit();
+        }
+    }
+
+    /// Asks about unsaved workbooks first; the last answer ends the app from `on_idle`.
+    fn on_close_requested(&mut self, _app: &mut App) -> bool {
+        self.book.borrow_mut().ask_to_quit()
     }
 
     fn on_open_files(&mut self, _app: &mut App, paths: Vec<PathBuf>) {
@@ -113,6 +125,10 @@ fn main() -> ExitCode {
         config = config
             .with_present_mode(PresentMode::Immediate)
             .with_redraw_policy(RedrawPolicy::Continuous);
+    }
+    let mut book = book;
+    if let Ok(id) = std::env::var("CELLWELL_DO") {
+        book.queue(Invoke::plain(id));
     }
     let book = share(book);
     let result: Result<(), ShellError> = run(config, move |_init| {

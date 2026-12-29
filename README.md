@@ -9,7 +9,11 @@ Workbooks, formulas and XLSX files are handled by the engine of
 [GridCraft](https://github.com/storytold/gridcraft) (MIT OR Apache-2.0), used unmodified. This
 project is not affiliated with GridCraft.
 
-Early days: it opens, scrolls, selects, edits and recalculates. **It cannot save yet.**
+It is on its way to doing everything GridCraft does: [the plan](docs/PLAN.md), and
+[what can be reached so far](docs/COVERAGE.md).
+
+**Keep a copy of files that matter.** The engine is young, and parts of a workbook that it does
+not know can be missing after a save. Cellwell asks before it writes over a file it did not make.
 
 ## Run
 
@@ -28,7 +32,11 @@ A file can also be dropped on the window.
 | Type, F2 or double-click | edit; Enter, Tab or a click elsewhere commits, Escape cancels |
 | Alt/Option + Enter | a line break in the cell |
 | Arrows, Page Up/Down, Home, End | move; with Shift extend, with Cmd/Ctrl jump |
+| Cmd/Ctrl + O, S, N, W | open, save, new, close |
 | Cmd/Ctrl + C, X, V, Z, Y, A | copy, cut, paste, undo, redo, select all |
+| Cmd/Ctrl + B, I, U, 1 | bold, italic, underline, Format Cells |
+
+The menus show the rest.
 
 `CELLWELL_SCREENSHOT=out.png` draws one picture and exits; `CELLWELL_BENCH=400` scrolls that
 many frames and prints their times. `cargo test --release` drives the whole app without a window.
@@ -36,7 +44,7 @@ many frames and prints their times. `cargo test --release` drives the whole app 
 ## Not drawn yet
 
 Charts, pictures, sparklines, filter buttons, hatched fills (shown as a blend), stacked text,
-comments and right-to-left sheets. Columns cannot be resized.
+comments and right-to-left sheets. Columns cannot be resized by dragging yet.
 
 ## What agg-gui lacks for this
 
@@ -50,7 +58,7 @@ Found while building; the fixes belong in agg-gui.
 - **Smaller scroll bar issues.** `ScrollbarAxis::page_at` checks only the position along the track,
   so a caller that does not also check `pos_in_hover` pages on any click. Offsets are rounded to
   whole pixels.
-- **Right-to-left layout, and screen-reader support for tables.**
+- **Right-to-left layout.**
 
 ## Licence
 

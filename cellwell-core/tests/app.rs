@@ -1,141 +1,17 @@
 //! The whole app driven as a person drives it: through `App`'s pointer, wheel, key and paint
 //! entry points, with the bundled font and agg-gui's software renderer (no window, no GPU).
 
+mod rig;
+
 use std::sync::Arc;
 
-use agg_gui::grid::LineSizes;
-use agg_gui::{App, Framebuffer, GfxCtx, Key, Modifiers, MouseButton, Rect, Size, Widget};
-use cellwell_core::geometry::{Lines, col_name};
-use cellwell_core::{Book, FontBook, Grid, SharedBook, build_app, share};
+use agg_gui::{Framebuffer, Key, Modifiers, Widget};
+use cellwell_core::Book;
+use cellwell_core::geometry::col_name;
 use gridcraft_engine::core::CellRef;
 use gridcraft_engine::model::Sheet;
+use rig::*;
 use serde_json::json;
-
-const SIZE: Size = Size {
-    width: 900.0,
-    height: 600.0,
-};
-const NONE: Modifiers = Modifiers {
-    shift: false,
-    ctrl: false,
-    alt: false,
-    meta: false,
-};
-const SHIFT: Modifiers = Modifiers {
-    shift: true,
-    ..NONE
-};
-const CTRL: Modifiers = Modifiers { ctrl: true, ..NONE };
-
-struct Rig {
-    app: App,
-    book: SharedBook,
-    pixels: Framebuffer,
-}
-
-impl Rig {
-    fn new(book: Book) -> Self {
-        let _ = agg_gui::clipboard::simulate();
-        let book = share(book);
-        let mut rig = Self {
-            app: build_app(book.clone(), Arc::new(FontBook::bundled())),
-            book,
-            pixels: Framebuffer::new(SIZE.width as u32, SIZE.height as u32),
-        };
-        rig.frame();
-        rig
-    }
-
-    fn frame(&mut self) {
-        self.app.layout(SIZE);
-        self.app.paint(&mut GfxCtx::new(&mut self.pixels));
-    }
-
-    fn key_only(&mut self, key: Key, mods: Modifiers) {
-        self.app.on_key_down(key, mods);
-    }
-
-    fn key(&mut self, key: Key, mods: Modifiers) {
-        self.key_only(key, mods);
-        self.frame();
-    }
-
-    fn type_text(&mut self, text: &str) {
-        for c in text.chars() {
-            self.key(Key::Char(c), NONE);
-        }
-    }
-
-    /// Down from the top-left, as the shell reports positions.
-    fn press(&mut self, x: f64, y: f64, mods: Modifiers) {
-        self.app.on_mouse_move(x, y);
-        self.app.on_mouse_down(x, y, MouseButton::Left, mods);
-    }
-
-    fn click(&mut self, x: f64, y: f64, mods: Modifiers) {
-        self.press(x, y, mods);
-        self.app.on_mouse_up(x, y, MouseButton::Left, mods);
-        self.frame();
-    }
-
-    fn grid(&mut self) -> &mut Grid {
-        self.app.root_mut().children_mut()[1]
-            .as_any_mut()
-            .and_then(|w| w.downcast_mut())
-            .expect("the grid is the middle strip")
-    }
-
-    /// Where the open editor is, in the grid.
-    fn editor(&mut self) -> Rect {
-        self.grid().children()[0].bounds()
-    }
-
-    /// The first and last pixel rows with dark letters in column B, whose text starts at x 101.
-    /// The letters end before x 118, and the caret comes after them.
-    fn ink(&self) -> (usize, usize) {
-        let pixels = self.pixels.pixels_flipped();
-        let width = SIZE.width as usize;
-        let dark = |y: &usize| {
-            (101..116).any(|x| {
-                let i = (y * width + x) * 4;
-                // By average: subpixel text has coloured edges.
-                pixels[i..i + 3].iter().map(|c| u32::from(*c)).sum::<u32>() < 3 * 150
-            })
-        };
-        let mut rows = (72..300).filter(dark);
-        let first = rows.next().expect("some text");
-        (first, rows.next_back().unwrap_or(first))
-    }
-
-    fn row_height(&self, row: u32) -> f64 {
-        let book = self.book.borrow();
-        let lines = Lines::of(book.sheet().expect("a sheet"));
-        lines.rows.size(row as usize)
-    }
-
-    fn selected(&self) -> String {
-        self.book.borrow().selection().a1()
-    }
-
-    fn text(&self, cell: &str) -> String {
-        let cell = CellRef::parse(cell).expect("a cell address");
-        self.book.borrow().cell_text(cell)
-    }
-
-    fn set(&mut self, cell: &str, input: &str) {
-        let done = self
-            .book
-            .borrow_mut()
-            .run("cell.set", json!({"cell": cell, "input": input}));
-        assert!(done.is_some(), "{cell}: {:?}", self.book.borrow().message);
-    }
-}
-
-/// The middle of a cell on an unscrolled sheet with default sizes, for a click. The strip above
-/// the grid is 28 high, the column headers 22.
-fn at(col: f64, row: f64) -> (f64, f64) {
-    (36.0 + 64.0 * col + 32.0, 50.0 + 20.0 * row + 10.0)
-}
 
 #[test]
 fn typing_enters_values_and_formulas_and_recalculates() {
@@ -333,8 +209,8 @@ fn clicks_drags_and_shift_select() {
     assert_eq!(rig.selected(), "B3:D6");
 
     rig.press(x, y, NONE);
-    rig.app.on_mouse_move(x2, y);
-    rig.app.on_mouse_up(x2, y, MouseButton::Left, NONE);
+    rig.move_to(x2, y);
+    rig.release(x2, y);
     assert_eq!(rig.selected(), "B3:D3");
 
     // Headers select whole columns and rows.
@@ -384,7 +260,7 @@ fn switching_sheets_commits_to_the_sheet_being_edited() {
 #[test]
 fn the_wheel_scrolls_and_moving_brings_the_cell_back_into_view() {
     let mut rig = Rig::new(Book::large(500));
-    rig.app.on_mouse_wheel(400.0, 300.0, -10.0);
+    rig.app.on_mouse_wheel(400.0, 300.0 + MENU, -10.0);
     rig.frame();
     assert_eq!(rig.grid().scroll(), (0.0, 400.0));
     rig.key(Key::ArrowDown, NONE);
@@ -408,7 +284,7 @@ fn dragging_past_the_edge_keeps_scrolling_and_selecting() {
     let mut rig = Rig::new(Book::large(500));
     let (x, y) = at(1.0, 2.0);
     rig.press(x, y, NONE);
-    rig.app.on_mouse_move(x, 640.0);
+    rig.move_to(x, 640.0);
     let mut last = 0.0;
     for _ in 0..5 {
         agg_gui::animation::clear_draw_request();
@@ -424,7 +300,7 @@ fn dragging_past_the_edge_keeps_scrolling_and_selecting() {
         range.end.row > 27,
         "it reaches rows that scrolled in: {range:?}"
     );
-    rig.app.on_mouse_up(x, 640.0, MouseButton::Left, NONE);
+    rig.release(x, 640.0);
     rig.frame();
     assert_eq!(rig.grid().scroll().1, last, "letting go stops it");
 }
@@ -437,7 +313,7 @@ fn frozen_rows_stay_put() {
         .run("view.freezeTopRow", json!({}))
         .expect("the row freezes");
     rig.frame();
-    rig.app.on_mouse_wheel(400.0, 300.0, -10.0);
+    rig.app.on_mouse_wheel(400.0, 300.0 + MENU, -10.0);
     rig.frame();
     let (x, y) = at(0.0, 0.0);
     rig.click(x, y, NONE);
@@ -517,7 +393,7 @@ fn a_press_picks_the_cell_drawn_there() {
     // At 90% a column is 57.6 wide, so most edges are drawn up to half a pixel from their place.
     shape(&mut rig, |sheet| sheet.zoom = 90);
     let pixels = rig.pixels.pixels_flipped();
-    let row = &pixels[80 * SIZE.width as usize * 4..][..SIZE.width as usize * 4];
+    let row = &pixels[(80 + MENU as usize) * SIZE.width as usize * 4..][..SIZE.width as usize * 4];
     // The first pixel past each gridline of row 2.
     let edges: Vec<usize> = (0..SIZE.width as usize)
         .filter(|x| row[x * 4..x * 4 + 3] == [0xe1, 0xe4, 0xe8])
@@ -593,8 +469,8 @@ fn headers_work_with_every_cell_hidden() {
     rig.click(e, 35.0, NONE);
     assert_eq!(rig.selected(), "E:E");
     rig.press(e, 35.0, NONE);
-    rig.app.on_mouse_move(at(6.0, 0.0).0, 35.0);
-    rig.app.on_mouse_up(e, 35.0, MouseButton::Left, NONE);
+    rig.move_to(at(6.0, 0.0).0, 35.0);
+    rig.release(e, 35.0);
     assert_eq!(rig.selected(), "E:G");
 
     shape(&mut rig, |sheet| {

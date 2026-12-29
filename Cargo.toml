@@ -17,7 +17,7 @@ repository = "https://github.com/larsbrubaker/Cellwell"
 publish = false
 
 [workspace.dependencies]
-agg-gui = { version = "0.10.0", features = ["clipboard"] }
+agg-gui = "0.10.0"
 agg-gui-shell = "0.12.0"
 # GridCraft's engine at a fixed revision: its crates are not on crates.io and change daily.
 gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "04a1d839658321eb0aececfcdccc437fe0491cec" }

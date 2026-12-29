@@ -14,5 +14,9 @@ path = "src/main.rs"
 
 [dependencies]
 cellwell-core = { path = "../cellwell-core" }
-agg-gui = { workspace = true }
+# The system clipboard is the desktop's; a browser has its own.
+agg-gui = { workspace = true, features = ["clipboard"] }
 agg-gui-shell = { workspace = true }
+# The system's file windows, and links in cells.
+rfd = "0.17"
+open = "5"

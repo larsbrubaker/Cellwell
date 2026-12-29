@@ -11,6 +11,7 @@ use serde_json::json;
 
 use super::editor::After;
 use super::{Grid, y_down};
+use crate::commands::shortcuts;
 use crate::geometry::{cell_ref, pos as cell_pos};
 
 /// What a held left button is doing.
@@ -312,13 +313,20 @@ impl Grid {
             if taken.is_consumed() {
                 return taken;
             }
-            return match self.children.first_mut() {
+            let taken = match self.children.first_mut() {
                 Some(field) => field.on_event(&Event::KeyDown {
                     key: key.clone(),
                     modifiers: mods,
                 }),
                 None => EventResult::Ignored,
             };
+            if taken.is_consumed() {
+                return taken;
+            }
+            return self.shortcut(key, mods);
+        }
+        if self.shortcut(key, mods).is_consumed() {
+            return EventResult::Consumed;
         }
         let cmd = command(mods);
         match key {
@@ -340,45 +348,49 @@ impl Grid {
             }
             Key::Enter => self.step(if mods.shift { -1 } else { 1 }, 0),
             Key::Tab => self.step(0, if mods.shift { -1 } else { 1 }),
-            Key::F(2) => self.begin_edit(None),
-            Key::Delete | Key::Backspace => self.command("edit.clearContents"),
-            Key::Escape => self.command("edit.clearClipboard"),
-            Key::Char(c) if cmd => return self.shortcut(c.to_ascii_lowercase(), mods),
-            Key::Char(c) if !c.is_control() => self.begin_edit(Some(&c.to_string())),
+            Key::Char(c) if !cmd && !c.is_control() => self.begin_edit(Some(&c.to_string())),
             _ => return EventResult::Ignored,
         }
         EventResult::Consumed
     }
 
-    fn shortcut(&mut self, c: char, mods: Modifiers) -> EventResult {
-        match c {
-            'z' if mods.shift => self.command("edit.redo"),
-            'z' => self.command("edit.undo"),
-            'y' => self.command("edit.redo"),
-            'a' => self.command("edit.selectAll"),
-            'c' | 'x' => {
-                let id = if c == 'c' { "edit.copy" } else { "edit.cut" };
-                let copied = self.book.borrow_mut().run(id, json!({}));
-                if let Some(text) = copied.as_ref().and_then(|r| r["text"].as_str()) {
-                    agg_gui::clipboard::set_text(text);
-                }
-            }
-            'v' => {
-                let params = match agg_gui::clipboard::get_text() {
-                    Some(text) => json!({"text": text}),
-                    None => json!({}),
-                };
-                self.book.borrow_mut().run("edit.paste", params);
-            }
-            _ => return EventResult::Ignored,
+    /// Runs the command a key stands for. What is being typed is entered first.
+    pub(super) fn shortcut(&mut self, key: &Key, mods: Modifiers) -> EventResult {
+        let Some(invoke) = shortcuts::find(key, mods) else {
+            return EventResult::Ignored;
+        };
+        // The keys a cell's own editor uses for its text.
+        let edits_text = matches!(key, Key::Char('a' | 'c' | 'v' | 'x' | 'y' | 'z'));
+        if self.edit.is_some() && (edits_text || !(mods.ctrl || mods.meta || mods.alt)) {
+            return EventResult::Ignored;
         }
-        agg_gui::animation::request_draw();
+        self.book.borrow_mut().queue(invoke);
+        self.run_pending();
         EventResult::Consumed
     }
 
-    fn command(&mut self, id: &str) {
-        self.book.borrow_mut().run(id, json!({}));
-        agg_gui::animation::request_draw();
+    /// Runs the commands waiting for the grid, and shows where they left the active cell.
+    pub(super) fn run_pending(&mut self) {
+        loop {
+            let next = self.book.borrow_mut().pending.pop_front();
+            let Some(invoke) = next else { break };
+            // A formula that is refused stays open, and the command does not run on the old one.
+            if !self.commit_edit(After::Stay) {
+                self.book.borrow_mut().pending.clear();
+                break;
+            }
+            let mut book = self.book.borrow_mut();
+            let before = (book.key().sheet, book.selection());
+            book.invoke(invoke);
+            book.reveal |= before != (book.key().sheet, book.selection());
+        }
+        if std::mem::take(&mut self.book.borrow_mut().reveal) {
+            self.reveal_selection();
+        }
+        let edit = self.book.borrow_mut().edit_request.take();
+        if let Some(text) = edit {
+            self.begin_edit(text.as_deref());
+        }
     }
 
     fn moving_end(&self) -> CellRef {

@@ -9,20 +9,27 @@
 //! - [`look`]: a cell resolved for painting (text, font, colours, borders), and its cache.
 //! - [`fonts`]: the faces cells are drawn with.
 //! - [`grid`]: the grid widget.
+//! - [`commands`]: how each engine command is reached, and the keys, menus and dialogs that do it.
+//! - [`files`]: when opening, saving and closing ask first.
+//! - [`menus`], [`dialogs`]: the menu bar and the dialogs over the window.
 //! - [`strips`]: the formula strip above the grid and the sheet tabs below it.
 
 pub mod book;
+pub mod commands;
+pub mod dialogs;
+pub mod files;
 pub mod fonts;
 pub mod geometry;
 pub mod grid;
 pub mod look;
+pub mod menus;
 pub mod strips;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use agg_gui::{App, FlexColumn, Visuals};
+use agg_gui::{App, FlexColumn, Stack, Visuals};
 
 pub use book::{Book, SharedBook};
 pub use fonts::FontBook;
@@ -39,6 +46,7 @@ pub fn build_app(book: SharedBook, fonts: Arc<FontBook>) -> App {
 
     let root = FlexColumn::new()
         .with_gap(0.0)
+        .add(Box::new(menus::bar(&book, fonts.ui())))
         .add(Box::new(strips::FormulaStrip::new(
             Rc::clone(&book),
             fonts.ui(),
@@ -47,7 +55,13 @@ pub fn build_app(book: SharedBook, fonts: Arc<FontBook>) -> App {
             Box::new(Grid::new(Rc::clone(&book), Arc::clone(&fonts))),
             1.0,
         )
-        .add(Box::new(strips::TabStrip::new(book, fonts.ui())));
+        .add(Box::new(strips::TabStrip::new(
+            Rc::clone(&book),
+            fonts.ui(),
+        )));
+    let root = Stack::new()
+        .add(Box::new(root))
+        .add(dialogs::layer(&book, fonts.ui()));
     agg_gui::focus::request_focus(grid::GRID_FOCUS);
     App::new(Box::new(root))
 }

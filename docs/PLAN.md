@@ -55,10 +55,10 @@ GridCraft calls itself alpha. Engine faults are reported to it, not patched here
 Each leaves Cellwell usable. An item is ticked when it works by mouse and keyboard, is tested, and
 was seen working in the real window.
 
-- [ ] **0. Foundation.** Commands dispatched in one place with every interface request answered; the
+- [x] **0. Foundation.** Commands dispatched in one place with every interface request answered; the
   coverage report; CI, including a clone on its own; a browser build checked early.
-- [ ] **1. Files.** New, open, save, save as, close, recent files; a prompt for unsaved changes; a
-  warning, before a file is replaced, of what the format cannot keep.
+- [ ] **1. Files.** New, open, save, save as, close; a prompt for unsaved changes; a
+  warning, before a file is replaced, of what the format cannot keep. *Left: recent files.*
 - [ ] **2. The grid by hand.** Resize and AutoFit rows and columns, fill handle, dragging cells,
   context menus, hiding, inserting and deleting; all of the engine's shortcuts; sheet tabs added,
   renamed, moved, coloured and hidden; status bar and zoom; the grid told to screen readers.

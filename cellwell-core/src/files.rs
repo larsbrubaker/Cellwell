@@ -1,0 +1,254 @@
+//! Opening, saving and closing. The engine reads and writes the files; this decides when to ask
+//! first: for a file name, about unsaved changes, and before a file made by another program is
+//! replaced.
+//!
+//! The system's file windows belong to the desktop shell. [`Book::file_ask`] says which one is
+//! wanted, and the shell answers with [`Book::file_picked`].
+
+use std::path::Path;
+
+use gridcraft_engine::cmd::file::save_losses;
+use serde_json::{Value as Json, json};
+
+use crate::Book;
+use crate::dialogs::Dialog;
+
+/// What follows a save.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Then {
+    Nothing,
+    /// Close the workbook.
+    Close,
+    /// Go on leaving the app: the next unsaved workbook, or out.
+    Quit,
+}
+
+/// A file window the shell is asked to show.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FileAsk {
+    Open,
+    /// Where to save the workbook, offering this name.
+    Save {
+        name: String,
+        then: Then,
+    },
+    /// Where a command writes its copy, offering this name.
+    Export {
+        command: String,
+        name: String,
+    },
+}
+
+/// Says what replacing another program's file risks. GridCraft is young, and what it does not
+/// know about a workbook it cannot write back.
+const CAUTION: &str = "Cellwell did not make this file. Parts of it that Cellwell does not \
+                       support yet could be missing once it is saved. To be safe, save a copy \
+                       under another name.";
+
+impl Book {
+    /// Opens a workbook file and shows it. On failure the current one stays, and
+    /// [`message`](Self::message) says why.
+    pub fn open(&mut self, path: &Path) -> bool {
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        // A new workbook nobody touched makes way for the file.
+        let unused = self
+            .doc()
+            .filter(|d| d.path.is_none() && !d.is_dirty() && d.undo.is_empty())
+            .filter(|d| d.wb.sheets.iter().all(|s| s.used_range().is_none()))
+            .map(|d| d.uid);
+        let opened = self
+            .run("file.open", json!({"path": path.to_string_lossy()}))
+            .is_some();
+        if opened
+            && let Some(uid) = unused
+            && self.doc().is_some_and(|d| d.uid != uid)
+            && let Some(index) = self.session.document_index(uid)
+        {
+            self.session.close_document(index);
+        }
+        opened
+    }
+
+    /// Carries out the commands about files; `false` for any other.
+    pub(crate) fn file_command(&mut self, id: &str) -> bool {
+        match id {
+            "file.open" => self.file_ask = Some(FileAsk::Open),
+            "file.save" => self.save(Then::Nothing),
+            "file.saveAs" => self.ask_where(Then::Nothing),
+            "file.close" => self.close(),
+            "file.exportCsv" => self.ask_export(id, "csv"),
+            "file.exportHtml" => self.ask_export(id, "html"),
+            "file.exportPdf" => self.ask_export(id, "pdf"),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Answers the engine's requests for a file or about unsaved changes; `false` for others.
+    pub(crate) fn file_dialog(&mut self, name: &str, _params: &Json) -> bool {
+        match name {
+            "open" => self.file_ask = Some(FileAsk::Open),
+            "saveAs" => self.ask_where(Then::Nothing),
+            "saveChanges" => self.ask_to_save(Then::Close),
+            _ => return false,
+        }
+        true
+    }
+
+    /// The workbook's name without its extension.
+    fn stem(&self) -> String {
+        let title = self.doc().map(|d| d.display_title()).unwrap_or_default();
+        Path::new(&title)
+            .file_stem()
+            .map_or_else(|| "Book".into(), |s| s.to_string_lossy().into_owned())
+    }
+
+    fn ask_where(&mut self, then: Then) {
+        let name = format!("{}.xlsx", self.stem());
+        self.file_ask = Some(FileAsk::Save { name, then });
+    }
+
+    fn ask_export(&mut self, command: &str, extension: &str) {
+        self.file_ask = Some(FileAsk::Export {
+            command: command.into(),
+            name: format!("{}.{extension}", self.stem()),
+        });
+    }
+
+    fn ask_to_save(&mut self, then: Then) {
+        let title = self.doc().map(|d| d.display_title()).unwrap_or_default();
+        self.show(Dialog::SaveChanges { title, then });
+    }
+
+    /// Saves to the workbook's own file, asking for one if it has none.
+    pub fn save(&mut self, then: Then) {
+        let Some((uid, path)) = self.doc().map(|d| (d.uid, d.path.clone())) else {
+            return;
+        };
+        match path {
+            None => self.ask_where(then),
+            Some(path) if self.may_replace.contains(&uid) => self.write(&path, then),
+            Some(path) => self.show(Dialog::Replace {
+                text: self.warning(&path, true),
+                path,
+                then,
+            }),
+        }
+    }
+
+    /// What would be lost by writing the workbook to `path`; empty when nothing is known to be.
+    fn warning(&self, path: &str, another_program: bool) -> String {
+        let losses = save_losses(&self.session, "file.save", &json!({"path": path}));
+        let mut parts = losses.messages();
+        if another_program {
+            parts.insert(0, CAUTION.to_string());
+        }
+        parts.join("\n\n")
+    }
+
+    /// Writes the workbook to `path`, which becomes its file, and goes on to what follows.
+    pub fn write(&mut self, path: &str, then: Then) {
+        if self.run("file.save", json!({"path": path})).is_none() {
+            // Said in the way: a failed save must not go unnoticed.
+            let text = self.message.clone().unwrap_or_default();
+            self.show(Dialog::Notice {
+                title: "The workbook was not saved".into(),
+                text,
+            });
+            return;
+        }
+        if let Some(uid) = self.doc().map(|d| d.uid) {
+            self.may_replace.insert(uid);
+        }
+        self.after_saving(then);
+    }
+
+    fn after_saving(&mut self, then: Then) {
+        match then {
+            Then::Nothing => {}
+            Then::Close => self.close_now(),
+            Then::Quit => {
+                // A format that cannot hold the whole workbook leaves it unsaved. Ask again
+                // rather than drop what the copy left out.
+                self.ask_to_quit();
+            }
+        }
+    }
+
+    /// Goes on without saving.
+    pub fn discard(&mut self, then: Then) {
+        self.close_dialog();
+        match then {
+            Then::Nothing => {}
+            Then::Close => self.close_now(),
+            Then::Quit => {
+                let index = self.session.active_index();
+                self.session.close_document(index);
+                self.ask_to_quit();
+            }
+        }
+    }
+
+    fn close(&mut self) {
+        if self.doc().is_some_and(|d| d.is_dirty()) {
+            self.ask_to_save(Then::Close);
+        } else {
+            self.close_now();
+        }
+    }
+
+    fn close_now(&mut self) {
+        self.run("file.close", json!({"force": true}));
+        if self.doc().is_none() {
+            self.session.new_workbook();
+        }
+    }
+
+    /// Leaves the app once nothing is unsaved, asking about each workbook that is. True when the
+    /// app can go now.
+    pub fn ask_to_quit(&mut self) -> bool {
+        let unsaved = self.session.documents().iter().position(|d| d.is_dirty());
+        match unsaved {
+            Some(index) => {
+                self.session.set_active(index);
+                self.ask_to_save(Then::Quit);
+            }
+            None => self.quit = true,
+        }
+        self.quit
+    }
+
+    /// The person answered the file window: with a file, or by cancelling.
+    pub fn file_picked(&mut self, ask: FileAsk, path: Option<&Path>) {
+        let Some(path) = path else { return };
+        let text = path.to_string_lossy().into_owned();
+        match ask {
+            FileAsk::Open => {
+                if !self.open(path) {
+                    let text = self.message.clone().unwrap_or_default();
+                    self.show(Dialog::Notice {
+                        title: "The file was not opened".into(),
+                        text,
+                    });
+                }
+            }
+            FileAsk::Save { then, .. } => {
+                let losses = self.warning(&text, false);
+                if losses.is_empty() {
+                    self.write(&text, then);
+                } else {
+                    self.show(Dialog::Replace {
+                        text: losses,
+                        path: text,
+                        then,
+                    });
+                }
+            }
+            FileAsk::Export { command, .. } => {
+                self.run(&command, json!({"path": text}));
+            }
+        }
+        agg_gui::animation::request_layout();
+        agg_gui::animation::request_draw();
+    }
+}

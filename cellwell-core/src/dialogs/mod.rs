@@ -1,0 +1,356 @@
+//! The dialogs over the window. [`Book::dialog`] says which one is open; [`layer`] shows it as
+//! an agg-gui `ModalSheet`, built again whenever another takes its place.
+//!
+//! - [`form`]: the dialogs described as data in `commands`.
+
+pub mod form;
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use agg_gui::{
+    Button, DrawCtx, Event, EventResult, FlexColumn, FlexRow, Font, HAnchor, Insets, Label,
+    ModalSheet, Point, Rect, ScrollView, Size, VAnchor, Widget,
+};
+use serde_json::Value as Json;
+
+use crate::book::SharedBook;
+use crate::files::{FileAsk, Then};
+
+pub use form::OpenForm;
+
+const TITLE_SIZE: f64 = 16.0;
+const TEXT_SIZE: f64 = 13.0;
+const WIDTH: f64 = 460.0;
+
+/// The dialog that is open.
+pub enum Dialog {
+    /// Something to read.
+    Notice {
+        title: String,
+        text: String,
+    },
+    SaveChanges {
+        title: String,
+        then: Then,
+    },
+    /// Asks before `path` is written over, saying what that may lose.
+    Replace {
+        text: String,
+        path: String,
+        then: Then,
+    },
+    Form(OpenForm),
+}
+
+/// The layer above the app that shows the open dialog. With none open it is not there at all:
+/// the pointer goes to the app underneath.
+pub struct Layer {
+    bounds: Rect,
+    /// The sheet, while a dialog is open.
+    children: Vec<Box<dyn Widget>>,
+    book: SharedBook,
+    font: Arc<Font>,
+    /// The dialog the sheet was built for.
+    version: u64,
+}
+
+pub fn layer(book: &SharedBook, font: Arc<Font>) -> Box<dyn Widget> {
+    Box::new(Layer {
+        bounds: Rect::default(),
+        children: Vec::new(),
+        book: Rc::clone(book),
+        font,
+        version: 0,
+    })
+}
+
+impl Widget for Layer {
+    fn type_name(&self) -> &'static str {
+        "DialogLayer"
+    }
+    fn bounds(&self) -> Rect {
+        self.bounds
+    }
+    fn set_bounds(&mut self, bounds: Rect) {
+        self.bounds = bounds;
+    }
+    fn children(&self) -> &[Box<dyn Widget>] {
+        &self.children
+    }
+    fn children_mut(&mut self) -> &mut Vec<Box<dyn Widget>> {
+        &mut self.children
+    }
+    fn hit_test(&self, _pos: Point) -> bool {
+        !self.children.is_empty()
+    }
+
+    fn layout(&mut self, available: Size) -> Size {
+        let version = self.book.borrow().dialog_version;
+        if version != self.version {
+            self.version = version;
+            self.children = sheet(&self.book, &self.font).into_iter().collect();
+        }
+        for child in &mut self.children {
+            child.layout(available);
+            child.set_bounds(Rect::new(0.0, 0.0, available.width, available.height));
+        }
+        available
+    }
+
+    fn paint(&mut self, _ctx: &mut dyn DrawCtx) {}
+
+    fn on_event(&mut self, _event: &Event) -> EventResult {
+        EventResult::Ignored
+    }
+}
+
+fn sheet(book: &SharedBook, font: &Arc<Font>) -> Option<Box<dyn Widget>> {
+    let borrowed = book.borrow();
+    let (content, size) = match &borrowed.dialog {
+        None => return None,
+        Some(Dialog::Notice { title, text }) => notice(book, font, title, text),
+        Some(Dialog::SaveChanges { title, then }) => save_changes(book, font, title, *then),
+        Some(Dialog::Replace { text, path, then }) => replace(book, font, text, path, *then),
+        Some(Dialog::Form(open)) => form::content(book, font, open),
+    };
+    let cancel = Rc::clone(book);
+    Some(Box::new(
+        ModalSheet::new(Rc::new(Cell::new(true)), content)
+            .with_panel_size(size)
+            .with_drag_strip(44.0)
+            .with_cancel_action(move || cancel.borrow_mut().close_dialog()),
+    ))
+}
+
+/// The title, what is under it, and the buttons along the bottom.
+pub(crate) fn frame(
+    font: &Arc<Font>,
+    title: &str,
+    body: Box<dyn Widget>,
+    buttons: Vec<Button>,
+) -> Box<dyn Widget> {
+    let mut row = FlexRow::new()
+        .with_gap(8.0)
+        .with_h_anchor(HAnchor::STRETCH)
+        .add_flex(Box::new(FlexRow::new()), 1.0);
+    for button in buttons {
+        row = row.add(Box::new(button));
+    }
+    Box::new(
+        FlexColumn::new()
+            .with_gap(12.0)
+            .with_inner_padding(Insets::all(20.0))
+            .with_h_anchor(HAnchor::STRETCH)
+            .with_v_anchor(VAnchor::STRETCH)
+            .add(Box::new(
+                Label::new(title, Arc::clone(font))
+                    .with_font_size(TITLE_SIZE)
+                    .with_strong(true),
+            ))
+            .add_flex(body, 1.0)
+            .add(Box::new(row)),
+    )
+}
+
+/// Text that wraps, and scrolls when there is a lot of it.
+fn reading(font: &Arc<Font>, text: &str) -> Box<dyn Widget> {
+    Box::new(ScrollView::new(Box::new(
+        Label::new(text, Arc::clone(font))
+            .with_font_size(TEXT_SIZE)
+            .with_wrap(true),
+    )))
+}
+
+/// Room for `text` at the dialogs' width.
+fn reading_size(text: &str) -> Size {
+    let lines: usize = text.lines().map(|l| l.chars().count() / 62 + 1).sum();
+    Size::new(WIDTH, (130.0 + lines as f64 * 18.0).clamp(160.0, 520.0))
+}
+
+/// The button Enter presses.
+pub(crate) fn main_button(font: &Arc<Font>, label: &str, run: impl FnMut() + 'static) -> Button {
+    Button::new(label, Arc::clone(font))
+        .with_default_action()
+        .on_click(run)
+}
+
+/// Any other button.
+pub(crate) fn plain_button(font: &Arc<Font>, label: &str, run: impl FnMut() + 'static) -> Button {
+    Button::new(label, Arc::clone(font))
+        .with_subtle()
+        .with_active_fn(|| false)
+        .on_click(run)
+}
+
+pub(crate) fn cancel_button(book: &SharedBook, font: &Arc<Font>, label: &str) -> Button {
+    let book = Rc::clone(book);
+    plain_button(font, label, move || book.borrow_mut().close_dialog()).with_cancel_action()
+}
+
+fn notice(book: &SharedBook, font: &Arc<Font>, title: &str, text: &str) -> (Box<dyn Widget>, Size) {
+    let close = Rc::clone(book);
+    let ok = main_button(font, "OK", move || close.borrow_mut().close_dialog());
+    (
+        frame(font, title, reading(font, text), vec![ok]),
+        reading_size(text),
+    )
+}
+
+fn save_changes(
+    book: &SharedBook,
+    font: &Arc<Font>,
+    title: &str,
+    then: Then,
+) -> (Box<dyn Widget>, Size) {
+    let text = "Your changes will be lost if you don't save them.";
+    let (save, discard) = (Rc::clone(book), Rc::clone(book));
+    let buttons = vec![
+        main_button(font, "Save", move || {
+            let mut book = save.borrow_mut();
+            book.close_dialog();
+            book.save(then);
+        }),
+        plain_button(font, "Don't Save", move || {
+            discard.borrow_mut().discard(then)
+        }),
+        cancel_button(book, font, "Cancel"),
+    ];
+    (
+        frame(
+            font,
+            &format!("Save changes to {title}?"),
+            reading(font, text),
+            buttons,
+        ),
+        reading_size(text),
+    )
+}
+
+fn replace(
+    book: &SharedBook,
+    font: &Arc<Font>,
+    text: &str,
+    path: &str,
+    then: Then,
+) -> (Box<dyn Widget>, Size) {
+    let name = std::path::Path::new(path)
+        .file_name()
+        .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
+    let (copy, over) = (Rc::clone(book), Rc::clone(book));
+    let path = path.to_string();
+    let suggested = name.clone();
+    let buttons = vec![
+        main_button(font, "Save a Copy…", move || {
+            let mut book = copy.borrow_mut();
+            book.close_dialog();
+            let stem = std::path::Path::new(&suggested)
+                .file_stem()
+                .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+            book.file_ask = Some(FileAsk::Save {
+                name: format!("{stem} copy.xlsx"),
+                then,
+            });
+        }),
+        plain_button(font, "Save Anyway", move || {
+            let mut book = over.borrow_mut();
+            book.close_dialog();
+            book.write(&path, then);
+        }),
+        cancel_button(book, font, "Cancel"),
+    ];
+    (
+        frame(font, &format!("Save {name}?"), reading(font, text), buttons),
+        reading_size(text),
+    )
+}
+
+/// `camelCase` or `snake_case` as words.
+fn words(name: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in name.chars().enumerate() {
+        if i == 0 {
+            out.extend(c.to_uppercase());
+        } else if c == '_' {
+            out.push(' ');
+        } else if c.is_uppercase() {
+            out.push(' ');
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// A command's result as lines a person can read.
+pub(crate) fn describe(json: &Json) -> String {
+    fn value(json: &Json) -> String {
+        match json {
+            Json::Null => "none".into(),
+            Json::Bool(on) => if *on { "yes" } else { "no" }.into(),
+            Json::String(text) => text.clone(),
+            Json::Array(items) if items.is_empty() => "none".into(),
+            Json::Array(items) => items.iter().map(value).collect::<Vec<_>>().join(", "),
+            Json::Object(map) => map
+                .iter()
+                .filter(|(_, v)| !v.is_null())
+                .map(|(k, v)| format!("{}: {}", words(k), value(v)))
+                .collect::<Vec<_>>()
+                .join("; "),
+            other => other.to_string(),
+        }
+    }
+    let lines: Vec<String> = match json {
+        Json::Array(items) => items.iter().map(value).collect(),
+        Json::Object(map) => map
+            .iter()
+            .flat_map(|(key, v)| match v {
+                // A list of things reads better one to a line.
+                Json::Array(items) if items.iter().any(Json::is_object) => {
+                    let mut lines = vec![format!("{}:", words(key))];
+                    lines.extend(items.iter().map(|i| format!("    {}", value(i))));
+                    lines
+                }
+                Json::Object(inside) => {
+                    let mut lines = vec![format!("{}:", words(key))];
+                    lines.extend(
+                        inside
+                            .iter()
+                            .map(|(k, v)| format!("    {}: {}", words(k), value(v))),
+                    );
+                    lines
+                }
+                _ => vec![format!("{}: {}", words(key), value(v))],
+            })
+            .collect(),
+        other => vec![value(other)],
+    };
+    if lines.is_empty() {
+        "Nothing was found.".into()
+    } else {
+        lines.join("\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::describe;
+
+    #[test]
+    fn results_read_as_lines() {
+        let found = json!({"sheetCount": 2, "issues": [{"cell": "A1", "ok": false}]});
+        assert_eq!(
+            describe(&found),
+            "Issues:\n    Cell: A1; Ok: no\nSheet count: 2"
+        );
+        assert_eq!(
+            describe(&json!({"sheet": {"cellsWithData": 67}})),
+            "Sheet:\n    Cells with data: 67"
+        );
+        assert_eq!(describe(&json!([])), "Nothing was found.");
+    }
+}

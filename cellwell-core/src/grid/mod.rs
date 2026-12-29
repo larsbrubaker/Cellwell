@@ -18,8 +18,8 @@ use agg_gui::widgets::scrollbar::{
     paint_prepared_scrollbar,
 };
 use agg_gui::{
-    Color, DrawCtx, Event, EventResult, Point, Rect, ScrollBarStyle, ScrollBarVisibility, Size,
-    Widget,
+    Color, DrawCtx, Event, EventResult, Key, Modifiers, Point, Rect, ScrollBarStyle,
+    ScrollBarVisibility, Size, Widget,
 };
 
 use crate::book::{SharedBook, SheetKey};
@@ -277,6 +277,7 @@ impl Widget for Grid {
         self.bounds.height = available.height;
         // A smaller window or a changed sheet can leave the scroll position past the end.
         self.set_scroll(self.scroll);
+        self.run_pending();
         self.place_editor();
         available
     }
@@ -295,6 +296,11 @@ impl Widget for Grid {
 
     fn preview_event(&mut self, event: &Event) -> EventResult {
         self.preview_editor_event(event)
+    }
+
+    /// Shortcuts work wherever the keyboard is, unless something there took the key.
+    fn on_unconsumed_key(&mut self, key: &Key, modifiers: Modifiers) -> EventResult {
+        self.shortcut(key, modifiers)
     }
 
     fn on_event(&mut self, event: &Event) -> EventResult {
