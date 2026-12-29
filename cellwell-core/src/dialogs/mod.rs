@@ -2,9 +2,11 @@
 //! an agg-gui `ModalSheet`, built again whenever another takes its place.
 //!
 //! - [`form`]: the dialogs described as data in `commands`.
+//! - [`color_field`]: its control for a colour.
 //! - [`functions`]: Insert Function.
 //! - [`places`]: the list of what was found.
 
+mod color_field;
 pub mod form;
 pub mod functions;
 mod places;

@@ -6,15 +6,17 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
-    Checkbox, ComboBox, DrawCtx, Event, EventResult, FlexColumn, FlexRow, Font, HAnchor, Label,
-    Rebuilder, Rect, ScrollView, Size, SizedBox, TextField, VAnchor, Widget,
+    Checkbox, ComboBox, DrawCtx, Event, EventResult, FlexColumn, FlexRow, Font, HAnchor, Insets,
+    Label, Rebuilder, Rect, ScrollView, Size, SizedBox, TabView, TextField, VAnchor, Widget,
 };
+use gridcraft_engine::model::{Color, Theme};
 use serde_json::Value as Json;
 
+use super::color_field::ColorField;
 use super::{TEXT_SIZE, cancel_button, frame, main_button, places, plain_button};
 use crate::book::SharedBook;
 use crate::commands::forms::{Entry, Find};
-use crate::commands::{Field, Form, Found, Invoke, Kind};
+use crate::commands::{Field, Form, Found, Kind};
 
 /// The first field takes the keyboard when the dialog opens.
 pub const FIRST_FIELD: agg_gui::focus::FocusId = 0x666f_726d;
@@ -28,6 +30,8 @@ enum Slot {
     Text(Rc<RefCell<String>>),
     Check(Rc<Cell<bool>>),
     Pick(Rc<Cell<usize>>),
+    Color(Rc<Cell<Color>>),
+    Nothing,
 }
 
 /// A dialog and what has been typed in it.
@@ -43,6 +47,8 @@ pub struct OpenForm {
     /// Which place in it was picked, and whether the list has to scroll to it.
     pub(super) place: Rc<Cell<usize>>,
     pub(super) reveal: Rc<Cell<bool>>,
+    /// The tab in front.
+    page: Rc<Cell<usize>>,
     /// The field that cells picked on the grid go into: the last one that had the keyboard.
     target: Rc<Cell<Option<usize>>>,
     /// What it held before the range being picked was added.
@@ -58,6 +64,8 @@ impl OpenForm {
                 Entry::Text(text) => Slot::Text(Rc::new(RefCell::new(text.clone()))),
                 Entry::Check(on) => Slot::Check(Rc::new(Cell::new(*on))),
                 Entry::Pick(i) => Slot::Pick(Rc::new(Cell::new(*i))),
+                Entry::Color(color) => Slot::Color(Rc::new(Cell::new(*color))),
+                Entry::Nothing => Slot::Nothing,
             })
             .collect();
         Self {
@@ -68,6 +76,7 @@ impl OpenForm {
             found: Rc::default(),
             place: Rc::default(),
             reveal: Rc::default(),
+            page: Rc::default(),
             target: Rc::new(Cell::new(form.fields.iter().position(Field::takes_cells))),
             before: Rc::default(),
         }
@@ -80,6 +89,8 @@ impl OpenForm {
                 Slot::Text(text) => Entry::Text(text.borrow().clone()),
                 Slot::Check(on) => Entry::Check(on.get()),
                 Slot::Pick(i) => Entry::Pick(i.get()),
+                Slot::Color(color) => Entry::Color(color.get()),
+                Slot::Nothing => Entry::Nothing,
             })
             .collect()
     }
@@ -158,16 +169,18 @@ impl OpenForm {
         // What was picked is in the fields; the command is about what was selected before.
         let home = book.home.is_some();
         book.go_home();
-        let Invoke { id, params } = Invoke::new(self.form.command, params);
-        match book.run(&id, params) {
-            None => {
-                let why = book.message.take().unwrap_or_default();
+        let done = match self.form.run {
+            Some(run) => run(&mut book, params),
+            None => book.ask(self.form.command, params),
+        };
+        match done {
+            Err(why) => {
                 if home {
                     book.home = Some((book.key(), book.selection()));
                 }
                 self.refuse(why);
             }
-            Some(result) => {
+            Ok(result) => {
                 // Finding nothing is an answer, not an error, so the engine reports it as one.
                 if self.form.stays {
                     let missed = result.get("found") == Some(&Json::Bool(false))
@@ -197,11 +210,22 @@ fn control(
     font: &Arc<Font>,
     field: &Field,
     slot: &Slot,
+    theme: &Theme,
     first: bool,
     mut accept: impl FnMut() + 'static,
 ) -> Box<dyn Widget> {
     let (kind, label) = (field.kind, field.label);
     match (kind, slot) {
+        (Kind::Color(none), Slot::Color(color)) => {
+            let color = Rc::clone(color);
+            Box::new(ColorField::new(
+                label,
+                none,
+                color,
+                theme.clone(),
+                Arc::clone(font),
+            ))
+        }
         (_, Slot::Text(text)) => {
             let mut field = TextField::new(Arc::clone(font))
                 .with_font_size(TEXT_SIZE)
@@ -214,7 +238,30 @@ fn control(
             if first {
                 field = field.with_focus_id(FIRST_FIELD);
             }
-            Box::new(field.with_name(label))
+            let field = Box::new(field.with_name(label));
+            let Kind::Usual(usual) = kind else {
+                return field;
+            };
+            let names = usual.iter().map(|(name, _)| *name).collect();
+            let text = Rc::clone(text);
+            let list = ComboBox::new(names, 0, Arc::clone(font))
+                .with_font_size(TEXT_SIZE)
+                .with_no_selection("Choose")
+                .with_max_size(Size::new(110.0, f64::MAX))
+                .with_min_size(Size::new(110.0, 0.0))
+                .with_v_anchor(VAnchor::CENTER)
+                .on_change(move |i| {
+                    usual[i].1.clone_into(&mut text.borrow_mut());
+                    agg_gui::animation::request_layout();
+                })
+                .with_name(format!("Usual: {label}"));
+            Box::new(
+                FlexRow::new()
+                    .with_gap(6.0)
+                    .with_h_anchor(HAnchor::STRETCH)
+                    .add_flex(field, 1.0)
+                    .add(Box::new(list)),
+            )
         }
         (Kind::Choice(options), Slot::Pick(picked)) => {
             let labels = options.iter().map(|(label, _)| *label).collect();
@@ -230,28 +277,66 @@ fn control(
     }
 }
 
-/// The dialog's widgets, and the room they take.
-pub(super) fn content(
+/// A field's name with its control beside it.
+fn row(font: &Arc<Font>, field: &Field, control: Box<dyn Widget>) -> Box<dyn Widget> {
+    Box::new(
+        FlexRow::new()
+            .with_gap(8.0)
+            .with_h_anchor(HAnchor::STRETCH)
+            .add(Box::new(
+                Label::new(field.label, Arc::clone(font))
+                    .with_font_size(TEXT_SIZE)
+                    .with_min_size(Size::new(LABEL_WIDTH, 0.0))
+                    .with_max_size(Size::new(LABEL_WIDTH, f64::MAX))
+                    .with_v_anchor(VAnchor::CENTER),
+            ))
+            .add_flex(control, 1.0),
+    )
+}
+
+/// Text that follows what is in the other fields.
+fn worked_out(
     book: &SharedBook,
     font: &Arc<Font>,
     open: &OpenForm,
-) -> (Box<dyn Widget>, Size) {
+    shown: fn(&crate::Book, &Json) -> String,
+) -> Box<dyn Widget> {
+    let (version, open, book) = (open.clone(), open.clone(), Rc::clone(book));
+    let font = Arc::clone(font);
+    Box::new(
+        Rebuilder::new(
+            move || {
+                use std::hash::{DefaultHasher, Hash, Hasher};
+                let mut hash = DefaultHasher::new();
+                format!("{:?}", version.entries()).hash(&mut hash);
+                hash.finish()
+            },
+            move || {
+                let params = open.form.params(&open.entries(), &open.initial);
+                let text = params.map(|p| shown(&book.borrow(), &p));
+                Box::new(
+                    Label::new(text.unwrap_or_default(), Arc::clone(&font))
+                        .with_font_size(TEXT_SIZE),
+                )
+            },
+        )
+        .with_h_anchor(HAnchor::STRETCH),
+    )
+}
+
+/// Adds the rows of some of the form's fields. The first text field takes the keyboard.
+fn rows_for(
+    book: &SharedBook,
+    font: &Arc<Font>,
+    open: &OpenForm,
+    theme: &Theme,
+    fields: std::ops::Range<usize>,
+    mut rows: FlexColumn,
+    first: &mut bool,
+) -> FlexColumn {
     let form = open.form;
-    let mut rows = FlexColumn::new()
-        .with_gap(8.0)
-        .with_h_anchor(HAnchor::STRETCH);
-    let mut height = form.fields.len() as f64 * ROW + 150.0;
-    if !form.note.is_empty() {
-        rows = rows.add(Box::new(
-            Label::new(form.note, Arc::clone(font))
-                .with_font_size(TEXT_SIZE)
-                .with_dim(true)
-                .with_wrap(true),
-        ));
-        height += 18.0 * (form.note.len() / 62 + 1) as f64;
-    }
-    let mut first = true;
-    for (index, (field, slot)) in form.fields.iter().zip(&open.slots).enumerate() {
+    for index in fields {
+        let (field, slot) = (&form.fields[index], &open.slots[index]);
         if let Slot::Check(on) = slot {
             rows = rows.add(Box::new(
                 Checkbox::new(field.label, Arc::clone(font), on.get())
@@ -261,32 +346,75 @@ pub(super) fn content(
             ));
             continue;
         }
-        let takes_keys = first && matches!(slot, Slot::Text(_));
-        first &= !takes_keys;
+        if let Kind::Shown(shown) = field.kind {
+            rows = rows.add(row(font, field, worked_out(book, font, open, shown)));
+            continue;
+        }
+        let takes_keys = *first && matches!(slot, Slot::Text(_));
+        *first &= !takes_keys;
         let (enter, to) = (open.clone(), Rc::clone(book));
         let enter = move || enter.accept(&to);
-        rows = rows.add(Box::new(
-            FlexRow::new()
-                .with_gap(8.0)
-                .with_h_anchor(HAnchor::STRETCH)
-                .add(Box::new(
-                    Label::new(field.label, Arc::clone(font))
-                        .with_font_size(TEXT_SIZE)
-                        .with_min_size(Size::new(LABEL_WIDTH, 0.0))
-                        .with_max_size(Size::new(LABEL_WIDTH, f64::MAX))
-                        .with_v_anchor(VAnchor::CENTER),
-                ))
-                .add_flex(
-                    Box::new(Watch {
-                        bounds: Rect::default(),
-                        children: vec![control(font, field, slot, takes_keys, enter)],
-                        index: field.takes_cells().then_some(index),
-                        target: Rc::clone(&open.target),
-                    }),
-                    1.0,
-                ),
-        ));
+        let watch = Watch {
+            bounds: Rect::default(),
+            children: vec![control(font, field, slot, theme, takes_keys, enter)],
+            index: field.takes_cells().then_some(index),
+            target: Rc::clone(&open.target),
+        };
+        rows = rows.add(row(font, field, Box::new(watch)));
     }
+    rows
+}
+
+/// The dialog's widgets, and the room they take.
+pub(super) fn content(
+    book: &SharedBook,
+    font: &Arc<Font>,
+    open: &OpenForm,
+) -> (Box<dyn Widget>, Size) {
+    let form = open.form;
+    // On tabs, the tallest one's.
+    let most = form.pages.iter().map(|p| p.1).max();
+    let tabs = if most.is_some() { 44.0 } else { 0.0 };
+    let mut height = most.unwrap_or(form.fields.len()) as f64 * ROW + 150.0 + tabs;
+    let theme = book
+        .try_borrow()
+        .ok()
+        .and_then(|b| Some(b.workbook()?.theme.clone()));
+    let theme = theme.unwrap_or_default();
+    let mut first = true;
+    let mut fields: Box<dyn Widget> = if form.pages.is_empty() {
+        let mut rows = FlexColumn::new()
+            .with_gap(8.0)
+            .with_h_anchor(HAnchor::STRETCH);
+        if !form.note.is_empty() {
+            rows = rows.add(Box::new(
+                Label::new(form.note, Arc::clone(font))
+                    .with_font_size(TEXT_SIZE)
+                    .with_dim(true)
+                    .with_wrap(true),
+            ));
+            height += 18.0 * (form.note.len() / 62 + 1) as f64;
+        }
+        let all = 0..form.fields.len();
+        Box::new(rows_for(book, font, open, &theme, all, rows, &mut first))
+    } else {
+        let mut view = TabView::new(Arc::clone(font))
+            .with_font_size(TEXT_SIZE)
+            .with_tab_bar_height(32.0)
+            .with_active_tab_cell(Rc::clone(&open.page));
+        let mut from = 0;
+        for (name, count) in form.pages {
+            let rows = FlexColumn::new()
+                .with_gap(8.0)
+                .with_inner_padding(Insets::from_sides(0.0, 0.0, 12.0, 0.0))
+                .with_h_anchor(HAnchor::STRETCH);
+            let some = from..from + count;
+            let rows = rows_for(book, font, open, &theme, some, rows, &mut first);
+            view = view.add_tab(*name, Box::new(ScrollView::new(Box::new(rows))));
+            from += count;
+        }
+        Box::new(view)
+    };
     if !first {
         agg_gui::focus::request_focus(FIRST_FIELD);
     }
@@ -315,10 +443,13 @@ pub(super) fn content(
         .with_gap(6.0)
         .with_h_anchor(HAnchor::STRETCH);
     if form.more.is_empty() {
-        body = body.add_flex(Box::new(ScrollView::new(Box::new(rows))), 1.0);
+        if form.pages.is_empty() {
+            fields = Box::new(ScrollView::new(fields));
+        }
+        body = body.add_flex(fields, 1.0);
     } else {
         body = body
-            .add(Box::new(rows))
+            .add(fields)
             .add_flex(places::list(book, font, open), 1.0);
         height += 110.0;
     }

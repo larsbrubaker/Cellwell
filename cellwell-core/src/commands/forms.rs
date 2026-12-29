@@ -1,7 +1,11 @@
 //! Dialogs described as data: which fields a command's dialog has, and how what was typed in
 //! them becomes the command's parameters. `dialogs::form` draws them.
 
+use gridcraft_engine::model::Color;
 use serde_json::{Map, Value as Json};
+
+/// Carries out a form with its parameters: what the engine answered, or why it refused.
+pub type Run = fn(&mut Book, Json) -> Result<Json, String>;
 
 use crate::Book;
 
@@ -15,10 +19,14 @@ pub struct Form {
     /// A line above the fields, when they need explaining.
     pub note: &'static str,
     pub fields: &'static [Field],
+    /// The fields on tabs: each one's name and how many of the fields, in order, are on it.
+    pub pages: &'static [(&'static str, usize)],
     /// What the fields hold at first: the parameters as they would be sent.
     pub initial: fn(&Book) -> Json,
     /// A last change to the parameters before they are sent.
     pub finish: fn(Json) -> Json,
+    /// Carries it out, when that takes more than running the command.
+    pub run: Option<Run>,
     /// Stays open afterwards, for doing it again (Find Next).
     pub stays: bool,
     /// Other things its fields can be used for, each with a button of its own.
@@ -34,8 +42,10 @@ pub const PLAIN: Form = Form {
     ok: "OK",
     note: "",
     fields: &[],
+    pages: &[],
     initial: |_| Json::Null,
     finish: |p| p,
+    run: None,
     stays: false,
     more: &[],
     changed_only: false,
@@ -72,6 +82,12 @@ pub enum Kind {
     /// Several texts separated by commas.
     List,
     Check,
+    /// Text with a list of usual ones to choose from: what each is called and its text.
+    Usual(&'static [(&'static str, &'static str)]),
+    /// A colour, and what having none is called.
+    Color(&'static str),
+    /// Not for filling in: something worked out from the parameters as they stand.
+    Shown(fn(&Book, &Json) -> String),
     /// A label and the value it stands for. An empty value sends nothing.
     Choice(&'static [(&'static str, &'static str)]),
 }
@@ -86,6 +102,8 @@ pub enum Entry {
     Text(String),
     Check(bool),
     Pick(usize),
+    Color(Color),
+    Nothing,
 }
 
 /// A choice's value: JSON where it reads as JSON, or else the text itself.
@@ -155,6 +173,12 @@ impl Form {
             .map(|field| {
                 let value = at(params, field.key);
                 match field.kind {
+                    Kind::Shown(_) => Entry::Nothing,
+                    Kind::Color(_) => Entry::Color(
+                        value
+                            .and_then(|v| serde_json::from_value(v.clone()).ok())
+                            .unwrap_or_default(),
+                    ),
                     Kind::Check => Entry::Check(value.and_then(Json::as_bool).unwrap_or(false)),
                     Kind::Choice(options) => Entry::Pick(
                         options
@@ -189,6 +213,8 @@ impl Form {
                 continue;
             }
             let value = match (field.kind, entry) {
+                (_, Entry::Nothing) => continue,
+                (_, Entry::Color(color)) => serde_json::to_value(color).unwrap_or(Json::Null),
                 (_, Entry::Check(on)) => Json::Bool(*on),
                 (Kind::Choice(options), Entry::Pick(i)) => match options.get(*i) {
                     Some((_, value)) if !value.is_empty() => choice_value(value),

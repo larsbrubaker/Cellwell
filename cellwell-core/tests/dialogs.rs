@@ -6,6 +6,7 @@ use agg_gui::{Key, Rect};
 use cellwell_core::Book;
 use cellwell_core::commands::Invoke;
 use cellwell_core::dialogs::Dialog;
+use gridcraft_engine::model::{Color, PatternType};
 use rig::*;
 
 fn press(rig: &mut Rig, r: Rect) {
@@ -139,4 +140,75 @@ fn escape_gives_the_selection_back() {
     rig.key(Key::Escape, NONE);
     assert!(!is_open(&rig));
     assert_eq!(rig.selected(), "A1:B2");
+}
+
+/// Presses a tab of the open dialog, whose tabs share its width.
+fn press_tab(rig: &mut Rig, index: usize) {
+    let r = named(rig, "TabView").expect("the tabs");
+    press_at(rig, r.x + r.width * (index as f64 + 0.5) / 6.0, r.y + 16.0);
+}
+
+#[test]
+fn format_cells_changes_only_what_was_changed() {
+    let mut rig = Rig::new(Book::new());
+    rig.set("A1", "1234.5");
+    rig.run("home.italic", serde_json::json!({"range": "A2"}));
+    rig.drag(at(0.0, 0.0), at(0.0, 1.0));
+    open(&mut rig, "home.formatCells");
+    rig.type_text("#,##0.0");
+    press_tab(&mut rig, 2);
+    press_field(&mut rig, "Bold");
+    press_button(&mut rig, "OK");
+    assert!(!is_open(&rig), "{:?}", rig.book.borrow().message);
+    assert_eq!(rig.text("A1"), "1,234.5");
+    assert!(rig.style("A1").font.bold && rig.style("A2").font.bold);
+    assert!(rig.style("A2").font.italic && !rig.style("A1").font.italic);
+    rig.run("edit.undo", serde_json::json!({}));
+    assert!(!rig.style("A1").font.bold && rig.text("A1") == "1234.5");
+}
+
+#[test]
+fn a_colour_field_opens_the_palette_and_works_from_the_keyboard() {
+    let mut rig = Rig::new(Book::new());
+    // A plain colour, which a theme's has to take the place of.
+    let plain = serde_json::json!({"color": "#123456"});
+    rig.run("home.fillColor", plain);
+    open(&mut rig, "home.formatCells");
+    press_tab(&mut rig, 4);
+    press_field(&mut rig, "Fill color");
+    // From "No fill" down to the theme's row, and along it to the first accent.
+    for key in [Key::ArrowDown, Key::ArrowDown] {
+        rig.key(key, NONE);
+    }
+    for _ in 0..4 {
+        rig.key(Key::ArrowRight, NONE);
+    }
+    rig.key(Key::Enter, NONE);
+    press_button(&mut rig, "OK");
+    assert!(!is_open(&rig));
+    let fill = rig.style("A1").fill;
+    assert_eq!(fill.fg, Color::Theme(4, 0));
+    assert_eq!(fill.pattern, PatternType::Solid);
+    rig.run("edit.undo", serde_json::json!({}));
+    assert_eq!(rig.style("A1").fill.fg, Color::Rgb(0x123456), "in one step");
+}
+
+#[test]
+fn a_line_and_its_colour_are_set_together() {
+    let mut rig = Rig::new(Book::new());
+    open(&mut rig, "home.formatCells");
+    press_tab(&mut rig, 3);
+    press_field(&mut rig, "Top");
+    for key in [Key::ArrowDown, Key::ArrowDown, Key::Enter] {
+        rig.key(key, NONE);
+    }
+    press_field(&mut rig, "Line color");
+    for key in [Key::ArrowDown, Key::ArrowDown, Key::Enter] {
+        rig.key(key, NONE);
+    }
+    press_button(&mut rig, "OK");
+    let borders = rig.style("A1").borders;
+    assert!(!borders.top.is_none());
+    assert_eq!(borders.top.color, Color::Theme(0, 0));
+    assert!(borders.left.is_none() && borders.left.color == Color::Auto);
 }

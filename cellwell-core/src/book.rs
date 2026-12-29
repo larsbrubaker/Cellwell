@@ -163,6 +163,21 @@ impl Book {
             .ok_or_else(|| self.message.take().unwrap_or_default())
     }
 
+    /// Runs several commands as one step to undo; if one is refused none of them is kept.
+    pub fn ask_together(&mut self, label: &str, steps: &[(&str, Json)]) -> Result<Json, String> {
+        let result = self.session.grouped(label, |session| {
+            let mut last = Json::Null;
+            for (id, params) in steps {
+                last = session.execute(id, params.clone())?;
+            }
+            Ok(last)
+        });
+        for request in self.session.take_ui_requests() {
+            self.answer(request);
+        }
+        result.map_err(|e| e.to_string())
+    }
+
     /// The form that is open beside the grid, leaving it in use.
     pub fn floating(&self) -> Option<&OpenForm> {
         match &self.dialog {

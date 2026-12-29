@@ -3,7 +3,7 @@
 
 use gridcraft_engine::Selection;
 use gridcraft_engine::core::{CellRef, RangeRef};
-use serde_json::{Value as Json, json};
+use serde_json::{Map, Value as Json, json};
 
 use super::forms::{Form, Found, Kind, PLAIN, field};
 use crate::Book;
@@ -381,17 +381,185 @@ pub static REPLACE: Form = Form {
     ..PLAIN
 };
 
+const LINE_STYLE: Kind = Kind::Choice(&[
+    ("None", "None"),
+    ("Thin", "Thin"),
+    ("Medium", "Medium"),
+    ("Thick", "Thick"),
+    ("Double", "Double"),
+    ("Hair", "Hair"),
+    ("Dotted", "Dotted"),
+    ("Dashed", "Dashed"),
+    ("Medium dashed", "MediumDashed"),
+    ("Dash dot", "DashDot"),
+    ("Medium dash dot", "MediumDashDot"),
+    ("Dash dot dot", "DashDotDot"),
+    ("Medium dash dot dot", "MediumDashDotDot"),
+    ("Slanted dash dot", "SlantDashDot"),
+]);
+
+const EDGES: [&str; 6] = ["left", "right", "top", "bottom", "diag_down", "diag_up"];
+
+/// How the active cell looks in the format as it stands in the dialog.
+fn sample(book: &Book, params: &Json) -> String {
+    use gridcraft_engine::numfmt::{NumberFormat, format_value};
+    let (Some(wb), Some(cell)) = (book.workbook(), book.sheet().map(|s| s.value(active(book))))
+    else {
+        return String::new();
+    };
+    let code = match params["style"]["numFmt"].as_str() {
+        Some(code) => code.to_string(),
+        None => {
+            let id = book.sheet().map(|s| s.style_id(active(book)));
+            let style = wb.styles.get(id.unwrap_or_default());
+            style.num_fmt.as_str().to_string()
+        }
+    };
+    format_value(&cell, &NumberFormat::parse(&code), wb.date_system).text
+}
+
+/// Fills in what a change on its own leaves unsaid: a fill colour needs a pattern, and the lines'
+/// one colour belongs to each of them.
+fn whole_format(mut p: Json) -> Json {
+    let style = &mut p["style"];
+    if let Some(color) = style.pointer("/fill/fg").cloned()
+        && style.pointer("/fill/pattern").is_none()
+    {
+        let none = color == "Auto";
+        style["fill"]["pattern"] = json!(if none { "None" } else { "Solid" });
+    }
+    if let Some(lines) = style.get_mut("borders").and_then(Json::as_object_mut)
+        && let Some(color) = lines.remove("color")
+    {
+        let changed: Vec<&str> = EDGES
+            .into_iter()
+            .filter(|e| lines.contains_key(*e))
+            .collect();
+        let edges = if changed.is_empty() {
+            EDGES.to_vec()
+        } else {
+            changed
+        };
+        for edge in edges {
+            let line = lines.entry(edge).or_insert_with(|| json!({}));
+            line["color"] = color.clone();
+        }
+    }
+    p
+}
+
+/// The parts of a format that are colours, with none in place of each.
+fn colors_cleared(style: &Json) -> Json {
+    let mut out = json!({});
+    for path in [&["font", "color"], &["fill", "fg"], &["fill", "bg"]] {
+        if style[path[0]].get(path[1]).is_some_and(Json::is_object) {
+            out[path[0]][path[1]] = json!("Auto");
+        }
+    }
+    for edge in EDGES {
+        if style["borders"][edge]
+            .get("color")
+            .is_some_and(Json::is_object)
+        {
+            out["borders"][edge]["color"] = json!("Auto");
+        }
+    }
+    out
+}
+
+/// The engine merges the change into each cell's format key by key, so a colour of one sort put
+/// over one of another (a theme's over a plain one) would leave both, which it refuses. Clearing
+/// the colours first avoids that; together they are one step to undo.
+fn apply_format(book: &mut Book, params: Json) -> Result<Json, String> {
+    let mut clear = params.clone();
+    clear["style"] = colors_cleared(&params["style"]);
+    if clear["style"].as_object().is_none_or(Map::is_empty) {
+        return book.ask("home.formatCells", params);
+    }
+    let steps = [("home.formatCells", clear), ("home.formatCells", params)];
+    book.ask_together("Format Cells", &steps)
+}
+
 pub static FORMAT_CELLS: Form = Form {
     title: "Format Cells",
     command: "home.formatCells",
-    note: "Only what you change here is applied to the selected cells.",
+    pages: &[
+        ("Number", 2),
+        ("Alignment", 7),
+        ("Font", 8),
+        ("Border", 7),
+        ("Fill", 3),
+        ("Protection", 2),
+    ],
     fields: &[
-        field("style.numFmt", "Number format", TEXT),
+        field(
+            "style.numFmt",
+            "Number format",
+            Kind::Usual(&[
+                ("General", "General"),
+                ("Number", "0.00"),
+                ("Thousands", "#,##0.00"),
+                ("Currency", "\"$\"#,##0.00"),
+                (
+                    "Accounting",
+                    r#"_("$"* #,##0.00_);_("$"* \(#,##0.00\);_("$"* "-"??_);_(@_)"#,
+                ),
+                ("Date", "m/d/yyyy"),
+                ("Long date", "dddd, mmmm d, yyyy"),
+                ("Date, ISO", "yyyy-mm-dd"),
+                ("Time", "h:mm AM/PM"),
+                ("Date and time", "m/d/yyyy h:mm"),
+                ("Elapsed time", "[h]:mm:ss"),
+                ("Percentage", "0.00%"),
+                ("Fraction", "# ?/?"),
+                ("Scientific", "0.00E+00"),
+                ("Text", "@"),
+                ("Negative in red", "0.00;[Red]-0.00"),
+                ("Hidden", ";;;"),
+            ]),
+        ),
+        field("", "Sample", Kind::Shown(sample)),
+        field(
+            "style.align.h",
+            "Horizontal",
+            Kind::Choice(&[
+                ("General", "General"),
+                ("Left", "Left"),
+                ("Center", "Center"),
+                ("Right", "Right"),
+                ("Fill", "Fill"),
+                ("Justify", "Justify"),
+                ("Center across selection", "CenterAcross"),
+                ("Distributed", "Distributed"),
+            ]),
+        ),
+        field(
+            "style.align.v",
+            "Vertical",
+            Kind::Choice(&[
+                ("Top", "Top"),
+                ("Center", "Center"),
+                ("Bottom", "Bottom"),
+                ("Justify", "Justify"),
+                ("Distributed", "Distributed"),
+            ]),
+        ),
+        field("style.align.indent", "Indent", NUMBER),
+        field("style.align.rotation", "Turned by, in degrees", NUMBER),
+        field("style.align.wrap", "Wrap text", CHECK),
+        field("style.align.shrink", "Shrink to fit", CHECK),
+        field(
+            "style.align.reading_order",
+            "Text direction",
+            Kind::Choice(&[
+                ("By context", "Context"),
+                ("Left to right", "LeftToRight"),
+                ("Right to left", "RightToLeft"),
+            ]),
+        ),
         field("style.font.name", "Font", TEXT),
         field("style.font.size", "Size", NUMBER),
-        field("style.font.bold", "Bold", CHECK),
-        field("style.font.italic", "Italic", CHECK),
-        field("style.font.strike", "Strikethrough", CHECK),
+        field("style.font.color", "Text color", Kind::Color("Automatic")),
         field(
             "style.font.underline",
             "Underline",
@@ -404,37 +572,78 @@ pub static FORMAT_CELLS: Form = Form {
             ]),
         ),
         field(
-            "style.align.h",
-            "Horizontal",
+            "style.font.vert",
+            "Position",
             Kind::Choice(&[
-                ("General", "General"),
-                ("Left", "Left"),
-                ("Center", "Center"),
-                ("Right", "Right"),
-                ("Fill", "Fill"),
-                ("Justify", "Justify"),
+                ("Normal", "Baseline"),
+                ("Superscript", "Superscript"),
+                ("Subscript", "Subscript"),
             ]),
         ),
+        field("style.font.bold", "Bold", CHECK),
+        field("style.font.italic", "Italic", CHECK),
+        field("style.font.strike", "Strikethrough", CHECK),
+        field("style.borders.left.style", "Left", LINE_STYLE),
+        field("style.borders.right.style", "Right", LINE_STYLE),
+        field("style.borders.top.style", "Top", LINE_STYLE),
+        field("style.borders.bottom.style", "Bottom", LINE_STYLE),
+        field("style.borders.diag_down.style", "Diagonal down", LINE_STYLE),
+        field("style.borders.diag_up.style", "Diagonal up", LINE_STYLE),
         field(
-            "style.align.v",
-            "Vertical",
-            Kind::Choice(&[("Top", "Top"), ("Center", "Center"), ("Bottom", "Bottom")]),
+            "style.borders.color",
+            "Line color",
+            Kind::Color("Automatic"),
         ),
-        field("style.align.wrap", "Wrap text", CHECK),
+        field("style.fill.fg", "Fill color", Kind::Color("No fill")),
+        field(
+            "style.fill.pattern",
+            "Pattern",
+            Kind::Choice(&[
+                ("None", "None"),
+                ("Solid", "Solid"),
+                ("75% gray", "Gray75"),
+                ("50% gray", "Gray50"),
+                ("25% gray", "Gray25"),
+                ("12.5% gray", "Gray125"),
+                ("6.25% gray", "Gray0625"),
+                ("Horizontal stripes", "DarkHorizontal"),
+                ("Vertical stripes", "DarkVertical"),
+                ("Stripes down", "DarkDown"),
+                ("Stripes up", "DarkUp"),
+                ("Grid", "DarkGrid"),
+                ("Trellis", "DarkTrellis"),
+                ("Thin horizontal stripes", "LightHorizontal"),
+                ("Thin vertical stripes", "LightVertical"),
+                ("Thin stripes down", "LightDown"),
+                ("Thin stripes up", "LightUp"),
+                ("Thin grid", "LightGrid"),
+                ("Thin trellis", "LightTrellis"),
+            ]),
+        ),
+        field("style.fill.bg", "Behind the pattern", Kind::Color("None")),
         field("style.protection.locked", "Locked", CHECK),
+        field("style.protection.hidden", "Hide the formula", CHECK),
     ],
     initial: |book| {
         let Some((wb, sheet)) = book.workbook().zip(book.sheet()) else {
             return Json::Null;
         };
         let style = wb.styles.get(sheet.style_id(active(book)));
-        let mut style = serde_json::to_value(style).unwrap_or(Json::Null);
+        let mut json = serde_json::to_value(style).unwrap_or(Json::Null);
         // The engine writes it as `num_fmt` and reads it as `numFmt`.
-        if let Some(format) = style.get("num_fmt").cloned() {
-            style["numFmt"] = format;
+        if let Some(format) = json.get("num_fmt").cloned() {
+            json["numFmt"] = format;
         }
-        json!({"style": style})
+        // One colour for all the lines: the first one's.
+        let b = &style.borders;
+        let lines = [b.left, b.right, b.top, b.bottom, b.diag_down, b.diag_up];
+        if let Some(line) = lines.iter().find(|l| !l.is_none()) {
+            json["borders"]["color"] = serde_json::to_value(line.color).unwrap_or(Json::Null);
+        }
+        json!({"style": json})
     },
+    finish: whole_format,
+    run: Some(apply_format),
     changed_only: true,
     ..PLAIN
 };

@@ -29,6 +29,7 @@ pub mod geometry;
 pub mod grid;
 pub mod look;
 pub mod menus;
+mod palette;
 mod strips;
 pub mod tabs;
 pub mod toolbar;

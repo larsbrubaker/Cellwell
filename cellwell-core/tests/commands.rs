@@ -119,6 +119,9 @@ fn format_cells_changes_only_what_was_changed() {
     rig.run("home.italic", json!({"range": "A2"}));
     rig.run("selection.set", json!({"range": "A1:A2"}));
     pick(&mut rig, "home.formatCells");
+    // It is on the third of the six tabs.
+    let tabs = named(&mut rig, "TabView").expect("the tabs");
+    press_at(&mut rig, tabs.x + tabs.width * 2.5 / 6.0, tabs.y + 16.0);
     let bold = named(&mut rig, "Bold").expect("a Bold box");
     rig.click(bold.x + 8.0, bold.y + bold.height / 2.0 - MENU, NONE);
     press_button(&mut rig, "OK");

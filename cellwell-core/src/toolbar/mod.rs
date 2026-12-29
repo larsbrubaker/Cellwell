@@ -4,10 +4,8 @@
 //!
 //! - this file: what is in it ([`TOOLS`]), and the widget that places it.
 //! - [`icons`]: the pictures.
-//! - [`palette`]: the colours the two colour buttons offer.
 
 mod icons;
-mod palette;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -28,9 +26,9 @@ use crate::context::{self, ContextMenu};
 use crate::dialogs::Dialog;
 use crate::fonts::FontBook;
 use crate::grid::{ACCENT, GRID_FOCUS};
+use crate::palette::{self, Answer, Palette, Picked};
 use crate::strips::{DIM, RULE, STRIP, TEXT, fill};
 use icons::{Icon, Pen};
-use palette::{Palette, Picked};
 
 pub const HEIGHT: f64 = 36.0;
 const BUTTON: f64 = 26.0;
@@ -293,12 +291,11 @@ impl Now {
     /// The colour under a colour button.
     fn swatch(&self, icon: Icon) -> Option<Color> {
         let color = match icon {
-            Icon::TextColor => &self.style.font.color,
-            Icon::FillColor => &self.style.fill.fg,
+            Icon::TextColor => self.style.font.color,
+            Icon::FillColor => self.style.fill.fg,
             _ => return None,
         };
-        let [r, g, b] = color.resolve(&self.theme)?;
-        Some(Color::from_rgb8(r, g, b))
+        palette::on_screen(color, &self.theme)
     }
 
     /// What a list shows as picked.
@@ -352,7 +349,8 @@ pub struct Toolbar {
     /// Where the lines between the groups are.
     lines: Vec<f64>,
     menu: ContextMenu,
-    palette: Option<Palette>,
+    /// The open palette, and the command its colour is for.
+    palette: Option<(&'static str, Palette)>,
 }
 
 impl Toolbar {
@@ -438,22 +436,34 @@ impl Toolbar {
                 self.menu.open_with(rows, at);
             }
             Act::Colors(command) => {
-                self.palette = Some(Palette::new(command, at, &self.now.borrow().theme));
+                let none = if command == "home.fontColor" {
+                    "Automatic"
+                } else {
+                    "No Fill"
+                };
+                let palette = Palette::new(none, true, at, &self.now.borrow().theme);
+                self.palette = Some((command, palette));
             }
         }
         agg_gui::animation::request_draw();
     }
 
     fn palette_event(&mut self, event: &Event) -> Option<EventResult> {
-        let palette = self.palette.as_mut()?;
+        let (command, palette) = self.palette.as_mut()?;
         match palette.event(event) {
-            Ok(None) => {}
-            Err(()) => self.palette = None,
-            Ok(Some(picked)) => {
-                let command = palette.command;
+            Answer::Stays => {}
+            Answer::Closes => self.palette = None,
+            Answer::Picks(picked) => {
+                let command = *command;
                 self.palette = None;
                 match picked {
                     Picked::Color(color) => {
+                        let none = if command == "home.fontColor" {
+                            "auto"
+                        } else {
+                            "none"
+                        };
+                        let color = palette::as_param(color, none);
                         let invoke = Invoke::new(command, json!({"color": color}));
                         self.book.borrow_mut().queue(invoke);
                     }
@@ -657,7 +667,7 @@ impl Widget for Toolbar {
     }
 
     fn paint_global_overlay(&mut self, ctx: &mut dyn DrawCtx) {
-        if let Some(palette) = &self.palette {
+        if let Some((_, palette)) = &mut self.palette {
             palette.paint(ctx, &self.font);
         }
         self.menu.paint(ctx);
