@@ -59,9 +59,10 @@ was seen working in the real window.
   coverage report; CI, including a clone on its own; a browser build checked early.
 - [ ] **1. Files.** New, open, save, save as, close; a prompt for unsaved changes; a
   warning, before a file is replaced, of what the format cannot keep. *Left: recent files.*
-- [ ] **2. The grid by hand.** Resize and AutoFit rows and columns, fill handle, dragging cells,
+- [x] **2. The grid by hand.** Resize and AutoFit rows and columns, fill handle, dragging cells,
   context menus, hiding, inserting and deleting; all of the engine's shortcuts; sheet tabs added,
-  renamed, moved, coloured and hidden; status bar and zoom; the grid told to screen readers.
+  renamed, moved, coloured and hidden; status bar and zoom. *Left: the grid told to screen readers. agg-gui's main has the
+  roles for tables and tabs, but no release does yet.*
 - [ ] **3. Entering formulas.** Formula bar and Name Box, pointing at cells, coloured references,
   completion, argument hints, Insert Function; composed input (Japanese, Chinese) begun on a cell.
 - [ ] **4. Ribbon and formatting.** The ribbon's parts are built in agg-gui. The Home tab, Format

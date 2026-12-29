@@ -336,7 +336,8 @@ impl Widget for TabStrip {
         ctx.set_fill_color(DIM);
         let wide = measure_advance(&self.font, &sums, FONT_SIZE);
         ctx.fill_text(&sums, zoom_left - wide - 12.0, BASELINE);
-        ctx.fill_text("\u{2212}", zoom_left + 8.0, BASELINE);
+        // Drawn, since the interface's font has no minus sign.
+        fill(ctx, DIM, zoom_left + 8.0, BASELINE + 4.0, 7.0, 1.0);
         let percent = format!("{zoom}%");
         let wide = measure_advance(&self.font, &percent, FONT_SIZE);
         let middle = zoom_left + ZOOM_BUTTON + (ZOOM_TEXT - wide) / 2.0;
