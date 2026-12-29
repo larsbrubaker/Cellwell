@@ -32,6 +32,7 @@ A file can also be dropped on the window.
 | Type, F2 or double-click | edit; Enter, Tab or a click elsewhere commits, Escape cancels |
 | Alt/Option + Enter | a line break in the cell |
 | Arrows, Page Up/Down, Home, End | move; with Shift extend, with Cmd/Ctrl jump |
+| Alt/Option + Down | open the button of a filtered header or a cell with a list |
 | Cmd/Ctrl + O, S, N, W | open, save, new, close |
 | Cmd/Ctrl + C, X, V, Z, Y, A | copy, cut, paste, undo, redo, select all |
 | Cmd/Ctrl + B, I, U, 1 | bold, italic, underline, Format Cells |
@@ -43,6 +44,7 @@ A file can also be dropped on the window.
 | Drag a selection's border | move the cells |
 | Right-click cells, headers or tabs | the commands for them |
 | Drag, double-click a sheet tab | reorder, rename |
+| The button in a filtered header, or beside a cell with a list | choose the values to show, or the value |
 | Cmd/Ctrl + wheel | zoom |
 
 | In a formula | |
@@ -72,7 +74,7 @@ many frames and prints their times. `cargo test --release` drives the whole app 
 
 ## Not drawn yet
 
-Charts, pictures, sparklines, filter buttons, hatched fills (shown as a blend), stacked text,
+Charts, pictures, sparklines, hatched fills (shown as a blend), stacked text,
 comments and right-to-left sheets.
 
 ## What agg-gui lacks for this

@@ -3,13 +3,19 @@
 //!
 //! - [`form`]: the dialogs described as data in `commands`.
 //! - [`color_field`]: its control for a colour.
+//! - [`filter`]: the panel of a filter button, and the list of a cell.
+//! - [`popover`]: what those are on.
+//! - [`search_list`]: what those are made of.
 //! - [`functions`]: Insert Function.
 //! - [`places`]: the list of what was found.
 
 mod color_field;
+pub mod filter;
 pub mod form;
 pub mod functions;
 mod places;
+mod popover;
+mod search_list;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -25,6 +31,7 @@ use crate::book::SharedBook;
 use crate::commands::Invoke;
 use crate::files::{FileAsk, Then};
 
+pub use filter::{OpenFilter, OpenList};
 pub use form::OpenForm;
 pub use functions::OpenFunctions;
 
@@ -57,6 +64,8 @@ pub enum Dialog {
     },
     Form(OpenForm),
     Functions(OpenFunctions),
+    Filter(OpenFilter),
+    List(OpenList),
     /// Any colour, for a command that takes one.
     Color {
         command: String,
@@ -172,8 +181,17 @@ fn floating(book: &SharedBook, font: &Arc<Font>, room: Size) -> Option<Box<dyn W
 
 fn sheet(book: &SharedBook, font: &Arc<Font>) -> Option<Box<dyn Widget>> {
     let borrowed = book.borrow();
+    let hanging = match &borrowed.dialog {
+        Some(Dialog::Filter(open)) => Some(filter::filter(book, font, open)),
+        Some(Dialog::List(open)) => Some(filter::list(book, font, open)),
+        _ => None,
+    };
+    if let Some((content, anchor, size)) = hanging {
+        let panel = popover::Popover::new(content, anchor, size, Rc::clone(book));
+        return Some(Box::new(panel));
+    }
     let (content, size) = match &borrowed.dialog {
-        None => return None,
+        None | Some(Dialog::Filter(_) | Dialog::List(_)) => return None,
         Some(Dialog::Notice { title, text }) => notice(book, font, title, text),
         Some(Dialog::SaveChanges { title, then }) => save_changes(book, font, title, *then),
         Some(Dialog::Replace { text, path, then }) => replace(book, font, text, path, *then),

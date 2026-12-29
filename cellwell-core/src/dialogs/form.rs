@@ -82,6 +82,11 @@ impl OpenForm {
         }
     }
 
+    /// The parameters it would send now, or what is wrong with a field.
+    pub fn params(&self) -> Result<Json, String> {
+        self.form.params(&self.entries(), &self.initial)
+    }
+
     fn entries(&self) -> Vec<Entry> {
         self.slots
             .iter()
@@ -161,7 +166,7 @@ impl OpenForm {
     /// Sends the command, and closes the dialog when it was accepted.
     pub fn accept(&self, book: &SharedBook) {
         let mut book = book.borrow_mut();
-        let params = match self.form.params(&self.entries(), &self.initial) {
+        let params = match self.params() {
             Ok(params) => params,
             Err(why) => return self.refuse(why),
         };
@@ -312,7 +317,7 @@ fn worked_out(
                 hash.finish()
             },
             move || {
-                let params = open.form.params(&open.entries(), &open.initial);
+                let params = open.params();
                 let text = params.map(|p| shown(&book.borrow(), &p));
                 Box::new(
                     Label::new(text.unwrap_or_default(), Arc::clone(&font))

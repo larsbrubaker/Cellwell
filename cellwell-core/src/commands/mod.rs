@@ -13,6 +13,7 @@
 pub mod coverage;
 pub mod forms;
 mod forms_data;
+pub mod forms_filter;
 mod forms_home;
 pub mod shortcuts;
 mod table;

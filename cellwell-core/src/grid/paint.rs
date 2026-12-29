@@ -179,6 +179,7 @@ impl Grid {
                 p.fill(square(HANDLE + 1.0), Color::white());
                 p.fill(square(HANDLE), ACCENT);
             }
+            self.paint_buttons(&mut p, &view, sheet);
             freeze_lines(&mut p, &view);
             self.paint_references(&mut p);
             if let Some(edit) = &self.edit

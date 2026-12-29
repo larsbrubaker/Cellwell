@@ -1,0 +1,232 @@
+//! The buttons on cells: a filter button in each header of a filtered range or table, and the
+//! button of the active cell's list.
+
+use agg_gui::grid::Area;
+use agg_gui::{Color, Key, Modifiers, Point, Rect};
+use gridcraft_engine::core::{CellRef, RangeRef};
+use gridcraft_engine::model::Sheet;
+
+use super::paint::Painter;
+use super::{ACCENT, Grid};
+use crate::geometry::{View, block};
+
+/// A button on a cell, and where it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum CellButton {
+    Filter(CellRef),
+    List(CellRef),
+}
+
+/// Whether the column under a header is filtered.
+pub(crate) fn is_filtered(sheet: Option<&Sheet>, header: CellRef) -> bool {
+    let Some(sheet) = sheet else { return false };
+    let on = |range: RangeRef, offset: u32| {
+        range.start.row == header.row && range.start.col + offset == header.col
+    };
+    let filter = sheet.autofilter.as_ref();
+    filter.is_some_and(|f| f.criteria.iter().any(|c| on(f.range, c.0)))
+        || sheet
+            .tables
+            .iter()
+            .any(|t| t.filter.iter().any(|c| on(t.range, c.0)))
+}
+
+/// Where a cell's button is: in its bottom right corner.
+fn inside(a: Area, zoom: f64) -> Area {
+    let side = (17.0 * zoom)
+        .clamp(8.0, 26.0)
+        .min(a.width())
+        .min(a.height());
+    let (right, bottom) = (a.right - 2.0, a.bottom - 2.0);
+    Area::new(
+        right - side + 1.0,
+        (bottom - side + 1.0).max(a.top),
+        right,
+        bottom,
+    )
+}
+
+/// The header cells in view with a filter button.
+fn headers(view: &View<'_>, sheet: &Sheet) -> Vec<CellRef> {
+    let filter = sheet.autofilter.iter().map(|f| f.range);
+    let tables = sheet
+        .tables
+        .iter()
+        .filter(|t| t.filter_button && t.header_row)
+        .map(|t| t.range);
+    let mut out = Vec::new();
+    for range in filter.chain(tables) {
+        let row = range.start.row;
+        for pane in view.panes() {
+            let seen = pane.rows.contains(&(row as usize));
+            let from = range.start.col.max(pane.cols.start as u32);
+            let to = (range.end.col + 1).min(pane.cols.end as u32);
+            if seen {
+                out.extend((from..to).map(|col| CellRef::new(row, col)));
+            }
+        }
+    }
+    out.sort_unstable_by_key(|c| (c.row, c.col));
+    out.dedup();
+    out
+}
+
+fn draw(p: &mut Painter<'_>, a: Area, on: bool) {
+    p.fill(a, if on { ACCENT } else { Color::white() });
+    p.frame(
+        a,
+        1.0,
+        if on {
+            ACCENT
+        } else {
+            Color::from_rgb8(0xa8, 0xae, 0xb8)
+        },
+    );
+    let ink = if on {
+        Color::white()
+    } else {
+        Color::from_rgb8(0x4a, 0x52, 0x5e)
+    };
+    let (x, y) = (
+        (a.left + a.right) / 2.0,
+        p.height - (a.top + a.bottom) / 2.0,
+    );
+    let r = a.width() * 0.24;
+    p.ctx.set_fill_color(ink);
+    p.ctx.begin_path();
+    if on {
+        // A funnel.
+        for (i, (dx, dy)) in [
+            (-1.3, 1.1),
+            (1.3, 1.1),
+            (0.35, -0.1),
+            (0.35, -1.3),
+            (-0.35, -0.9),
+            (-0.35, -0.1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if i == 0 {
+                p.ctx.move_to(x + dx * r, y + dy * r);
+            } else {
+                p.ctx.line_to(x + dx * r, y + dy * r);
+            }
+        }
+    } else {
+        p.ctx.move_to(x - r, y + r * 0.5);
+        p.ctx.line_to(x + r, y + r * 0.5);
+        p.ctx.line_to(x, y - r * 0.7);
+    }
+    p.ctx.close_path();
+    p.ctx.fill();
+}
+
+impl Grid {
+    /// The active cell's area and its list's button beside it, if it has one.
+    fn list_button(&self, view: &View<'_>) -> Option<(CellRef, Area)> {
+        let book = self.book.borrow();
+        let cell = book.selection().active;
+        book.list_rule(cell)?;
+        let range = book.sheet()?.merge_at(cell).unwrap_or(RangeRef::cell(cell));
+        let a = view.range(block(range));
+        let side = (18.0 * view.zoom).clamp(12.0, 26.0);
+        // Outside the cell, unless that is out of the window.
+        let left = if a.right + side + 14.0 < view.width {
+            a.right
+        } else {
+            a.right - side
+        };
+        let button = Area::new(
+            left,
+            (a.bottom - side).max(a.top),
+            left + side,
+            a.bottom - 1.0,
+        );
+        let area = view.cells();
+        let seen = button.left >= area.left && button.top >= area.top && a.top < area.bottom;
+        seen.then_some((cell, button))
+    }
+
+    pub(super) fn paint_buttons(&self, p: &mut Painter<'_>, view: &View<'_>, sheet: &Sheet) {
+        for cell in headers(view, sheet) {
+            let a = inside(view.range(block(RangeRef::cell(cell))), view.zoom);
+            let on = is_filtered(Some(sheet), cell);
+            let pane = view.panes().into_iter().find(|pane| {
+                pane.rows.contains(&(cell.row as usize)) && pane.cols.contains(&(cell.col as usize))
+            });
+            if let Some(pane) = pane {
+                p.clipped(pane.clip, |p| draw(p, a, on));
+            }
+        }
+        if self.edit.is_none()
+            && let Some((_, a)) = self.list_button(view)
+        {
+            p.clipped(view.cells(), |p| draw(p, a, false));
+        }
+    }
+
+    /// The button at a place, counted down from the top left.
+    pub(super) fn button_at(&mut self, pos: Point) -> Option<CellButton> {
+        self.sync();
+        let view = self.view()?;
+        if !view.cells().contains(pos) {
+            return None;
+        }
+        if let Some((cell, a)) = self.list_button(&view)
+            && a.contains(pos)
+        {
+            return Some(CellButton::List(cell));
+        }
+        let book = self.book.borrow();
+        let agg_gui::grid::GridHit::Cell(cell) = view.hit(pos)? else {
+            return None;
+        };
+        let cell = crate::geometry::cell_ref(cell);
+        let sheet = book.sheet()?;
+        let a = view.range(block(RangeRef::cell(cell)));
+        (sheet.has_filter_button(cell) && inside(a, view.zoom).contains(pos))
+            .then_some(CellButton::Filter(cell))
+    }
+
+    /// Opens what a button opens, below its cell.
+    pub(super) fn press_button(&mut self, button: CellButton) {
+        let (CellButton::Filter(cell) | CellButton::List(cell)) = button;
+        let Some(a) = self.with_view(|v| v.range(block(RangeRef::cell(cell)))) else {
+            return;
+        };
+        let anchor = Rect::new(
+            self.origin.x + a.left,
+            self.origin.y + self.bounds.height - a.bottom,
+            a.width(),
+            a.height(),
+        );
+        let mut book = self.book.borrow_mut();
+        match button {
+            CellButton::Filter(_) => book.open_filter(cell, anchor),
+            CellButton::List(_) => book.open_list(cell, anchor),
+        }
+        agg_gui::animation::request_draw();
+    }
+
+    /// Alt and the down arrow open the button of the active cell.
+    pub(super) fn button_key(&mut self, key: &Key, mods: Modifiers) -> bool {
+        if *key != Key::ArrowDown || !mods.alt || mods.ctrl || mods.meta || mods.shift {
+            return false;
+        }
+        let button = {
+            let book = self.book.borrow();
+            let cell = book.selection().active;
+            if book.list_rule(cell).is_some() {
+                CellButton::List(cell)
+            } else if book.sheet().is_some_and(|s| s.has_filter_button(cell)) {
+                CellButton::Filter(cell)
+            } else {
+                return false;
+            }
+        };
+        self.reveal_selection();
+        self.press_button(button);
+        true
+    }
+}

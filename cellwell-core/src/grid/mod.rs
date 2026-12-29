@@ -7,6 +7,7 @@
 //! - [`point`]: writing a formula by pointing at its cells.
 //! - [`editor`] handles typing in a cell (an agg-gui `TextArea` placed over it).
 
+pub(crate) mod buttons;
 mod editor;
 mod hand;
 mod input;
@@ -59,6 +60,8 @@ pub struct Grid {
     drag: Option<input::Drag>,
     edit: Option<editor::Edit>,
     menu: ContextMenu,
+    /// Where the grid is in the window.
+    origin: Point,
     /// The part of a percent that wheel zooming has still to come to.
     zoom_owed: f64,
 }
@@ -74,6 +77,7 @@ impl Grid {
             bounds: Rect::default(),
             children: Vec::new(),
             menu,
+            origin: Point::default(),
             zoom_owed: 0.0,
             book,
             fonts,
@@ -330,6 +334,9 @@ impl Widget for Grid {
     fn paint(&mut self, ctx: &mut dyn DrawCtx) {
         self.sync();
         self.menu.sync(ctx);
+        let at = ctx.root_transform();
+        let scale = at.sx.abs().max(f64::EPSILON);
+        self.origin = Point::new(at.tx / scale, at.ty / scale);
         self.drag_past_edge();
         self.paint_cells(ctx);
     }

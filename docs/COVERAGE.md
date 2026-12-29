@@ -24,7 +24,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Draw | 0 | 4 |
 | PivotTable Analyze | 0 | 9 |
 | PivotTable Design | 0 | 5 |
-| Not in a menu | 27 | 103 |
+| Not in a menu | 29 | 103 |
 
 ## File
 
@@ -452,9 +452,9 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Press Button | `control.press` | **not yet** |
 | Form Controls | `control.list` | **not yet** |
 | Edit Equation | `equation.edit` | **not yet** |
-| Filter Column | `data.filterBy` | **not yet** |
+| Filter Column | `data.filterBy` | dialog |
 | Check Value Against Validation | `data.validate` | **not yet** |
-| Validation List Items | `data.validationList` | **not yet** |
+| Validation List Items | `data.validationList` | the button beside a cell with a list |
 | Show Outline Levels | `data.showLevels` | **not yet** |
 | List Functions | `formulas.functions` | **not yet** |
 | Delete Name | `formulas.deleteName` | dialog |

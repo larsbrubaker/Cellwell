@@ -301,6 +301,10 @@ impl Grid {
         let pos = y_down(pos, self.bounds.height);
         // With a dialog waiting for cells, a press only selects.
         let picks = self.book.borrow().picks();
+        if !picks && let Some(button) = self.button_at(pos) {
+            self.press_button(button);
+            return EventResult::Consumed;
+        }
         if !picks
             && !mods.shift
             && !command(mods)
@@ -417,8 +421,10 @@ impl Grid {
                 let on_cells = self
                     .with_view(|v| v.cells().contains(down))
                     .unwrap_or(false);
+                let button = !on_bar && self.button_at(down).is_some();
                 let grip = if on_bar { None } else { self.grip(down) };
                 set_cursor_icon(match grip {
+                    _ if button => CursorIcon::PointingHand,
                     Some(grip) => grip.cursor(),
                     None if on_cells && !on_bar => CursorIcon::Cell,
                     None => CursorIcon::Default,
@@ -538,7 +544,7 @@ impl Grid {
             }
             return self.shortcut(key, mods);
         }
-        if self.shortcut(key, mods).is_consumed() {
+        if self.button_key(key, mods) || self.shortcut(key, mods).is_consumed() {
             return EventResult::Consumed;
         }
         let cmd = command(mods);
