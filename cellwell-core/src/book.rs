@@ -43,6 +43,8 @@ pub struct Book {
     pub edit_caret: Option<usize>,
     /// The formula bar asks for the open editor to be entered (`true`) or given up.
     pub finish_edit: Option<bool>,
+    /// What was selected before cells were picked for the open dialog.
+    pub(crate) home: Option<(SheetKey, Selection)>,
     /// The next cells selected take the formats that were picked up.
     pub painting: bool,
     /// The active cell was moved from outside the grid, which is to scroll to it.
@@ -81,6 +83,7 @@ impl Book {
             edit_caret: None,
             finish_edit: None,
             painting: false,
+            home: None,
             reveal: false,
             dialog: None,
             dialog_version: 0,
@@ -154,6 +157,60 @@ impl Book {
         result
     }
 
+    /// Runs a command for a dialog, which shows a refusal itself.
+    pub fn ask(&mut self, id: &str, params: Json) -> Result<Json, String> {
+        self.run(id, params)
+            .ok_or_else(|| self.message.take().unwrap_or_default())
+    }
+
+    /// The form that is open beside the grid, leaving it in use.
+    pub fn floating(&self) -> Option<&OpenForm> {
+        match &self.dialog {
+            Some(Dialog::Form(open)) if open.form.floats() => Some(open),
+            _ => None,
+        }
+    }
+
+    /// Whether cells selected on the grid go into a field of the open dialog.
+    pub fn picks(&self) -> bool {
+        self.floating().is_some_and(|open| open.form.takes_cells())
+    }
+
+    /// Puts the selection in the dialog's field. `begins` with the press that starts it.
+    pub fn pick(&self, begins: bool) {
+        let Some(open) = self.floating() else { return };
+        let sheet = self.sheet().map(|s| &s.name);
+        let selection = self.selection();
+        let range = selection.current();
+        // A merged cell is one cell.
+        let one = self.sheet().and_then(|s| s.merge_at(range.start)) == Some(range);
+        let address = if one { range.start.a1() } else { range.a1() };
+        let there = sheet.map_or_else(String::new, |name| {
+            gridcraft_engine::core::quote_sheet(name) + "!"
+        });
+        let elsewhere = self
+            .home
+            .as_ref()
+            .is_some_and(|(key, _)| (key.doc, key.sheet) != (self.key().doc, self.key().sheet));
+        open.put_cells(&address, &there, elsewhere, begins);
+    }
+
+    /// Selects again what was selected before cells were picked for a dialog.
+    pub(crate) fn go_home(&mut self) {
+        let Some((key, selection)) = self.home.take() else {
+            return;
+        };
+        if self.key().doc != key.doc {
+            return;
+        }
+        if self.key().sheet != key.sheet {
+            let message = self.message.take();
+            self.run("sheet.activate", json!({"sheet": key.sheet}));
+            self.message = message;
+        }
+        self.select(selection);
+    }
+
     /// Has the grid run a command at the next layout, once it has entered what is being typed.
     pub fn queue(&mut self, invoke: Invoke) {
         self.pending.push_back(invoke);
@@ -223,13 +280,18 @@ impl Book {
     }
 
     pub fn show(&mut self, dialog: Dialog) {
+        self.go_home();
         self.dialog = Some(dialog);
+        if self.picks() {
+            self.home = Some((self.key(), self.selection()));
+        }
         self.dialog_version += 1;
         agg_gui::animation::request_layout();
         agg_gui::animation::request_draw();
     }
 
     pub fn close_dialog(&mut self) {
+        self.go_home();
         self.dialog = None;
         self.dialog_version += 1;
         // A dialog can have been open over a cell being typed in.

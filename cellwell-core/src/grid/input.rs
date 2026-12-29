@@ -144,7 +144,7 @@ impl Grid {
                     Some(Drag::Cells { .. } | Drag::Rows { .. } | Drag::Cols { .. })
                 );
                 self.let_go(*modifiers);
-                if chose && self.edit.is_none() {
+                if chose && self.edit.is_none() && !self.book.borrow().picks() {
                     self.book.borrow_mut().paint_formats();
                 }
                 self.end_drag();
@@ -219,7 +219,7 @@ impl Grid {
 
     /// The menu for what is under the pointer, which is selected first unless it already is.
     fn open_menu(&mut self, pos: Point) -> EventResult {
-        if !self.commit_edit(After::Stay) {
+        if self.book.borrow().picks() || !self.commit_edit(After::Stay) {
             return EventResult::Consumed;
         }
         let down = y_down(pos, self.bounds.height);
@@ -299,7 +299,10 @@ impl Grid {
             return EventResult::Consumed;
         }
         let pos = y_down(pos, self.bounds.height);
-        if !mods.shift
+        // With a dialog waiting for cells, a press only selects.
+        let picks = self.book.borrow().picks();
+        if !picks
+            && !mods.shift
             && !command(mods)
             && let Some(grip) = self.grip(pos)
         {
@@ -349,8 +352,12 @@ impl Grid {
             _ => {}
         }
         book.message = None;
+        if picks {
+            book.pick(true);
+        }
         drop(book);
-        if agg_gui::event::current_click_count() == 2
+        if !picks
+            && agg_gui::event::current_click_count() == 2
             && matches!(self.drag, Some(Drag::Cells { .. }))
         {
             self.drag = None;
@@ -460,6 +467,9 @@ impl Grid {
         stretch(&mut selection);
         if selection != book.selection() {
             book.select(selection);
+            if book.picks() {
+                book.pick(false);
+            }
             agg_gui::animation::request_draw();
         }
     }
@@ -559,6 +569,10 @@ impl Grid {
 
     /// Runs the command a key stands for. What is being typed is entered first.
     pub(super) fn shortcut(&mut self, key: &Key, mods: Modifiers) -> EventResult {
+        // Left to the dialog beside the grid, whose Cancel it is.
+        if *key == Key::Escape && self.edit.is_none() && self.book.borrow().floating().is_some() {
+            return EventResult::Ignored;
+        }
         let Some(invoke) = shortcuts::find(key, mods) else {
             return EventResult::Ignored;
         };

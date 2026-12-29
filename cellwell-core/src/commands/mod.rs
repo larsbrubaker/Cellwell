@@ -13,12 +13,13 @@
 pub mod coverage;
 pub mod forms;
 mod forms_data;
+mod forms_home;
 pub mod shortcuts;
 mod table;
 
 use serde_json::{Value as Json, json};
 
-pub use forms::{Field, Form, Kind};
+pub use forms::{Field, Form, Found, Kind};
 pub use table::reach;
 
 /// A command to run, with what it is given.

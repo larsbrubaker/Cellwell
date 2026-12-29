@@ -57,6 +57,9 @@ The toolbar shows how the active cell is formatted and changes the selection. Th
 (the brush) gives the next cells selected the formats of these ones; Escape puts it down. A window
 too narrow for the whole toolbar leaves its last tools out; the menus have them all.
 
+Find, Replace and the dialogs that ask for cells are windows beside the grid. While one asks for
+cells, clicking or dragging on the grid, on any sheet, fills the field.
+
 The Name Box, left of the formula, goes to an address or name typed in it, and names the selection
 when the name is new. The menus show the rest.
 

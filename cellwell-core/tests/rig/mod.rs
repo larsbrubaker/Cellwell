@@ -255,3 +255,12 @@ pub fn button(rig: &mut Rig, label: &str) -> Option<Rect> {
         r.height,
     ))
 }
+
+/// Presses at a place in the window, not counted from under the toolbar as [`Rig::click`] does.
+pub fn press_at(rig: &mut Rig, x: f64, y: f64) {
+    rig.app.on_mouse_move(x, y);
+    rig.app.on_mouse_down(x, y, MouseButton::Left, NONE);
+    rig.app.on_mouse_up(x, y, MouseButton::Left, NONE);
+    rig.frame();
+    rig.frame();
+}

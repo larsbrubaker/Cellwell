@@ -283,10 +283,10 @@ impl Widget for Grid {
     }
     /// Not while pointing: the keyboard stays in the editor.
     fn is_focusable(&self) -> bool {
-        !self.pointing()
+        !self.pointing() && !self.book.borrow().picks()
     }
     fn keeps_focus_on_press(&self) -> bool {
-        self.pointing()
+        self.pointing() || self.book.borrow().picks()
     }
     /// So that an input method can begin a composition on a cell.
     fn accepts_text_input(&self) -> bool {

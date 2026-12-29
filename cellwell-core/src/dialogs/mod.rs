@@ -3,9 +3,11 @@
 //!
 //! - [`form`]: the dialogs described as data in `commands`.
 //! - [`functions`]: Insert Function.
+//! - [`places`]: the list of what was found.
 
 pub mod form;
 pub mod functions;
+mod places;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -13,7 +15,7 @@ use std::sync::Arc;
 
 use agg_gui::{
     Button, DrawCtx, Event, EventResult, FlexColumn, FlexRow, Font, HAnchor, Insets, Label,
-    ModalSheet, Point, Rect, ScrollView, Size, VAnchor, Widget,
+    ModalSheet, Point, Rect, ScrollView, Size, VAnchor, Widget, Window,
 };
 use serde_json::Value as Json;
 
@@ -68,6 +70,8 @@ pub struct Layer {
     children: Vec<Box<dyn Widget>>,
     book: SharedBook,
     font: Arc<Font>,
+    /// The open one is a window beside the grid, not a sheet over the app.
+    floats: bool,
     /// The dialog the sheet was built for.
     version: u64,
 }
@@ -78,6 +82,7 @@ pub fn layer(book: &SharedBook, font: Arc<Font>) -> Box<dyn Widget> {
         children: Vec::new(),
         book: Rc::clone(book),
         font,
+        floats: false,
         version: 0,
     })
 }
@@ -98,15 +103,32 @@ impl Widget for Layer {
     fn children_mut(&mut self) -> &mut Vec<Box<dyn Widget>> {
         &mut self.children
     }
-    fn hit_test(&self, _pos: Point) -> bool {
-        !self.children.is_empty()
+    fn hit_test(&self, pos: Point) -> bool {
+        self.children.iter().any(|child| {
+            let b = child.bounds();
+            !self.floats || child.hit_test(Point::new(pos.x - b.x, pos.y - b.y))
+        })
     }
 
     fn layout(&mut self, available: Size) -> Size {
         let version = self.book.borrow().dialog_version;
         if version != self.version {
             self.version = version;
-            self.children = sheet(&self.book, &self.font).into_iter().collect();
+            self.floats = self.book.borrow().floating().is_some();
+            self.children = if self.floats {
+                floating(&self.book, &self.font, available)
+            } else {
+                sheet(&self.book, &self.font)
+            }
+            .into_iter()
+            .collect();
+        }
+        if self.floats {
+            // A window keeps its own place.
+            for child in &mut self.children {
+                child.layout(available);
+            }
+            return available;
         }
         for child in &mut self.children {
             child.layout(available);
@@ -120,6 +142,30 @@ impl Widget for Layer {
     fn on_event(&mut self, _event: &Event) -> EventResult {
         EventResult::Ignored
     }
+}
+
+/// A form in a window of its own at the right, so that the cells it is about can be seen and
+/// picked while it is open.
+fn floating(book: &SharedBook, font: &Arc<Font>, room: Size) -> Option<Box<dyn Widget>> {
+    let borrowed = book.borrow();
+    let open = borrowed.floating()?;
+    let (content, size) = form::content(book, font, open);
+    let below = crate::toolbar::HEIGHT + 2.0 * crate::strips::HEIGHT + 30.0;
+    let bounds = Rect::new(
+        (room.width - size.width - 28.0).max(0.0),
+        (room.height - size.height - below).max(0.0),
+        size.width.min(room.width),
+        size.height.min(room.height),
+    );
+    let cancel = Rc::clone(book);
+    Some(Box::new(
+        Window::new(open.form.title, Arc::clone(font), content)
+            .with_bounds(bounds)
+            .with_maximizable(false)
+            .with_keeps_focus_on_press(true)
+            .with_live_content(true)
+            .on_close(move |_| cancel.borrow_mut().close_dialog()),
+    ))
 }
 
 fn sheet(book: &SharedBook, font: &Arc<Font>) -> Option<Box<dyn Widget>> {
@@ -157,17 +203,23 @@ pub(crate) fn frame(
     for button in buttons {
         row = row.add(Box::new(button));
     }
+    // A window has its title in its bar.
+    let title: Box<dyn Widget> = if title.is_empty() {
+        Box::new(FlexRow::new())
+    } else {
+        Box::new(
+            Label::new(title, Arc::clone(font))
+                .with_font_size(TITLE_SIZE)
+                .with_strong(true),
+        )
+    };
     Box::new(
         FlexColumn::new()
             .with_gap(12.0)
             .with_inner_padding(Insets::all(20.0))
             .with_h_anchor(HAnchor::STRETCH)
             .with_v_anchor(VAnchor::STRETCH)
-            .add(Box::new(
-                Label::new(title, Arc::clone(font))
-                    .with_font_size(TITLE_SIZE)
-                    .with_strong(true),
-            ))
+            .add(title)
             .add_flex(body, 1.0)
             .add(Box::new(row)),
     )

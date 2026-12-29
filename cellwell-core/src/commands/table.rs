@@ -2,7 +2,7 @@
 //! report says so.
 
 use super::Reach::{self, Ask, Choices, Direct, Run, Show};
-use super::forms_data as form;
+use super::{forms_data as form, forms_home as home};
 
 /// Text and fill colours offered until the ribbon has its palette.
 macro_rules! colors {
@@ -154,12 +154,12 @@ pub fn reach(id: &str) -> Option<Reach> {
         | "selection.currentRegion"
         | "selection.row"
         | "selection.column" => Run,
-        "edit.pasteSpecial" => Ask(&form::PASTE_SPECIAL),
-        "edit.fillSeries" => Ask(&form::SERIES),
-        "edit.goTo" => Ask(&form::GO_TO),
-        "edit.goToSpecial" => Ask(&form::GO_TO_SPECIAL),
-        "edit.find" => Ask(&form::FIND),
-        "edit.replace" => Ask(&form::REPLACE),
+        "edit.pasteSpecial" => Ask(&home::PASTE_SPECIAL),
+        "edit.fillSeries" => Ask(&home::SERIES),
+        "edit.goTo" => Ask(&home::GO_TO),
+        "edit.goToSpecial" => Ask(&home::GO_TO_SPECIAL),
+        "edit.find" => Ask(&home::FIND),
+        "edit.replace" => Ask(&home::REPLACE),
 
         // Home.
         "home.bold"
@@ -216,20 +216,20 @@ pub fn reach(id: &str) -> Option<Reach> {
             ("From the Whole Sheet", r#"{"sheet":true}"#),
         ]),
         "home.formatAsTable" => TABLE_STYLES,
-        "home.newCellStyle" => Ask(&form::NEW_STYLE),
-        "home.formatCells" => Ask(&form::FORMAT_CELLS),
-        "home.orientation" => Ask(&form::ORIENTATION),
-        "home.rowHeight" => Ask(&form::ROW_HEIGHT),
-        "home.columnWidth" => Ask(&form::COLUMN_WIDTH),
-        "home.defaultWidth" => Ask(&form::DEFAULT_WIDTH),
-        "home.insertCells" => Ask(&form::INSERT_CELLS),
-        "home.deleteCells" => Ask(&form::DELETE_CELLS),
+        "home.newCellStyle" => Ask(&home::NEW_STYLE),
+        "home.formatCells" => Ask(&home::FORMAT_CELLS),
+        "home.orientation" => Ask(&home::ORIENTATION),
+        "home.rowHeight" => Ask(&home::ROW_HEIGHT),
+        "home.columnWidth" => Ask(&home::COLUMN_WIDTH),
+        "home.defaultWidth" => Ask(&home::DEFAULT_WIDTH),
+        "home.insertCells" => Ask(&home::INSERT_CELLS),
+        "home.deleteCells" => Ask(&home::DELETE_CELLS),
 
         // Sheets.
         "sheet.hide" | "sheet.next" | "sheet.previous" => Run,
-        "sheet.rename" => Ask(&form::RENAME_SHEET),
-        "sheet.move" => Ask(&form::MOVE_SHEET),
-        "sheet.unhide" => Ask(&form::UNHIDE_SHEET),
+        "sheet.rename" => Ask(&home::RENAME_SHEET),
+        "sheet.move" => Ask(&home::MOVE_SHEET),
+        "sheet.unhide" => Ask(&home::UNHIDE_SHEET),
         "sheet.tabColor" => colors!("No Color", "none"),
 
         // Insert.

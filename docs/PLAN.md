@@ -68,8 +68,8 @@ was seen working in the real window.
   is tested without a window, and still has to be tried with a real input method.*
 - [ ] **4. Toolbar and formatting.** One toolbar under the menus, in place of a ribbon with tabs: the
   menus already reach every command, and a ribbon would take four times the height from the grid.
-  *Done: the toolbar, colours, format painter.* To do: the rest of Format Cells, Paste Special, Find
-  and Replace, styles, a dialog field that picks ranges on the grid, dark mode.
+  *Done: the toolbar, colours, format painter, Paste Special, Find and Replace, dialog fields that
+  pick ranges on the grid.* To do: the rest of Format Cells, styles, dark mode.
 - [ ] **5. Data.** Sort, filters, tables, validation, conditional format rules, names, outline,
   remove duplicates, text to columns.
 - [ ] **6. Objects.** Sparklines, charts, pictures, shapes, text boxes, links, comments.

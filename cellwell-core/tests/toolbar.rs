@@ -2,7 +2,7 @@
 
 mod rig;
 
-use agg_gui::{Key, MouseButton, Rect};
+use agg_gui::{Key, Rect};
 use cellwell_core::Book;
 use cellwell_core::dialogs::Dialog;
 use gridcraft_engine::model::{Color, HAlign, Underline};
@@ -17,15 +17,6 @@ fn wide() -> Rig {
             ..SIZE
         },
     )
-}
-
-/// Presses at a place in the window, not counted from under the toolbar.
-fn press_at(rig: &mut Rig, x: f64, y: f64) {
-    rig.app.on_mouse_move(x, y);
-    rig.app.on_mouse_down(x, y, MouseButton::Left, NONE);
-    rig.app.on_mouse_up(x, y, MouseButton::Left, NONE);
-    rig.frame();
-    rig.frame();
 }
 
 fn place(rig: &mut Rig, name: &str) -> Rect {

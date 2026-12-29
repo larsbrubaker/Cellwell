@@ -428,9 +428,7 @@ impl Toolbar {
                 let mut rows = Vec::new();
                 for id in ids {
                     let mut entries = context::entries(&self.book.borrow(), &[*id]);
-                    if id.is_empty() {
-                        entries.push(agg_gui::MenuEntry::Separator);
-                    } else if let Some(Reach::Choices(_)) = reach(id)
+                    if let Some(Reach::Choices(_)) = reach(id)
                         && let Some(agg_gui::MenuEntry::Item(item)) = entries.first_mut()
                     {
                         entries = std::mem::take(&mut item.submenu);

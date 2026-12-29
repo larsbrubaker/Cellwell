@@ -21,6 +21,8 @@ pub struct Form {
     pub finish: fn(Json) -> Json,
     /// Stays open afterwards, for doing it again (Find Next).
     pub stays: bool,
+    /// Other things its fields can be used for, each with a button of its own.
+    pub more: &'static [(&'static str, Find)],
     /// Sends only the fields that were changed, leaving the rest as they are in each cell.
     pub changed_only: bool,
 }
@@ -35,8 +37,20 @@ pub const PLAIN: Form = Form {
     initial: |_| Json::Null,
     finish: |p| p,
     stays: false,
+    more: &[],
     changed_only: false,
 };
+
+/// What a button besides OK does with the parameters.
+pub type Find = fn(&mut Book, &Json) -> Result<Found, String>;
+
+/// What it came to.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    pub say: String,
+    /// Places to go to, and what is there.
+    pub places: Vec<(String, String)>,
+}
 
 pub struct Field {
     /// Where the value goes in the parameters: `name`, `style.font.bold`, `keys.0.column`.
@@ -53,6 +67,8 @@ pub enum Kind {
     Number,
     /// A range on the sheet, as in `A1:C10`.
     Range,
+    /// Several ranges separated by commas.
+    Ranges,
     /// Several texts separated by commas.
     List,
     Check,
@@ -114,7 +130,24 @@ fn put(json: &mut Json, key: &str, value: Json) {
     }
 }
 
+impl Field {
+    /// Whether cells selected on the grid can be put in it.
+    pub fn takes_cells(&self) -> bool {
+        matches!(self.kind, Kind::Range | Kind::Ranges)
+    }
+}
+
 impl Form {
+    /// Whether cells are picked for one of its fields.
+    pub fn takes_cells(&self) -> bool {
+        self.fields.iter().any(Field::takes_cells)
+    }
+
+    /// Whether it leaves the grid in use, beside it.
+    pub fn floats(&self) -> bool {
+        self.stays || self.takes_cells()
+    }
+
     /// The fields filled in from parameters, those it says nothing about left empty.
     pub fn entries(&self, params: &Json) -> Vec<Entry> {
         self.fields
@@ -177,7 +210,7 @@ impl Form {
                         Err(_) => Json::Number(number),
                     }
                 }
-                (Kind::List, Entry::Text(text)) => {
+                (Kind::List | Kind::Ranges, Entry::Text(text)) => {
                     let items: Vec<Json> = text
                         .split(',')
                         .map(str::trim)
