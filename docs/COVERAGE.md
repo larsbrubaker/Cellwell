@@ -2,7 +2,7 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**175 of the 295 commands that have a place in the menus can be reached in Cellwell (59%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**176 of the 295 commands that have a place in the menus can be reached in Cellwell (59%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Chart Design | 0 | 8 |
 | Review | 12 | 17 |
 | Data | 22 | 30 |
-| Formulas | 12 | 28 |
+| Formulas | 13 | 28 |
 | View | 7 | 23 |
 | Page Layout | 11 | 22 |
 | Format | 0 | 3 |
@@ -270,7 +270,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Command | Id | How |
 | --- | --- | --- |
 | AutoSum | `formulas.autoSum` | menu, choices, Ctrl+Shift+T |
-| Insert Function… | `formulas.insertFunction` | **not yet** |
+| Insert Function… | `formulas.insertFunction` | menu, Shift+F3 |
 | Define Name… | `formulas.defineName` | menu, dialog |
 | Name Manager | `formulas.nameManager` | menu, shows the result, Ctrl+F3 |
 | Create from Selection | `formulas.createFromSelection` | menu, dialog, Ctrl+Shift+F3 |

@@ -72,21 +72,21 @@ fn command(mods: Modifiers) -> bool {
     mods.ctrl || mods.meta
 }
 
-fn whole_rows(a: u32, b: u32) -> RangeRef {
+pub(super) fn whole_rows(a: u32, b: u32) -> RangeRef {
     RangeRef::new(
         CellRef::new(a.min(b), 0),
         CellRef::new(a.max(b), MAX_COLS - 1),
     )
 }
 
-fn whole_cols(a: u32, b: u32) -> RangeRef {
+pub(super) fn whole_cols(a: u32, b: u32) -> RangeRef {
     RangeRef::new(
         CellRef::new(0, a.min(b)),
         CellRef::new(MAX_ROWS - 1, a.max(b)),
     )
 }
 
-fn whole_lines(active: CellRef, range: RangeRef) -> Selection {
+pub(super) fn whole_lines(active: CellRef, range: RangeRef) -> Selection {
     Selection {
         active,
         anchor: active,
@@ -166,7 +166,21 @@ impl Grid {
                 self.begin_edit(Some(text));
                 EventResult::Consumed
             }
+            // An input method began on the cell: the editor opens and shows it.
+            Event::ImePreedit { text, .. } if self.edit.is_none() && !text.is_empty() => {
+                self.begin_edit(Some(""));
+                self.pass_on(event)
+            }
+            Event::TextInput { .. } | Event::ImePreedit { .. } => self.pass_on(event),
             _ => EventResult::Ignored,
+        }
+    }
+
+    /// Passes on what arrived before the editor had the keyboard.
+    fn pass_on(&mut self, event: &Event) -> EventResult {
+        match self.children.first_mut() {
+            Some(field) => field.on_event(event),
+            None => EventResult::Ignored,
         }
     }
 
@@ -267,6 +281,12 @@ impl Grid {
                 self.set_scroll((self.h_bar.offset, self.scroll.1));
                 return EventResult::Consumed;
             }
+        }
+        if self.pointing() {
+            let down = y_down(pos, self.bounds.height);
+            let hit = self.with_view(|v| v.hit(down)).flatten();
+            self.point_press(hit, down, mods);
+            return EventResult::Consumed;
         }
         if !self.commit_edit(After::Stay) {
             return EventResult::Consumed;
@@ -403,34 +423,34 @@ impl Grid {
             return;
         };
         self.sync();
-        let mut book = self.book.borrow_mut();
-        let mut selection = book.selection();
-        let anchor = selection.anchor;
         let Some(view) = self.view() else { return };
         // Past an edge, the nearest in view; scrolling brings the next ones.
         let area = view.cells();
         let x = pos.x.clamp(area.left, (area.right - 1.0).max(area.left));
         let y = pos.y.clamp(area.top, (area.bottom - 1.0).max(area.top));
-        match drag {
-            Drag::Rows { .. } => {
-                let Some(row) = view.nearest_row(y) else {
-                    return;
-                };
-                selection.ranges = vec![whole_rows(anchor.row, row as u32)];
+        let to = match drag {
+            Drag::Rows { .. } => view.nearest_row(y).map(|row| CellRef::new(row as u32, 0)),
+            Drag::Cols { .. } => view.nearest_col(x).map(|col| CellRef::new(0, col as u32)),
+            _ => view.nearest_cell(Point::new(x, y)).map(cell_ref),
+        };
+        let Some(to) = to else { return };
+        let stretch = |selection: &mut Selection| {
+            let anchor = selection.anchor;
+            let lines = match drag {
+                Drag::Rows { .. } => whole_rows(anchor.row, to.row),
+                Drag::Cols { .. } => whole_cols(anchor.col, to.col),
+                _ => return selection.extend_to(to),
+            };
+            if let Some(last) = selection.ranges.last_mut() {
+                *last = lines;
             }
-            Drag::Cols { .. } => {
-                let Some(col) = view.nearest_col(x) else {
-                    return;
-                };
-                selection.ranges = vec![whole_cols(anchor.col, col as u32)];
-            }
-            _ => {
-                let Some(cell) = view.nearest_cell(Point::new(x, y)) else {
-                    return;
-                };
-                selection.extend_to(cell_ref(cell));
-            }
+        };
+        if self.edit.is_some() {
+            return self.point_drag(stretch);
         }
+        let mut book = self.book.borrow_mut();
+        let mut selection = book.selection();
+        stretch(&mut selection);
         if selection != book.selection() {
             book.select(selection);
             agg_gui::animation::request_draw();
@@ -559,9 +579,23 @@ impl Grid {
         if std::mem::take(&mut self.book.borrow_mut().reveal) {
             self.reveal_selection();
         }
+        let finish = self.book.borrow_mut().finish_edit.take();
+        match finish {
+            Some(true) => {
+                self.commit_edit(After::Stay);
+            }
+            Some(false) => self.give_up(),
+            None => {}
+        }
         let edit = self.book.borrow_mut().edit_request.take();
+        let caret = self.book.borrow_mut().edit_caret.take();
         if let Some(text) = edit {
             self.begin_edit(text.as_deref());
+            if let (Some(edit), Some(caret)) = (&self.edit, caret) {
+                let mut state = edit.state.borrow_mut();
+                let caret = state.text.floor_char_boundary(caret);
+                (state.cursor, state.anchor) = (caret, caret);
+            }
         }
     }
 

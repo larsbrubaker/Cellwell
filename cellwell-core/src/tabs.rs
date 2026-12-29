@@ -233,8 +233,12 @@ impl TabStrip {
         let Some(part) = self.part(pos.x) else {
             return EventResult::Ignored;
         };
-        // Taking the keyboard back to the grid commits an open editor, to its own sheet.
-        agg_gui::focus::request_focus(crate::grid::GRID_FOCUS);
+        // Taking the keyboard back to the grid commits an open editor, to its own sheet. A
+        // formula stays open over the switch, to point at the other sheet's cells.
+        let looking = matches!(part, Part::Tab(_)) && self.book.borrow().typing_formula();
+        if !looking {
+            agg_gui::focus::request_focus(crate::grid::GRID_FOCUS);
+        }
         match part {
             Part::Tab(sheet) => {
                 self.book

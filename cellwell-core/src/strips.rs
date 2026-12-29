@@ -1,11 +1,7 @@
-//! The one-line strips around the grid. Here, the formula strip above it: the active cell's
-//! address and content, or what a refused command said. [`crate::tabs`] is the one below.
+//! The one-line strips around the grid. Here, what both share; [`crate::bar`] is the formula bar
+//! above the grid and [`crate::tabs`] the strip below it.
 
-use std::sync::Arc;
-
-use agg_gui::{Color, DrawCtx, Event, EventResult, Font, Rect, Size, Widget};
-
-use crate::book::SharedBook;
+use agg_gui::{Color, DrawCtx};
 
 pub(crate) const HEIGHT: f64 = 28.0;
 pub(crate) const FONT_SIZE: f64 = 13.0;
@@ -52,60 +48,3 @@ macro_rules! leaf {
 }
 
 pub(crate) use leaf;
-
-pub struct FormulaStrip {
-    bounds: Rect,
-    children: Vec<Box<dyn Widget>>,
-    book: SharedBook,
-    font: Arc<Font>,
-}
-
-impl FormulaStrip {
-    pub fn new(book: SharedBook, font: Arc<Font>) -> Self {
-        Self {
-            bounds: Rect::default(),
-            children: Vec::new(),
-            book,
-            font,
-        }
-    }
-}
-
-impl Widget for FormulaStrip {
-    leaf!("FormulaStrip");
-
-    fn paint(&mut self, ctx: &mut dyn DrawCtx) {
-        let (w, h) = (self.bounds.width, self.bounds.height);
-        let book = self.book.borrow();
-        let cell = book.selection().active;
-        let (text, color) = match (&book.message, &book.draft) {
-            (Some(message), _) => (message.clone(), ERROR),
-            (None, Some(draft)) => (draft.borrow().text.clone(), TEXT),
-            (None, None) => (book.edit_text(cell), TEXT),
-        };
-        // One line: a cell can hold thousands of characters and line breaks.
-        let text: String = text
-            .chars()
-            .take(400)
-            .map(|c| if c == '\n' { ' ' } else { c })
-            .collect();
-
-        fill(ctx, STRIP, 0.0, 0.0, w, h);
-        fill(ctx, Color::white(), 80.0, 1.0, w - 80.0, h);
-        fill(ctx, RULE, 80.0, 0.0, 1.0, h);
-        fill(ctx, RULE, 0.0, 0.0, w, 1.0);
-        ctx.set_font(Arc::clone(&self.font));
-        ctx.set_font_size(FONT_SIZE);
-        ctx.set_fill_color(TEXT);
-        ctx.fill_text(&cell.a1(), 10.0, BASELINE);
-        ctx.save();
-        ctx.clip_rect(81.0, 0.0, (w - 81.0).max(0.0), h);
-        ctx.set_fill_color(color);
-        ctx.fill_text(&text, 90.0, BASELINE);
-        ctx.restore();
-    }
-
-    fn on_event(&mut self, _event: &Event) -> EventResult {
-        EventResult::Ignored
-    }
-}

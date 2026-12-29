@@ -4,12 +4,14 @@
 //! - [`paint`] does the drawing.
 //! - [`input`] handles the pointer and keyboard.
 //! - [`hand`]: resizing, filling and moving with the pointer.
+//! - [`point`]: writing a formula by pointing at its cells.
 //! - [`editor`] handles typing in a cell (an agg-gui `TextArea` placed over it).
 
 mod editor;
 mod hand;
 mod input;
 mod paint;
+mod point;
 
 use std::sync::Arc;
 
@@ -167,6 +169,11 @@ impl Grid {
     /// Scrolls just enough to show the end of the selection that moves.
     fn reveal_selection(&mut self) {
         let cell = self.book.borrow().selection().moving_end();
+        self.reveal(cell);
+    }
+
+    /// Scrolls just enough to show a cell.
+    fn reveal(&mut self, cell: gridcraft_engine::core::CellRef) {
         let range = self
             .book
             .borrow()
@@ -274,8 +281,27 @@ impl Widget for Grid {
     fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
+    /// Not while pointing: the keyboard stays in the editor.
     fn is_focusable(&self) -> bool {
+        !self.pointing()
+    }
+    fn keeps_focus_on_press(&self) -> bool {
+        self.pointing()
+    }
+    /// So that an input method can begin a composition on a cell.
+    fn accepts_text_input(&self) -> bool {
         true
+    }
+    fn ime_cursor_area(&self) -> Option<Rect> {
+        let view = self.view()?;
+        let cell = self.book.borrow().selection().active;
+        let a = view.range(block(gridcraft_engine::core::RangeRef::cell(cell)));
+        Some(Rect::new(
+            a.left,
+            view.height - a.bottom,
+            a.width(),
+            a.height(),
+        ))
     }
     fn focus_id(&self) -> Option<agg_gui::focus::FocusId> {
         Some(GRID_FOCUS)
@@ -303,6 +329,7 @@ impl Widget for Grid {
         self.paint_headers(ctx);
         self.paint_bars(ctx);
         self.paint_hand(ctx);
+        self.paint_hint(ctx);
     }
 
     fn paint_global_overlay(&mut self, ctx: &mut dyn DrawCtx) {

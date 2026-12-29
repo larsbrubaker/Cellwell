@@ -1,6 +1,7 @@
 //! Typing in a cell. The editor is an agg-gui `TextArea` placed over the cell as the grid's
 //! only child. The grid sees its keys first ([`Widget::preview_event`]) and takes the ones that
-//! finish the edit: Enter (Alt+Enter is a line break), Tab, Escape, and the arrows when the edit began by typing.
+//! finish the edit: Enter (Alt+Enter is a line break), Tab, Escape, and the arrows when the edit
+//! began by typing. An open list of completions has its own keys, which come before those.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -8,14 +9,19 @@ use std::sync::Arc;
 
 use agg_gui::grid::Area;
 use agg_gui::text::{TextMetrics, measure_advance, measure_text_metrics};
-use agg_gui::widgets::{TextArea, TextFieldTheme};
+use agg_gui::widgets::{
+    TextArea, TextFieldTheme, TextSuggestion, TextSuggestionController, TextSuggestionList,
+};
 use agg_gui::{Color, Event, EventResult, Font, Key, Modifiers, Rect, Size, TextEditState, Widget};
 use gridcraft_engine::core::{CellRef, RangeRef};
 use gridcraft_engine::model::{Alignment, VAlign};
 use serde_json::json;
 
+use super::point::{Pointed, References};
 use super::{BAR_ROOM, EDITOR_FOCUS, GRID_FOCUS, Grid};
+use crate::book::SharedBook;
 use crate::fonts::PX_PER_POINT;
+use crate::formula;
 use crate::geometry::block;
 use crate::look::PAD;
 
@@ -23,15 +29,24 @@ use crate::look::PAD;
 const OUTLINE: f64 = 1.0;
 
 pub(super) struct Edit {
-    sheet: usize,
-    cell: CellRef,
+    pub(super) sheet: usize,
+    pub(super) cell: CellRef,
     /// Text and caret, shared with the `TextArea`.
-    state: Rc<RefCell<TextEditState>>,
+    pub(super) state: Rc<RefCell<TextEditState>>,
     /// The cell's text when the edit began; committing it unchanged is no edit.
     original: String,
     /// Began by typing over the cell: arrow keys then finish the edit instead of moving the
     /// caret, as in Excel.
     typed_over: bool,
+    /// The reference last put in by pointing.
+    pub(super) pointed: Option<Pointed>,
+    /// Why the text was refused, until it is changed: its epoch then, and what was said.
+    pub(super) refused: Option<(u64, String)>,
+    /// Its sheet comes back when the edit ends, if a formula was pointed at another. Not when
+    /// the edit ended because the person went to that sheet.
+    goes_back: bool,
+    /// What the word being typed could become.
+    pub(super) completion: TextSuggestionController,
     font: Arc<Font>,
     size: f64,
     metrics: TextMetrics,
@@ -45,6 +60,27 @@ pub(super) struct Edit {
 /// The `TextArea`'s own padding. With the outline beside it, text starts where the cell's does.
 fn inner_pad(zoom: f64) -> f64 {
     (PAD * zoom - OUTLINE).max(0.0)
+}
+
+/// The functions, names and tables a word in a formula could be, as agg-gui's list wants them.
+fn completions(book: &SharedBook, text: &str, caret: usize) -> TextSuggestionList {
+    let found = book
+        .try_borrow()
+        .ok()
+        .and_then(|book| formula::completions(text, caret, book.workbook()));
+    let Some((at, words)) = found else {
+        return TextSuggestionList::empty();
+    };
+    let rows = words
+        .into_iter()
+        .map(|word| {
+            let label = word.text.trim_end_matches('(').to_string();
+            TextSuggestion::new(word.text)
+                .with_label(label)
+                .with_description(word.detail)
+        })
+        .collect();
+    TextSuggestionList::new(at.start, at.len(), rows)
 }
 
 /// Where to go after an edit.
@@ -101,6 +137,12 @@ impl Grid {
             ..TextEditState::default()
         }));
 
+        let provider = Rc::clone(&self.book);
+        let completion = TextSuggestionController::new(move |text: &str, caret: usize| {
+            completions(&provider, text, caret)
+        })
+        .with_font(self.fonts.ui(), 13.0)
+        .with_accept_on_enter(false);
         // Frameless: the grid paints the box, which is the cell grown to fit the text.
         let mut field = TextArea::new(Arc::clone(&font))
             .with_edit_state(Rc::clone(&state))
@@ -110,6 +152,9 @@ impl Grid {
             .with_padding(inner_pad(zoom))
             .with_frame(false)
             .with_focus_id(EDITOR_FOCUS)
+            .with_autocorrect(false)
+            .with_text_suggestions(completion.clone())
+            .with_stateful_highlighter(References)
             .with_theme(TextFieldTheme {
                 text_color: Some(Color::black()),
                 text_color_focused: Some(Color::black()),
@@ -123,6 +168,10 @@ impl Grid {
             state,
             original,
             typed_over: typed.is_some(),
+            pointed: None,
+            refused: None,
+            goes_back: true,
+            completion,
             font,
             size,
             metrics,
@@ -143,6 +192,13 @@ impl Grid {
     /// them. A cell that wraps its text keeps its width. What does not fit the window scrolls.
     pub(super) fn place_editor(&mut self) {
         let Some(edit) = &self.edit else { return };
+        // While another sheet is looked at, the formula bar alone shows the text.
+        if self.book.borrow().key().sheet != edit.sheet {
+            if let Some(field) = self.children.first_mut() {
+                field.set_bounds(Rect::new(0.0, -10_000.0, 100.0, 20.0));
+            }
+            return;
+        }
         let range = self
             .book
             .borrow()
@@ -227,20 +283,42 @@ impl Grid {
     }
 
     fn close_editor(&mut self) {
-        self.edit = None;
+        let Some(edit) = self.edit.take() else {
+            return;
+        };
+        let away = edit.goes_back && self.book.borrow().key().sheet != edit.sheet;
+        if away {
+            let to = json!({"sheet": edit.sheet});
+            let message = self.book.borrow_mut().message.take();
+            self.book.borrow_mut().run("sheet.activate", to);
+            self.book.borrow_mut().message = message;
+        }
         self.children.clear();
         self.book.borrow_mut().draft = None;
         agg_gui::focus::request_focus(GRID_FOCUS);
         agg_gui::animation::request_draw();
     }
 
+    /// Leaves the cell as it was.
+    pub(super) fn give_up(&mut self) {
+        self.book.borrow_mut().message = None;
+        self.close_editor();
+    }
+
     /// Enters what was typed. When the engine refuses it (a formula that does not parse), the
-    /// editor stays open with the reason in the formula strip.
+    /// editor stays open with the reason beside it.
     pub(super) fn commit_edit(&mut self, after: After) -> bool {
         if let Some(edit) = &self.edit {
             let text = edit.state.borrow().text.clone();
-            if text != edit.original && !self.book.borrow_mut().enter(edit.sheet, edit.cell, &text)
-            {
+            let entered =
+                text == edit.original || self.book.borrow_mut().enter(edit.sheet, edit.cell, &text);
+            if !entered {
+                let why = self.book.borrow().message.clone().unwrap_or_default();
+                if let Some(edit) = &mut self.edit {
+                    edit.goes_back = true;
+                    let epoch = edit.state.borrow().epoch;
+                    edit.refused = Some((epoch, why));
+                }
                 agg_gui::animation::request_draw();
                 return false;
             }
@@ -282,7 +360,11 @@ impl Grid {
         match event {
             Event::KeyDown { key, modifiers } => self.editor_key(key, *modifiers),
             // The keyboard went elsewhere (a click on a sheet tab): keep what was typed.
+            Event::FocusLost if self.book.borrow().editor_waits() => EventResult::Ignored,
             Event::FocusLost => {
+                if let Some(edit) = &mut self.edit {
+                    edit.goes_back = false;
+                }
                 self.commit_edit(After::Stay);
                 EventResult::Ignored
             }
@@ -291,8 +373,43 @@ impl Grid {
     }
 
     fn editor_key(&mut self, key: &Key, mods: Modifiers) -> EventResult {
-        let arrows = self.edit.as_ref().is_some_and(|e| e.typed_over)
-            && !(mods.shift || mods.ctrl || mods.meta || mods.alt);
+        let Some(edit) = &self.edit else {
+            return EventResult::Ignored;
+        };
+        let plain = !(mods.shift || mods.ctrl || mods.meta || mods.alt);
+        if edit.completion.is_open()
+            && plain
+            && matches!(
+                key,
+                Key::ArrowUp
+                    | Key::ArrowDown
+                    | Key::PageUp
+                    | Key::PageDown
+                    | Key::Tab
+                    | Key::Escape
+            )
+        {
+            agg_gui::animation::request_layout();
+            return EventResult::Ignored;
+        }
+        match key {
+            Key::F(4) if plain => {
+                self.cycle_anchors();
+                return EventResult::Consumed;
+            }
+            // Turns the arrows between moving the caret and pointing.
+            Key::F(2) if plain => {
+                if let Some(edit) = &mut self.edit {
+                    edit.typed_over = !edit.typed_over;
+                }
+                return EventResult::Consumed;
+            }
+            _ => {}
+        }
+        if edit.typed_over && !mods.alt && self.pointing() && self.point_key(key, mods) {
+            return EventResult::Consumed;
+        }
+        let arrows = self.edit.as_ref().is_some_and(|e| e.typed_over) && plain;
         let after = match key {
             // The editor's own Enter: a line break.
             Key::Enter if mods.alt => return EventResult::Ignored,
@@ -309,8 +426,7 @@ impl Grid {
             Key::ArrowLeft if arrows => After::Move { dr: 0, dc: -1 },
             Key::ArrowRight if arrows => After::Move { dr: 0, dc: 1 },
             Key::Escape => {
-                self.book.borrow_mut().message = None;
-                self.close_editor();
+                self.give_up();
                 return EventResult::Consumed;
             }
             _ => {

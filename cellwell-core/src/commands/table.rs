@@ -281,6 +281,7 @@ pub fn reach(id: &str) -> Option<Reach> {
         "formulas.calculateNow"
         | "formulas.calculateSheet"
         | "formulas.showFormulas"
+        | "formulas.insertFunction"
         | "formulas.selectPrecedents"
         | "formulas.selectDependents"
         | "formulas.convertToNumber" => Run,

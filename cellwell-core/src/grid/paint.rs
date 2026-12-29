@@ -28,13 +28,13 @@ const FREEZE_LINE: Color = Color::from_rgb8(0x9a, 0xa2, 0xae);
 const REACH: u32 = 20;
 
 /// Draws in the geometry's Y-down space.
-struct Painter<'a> {
-    ctx: &'a mut dyn DrawCtx,
-    height: f64,
+pub(super) struct Painter<'a> {
+    pub(super) ctx: &'a mut dyn DrawCtx,
+    pub(super) height: f64,
 }
 
 impl Painter<'_> {
-    fn fill(&mut self, a: Area, color: Color) {
+    pub(super) fn fill(&mut self, a: Area, color: Color) {
         if a.is_empty() {
             return;
         }
@@ -46,7 +46,7 @@ impl Painter<'_> {
     }
 
     /// Draws clipped to `a`.
-    fn clipped(&mut self, a: Area, draw: impl FnOnce(&mut Painter<'_>)) {
+    pub(super) fn clipped(&mut self, a: Area, draw: impl FnOnce(&mut Painter<'_>)) {
         if a.is_empty() {
             return;
         }
@@ -61,12 +61,12 @@ impl Painter<'_> {
     }
 
     /// Text with its baseline at `y`, in the current font and colour.
-    fn text(&mut self, text: &str, x: f64, y: f64) {
+    pub(super) fn text(&mut self, text: &str, x: f64, y: f64) {
         self.ctx.fill_text(text, x, self.height - y);
     }
 
     /// A frame of `t` pixels along the inside of `a`.
-    fn frame(&mut self, a: Area, t: f64, color: Color) {
+    pub(super) fn frame(&mut self, a: Area, t: f64, color: Color) {
         self.fill(Area::new(a.left, a.top, a.right, a.top + t), color);
         self.fill(Area::new(a.left, a.bottom - t, a.right, a.bottom), color);
         self.fill(
@@ -175,7 +175,10 @@ impl Grid {
                 p.fill(square(HANDLE), ACCENT);
             }
             freeze_lines(&mut p, &view);
-            if let Some(edit) = &self.edit {
+            self.paint_references(&mut p);
+            if let Some(edit) = &self.edit
+                && book.key().sheet == edit.sheet
+            {
                 let a = edit.area;
                 let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
                 p.fill(a, Color::white());

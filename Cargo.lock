@@ -932,6 +932,7 @@ dependencies = [
  "cellwell-core",
  "open",
  "rfd",
+ "serde_json",
 ]
 
 [[package]]

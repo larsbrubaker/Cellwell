@@ -15,7 +15,7 @@ use gridcraft_engine::{DocState, EngineError, Selection, Session, UiRequest, dis
 use serde_json::{Value as Json, json};
 
 use crate::commands::{Invoke, Reach, reach};
-use crate::dialogs::{Dialog, OpenForm};
+use crate::dialogs::{Dialog, OpenForm, OpenFunctions};
 use crate::files::FileAsk;
 
 pub type SharedBook = Rc<RefCell<Book>>;
@@ -39,6 +39,10 @@ pub struct Book {
     pub pending: VecDeque<Invoke>,
     /// The engine asked for the active cell to be edited, holding this text or else its own.
     pub edit_request: Option<Option<String>>,
+    /// Where the caret goes in that editor; at the end unless said.
+    pub edit_caret: Option<usize>,
+    /// The formula bar asks for the open editor to be entered (`true`) or given up.
+    pub finish_edit: Option<bool>,
     /// The active cell was moved from outside the grid, which is to scroll to it.
     pub reveal: bool,
     /// The dialog that is open.
@@ -72,6 +76,8 @@ impl Book {
             draft: None,
             pending: VecDeque::new(),
             edit_request: None,
+            edit_caret: None,
+            finish_edit: None,
             reveal: false,
             dialog: None,
             dialog_version: 0,
@@ -211,9 +217,94 @@ impl Book {
     pub fn close_dialog(&mut self) {
         self.dialog = None;
         self.dialog_version += 1;
-        agg_gui::focus::request_focus(crate::grid::GRID_FOCUS);
+        // A dialog can have been open over a cell being typed in.
+        agg_gui::focus::request_focus(match self.draft {
+            Some(_) => crate::grid::EDITOR_FOCUS,
+            None => crate::grid::GRID_FOCUS,
+        });
         agg_gui::animation::request_layout();
         agg_gui::animation::request_draw();
+    }
+
+    /// Whether the cell editor stays open without the keyboard: the dialog that is open is about
+    /// the formula in it.
+    pub fn editor_waits(&self) -> bool {
+        matches!(self.dialog, Some(Dialog::Functions(_)))
+    }
+
+    /// Whether a formula is being typed.
+    pub fn typing_formula(&self) -> bool {
+        self.draft
+            .as_ref()
+            .is_some_and(|d| crate::formula::is_formula(&d.borrow().text))
+    }
+
+    /// Puts a function in the formula being typed, or starts one with it in the active cell.
+    pub fn insert_function(&mut self, name: &str) {
+        let call = format!("{name}(");
+        if self.typing_formula()
+            && let Some(draft) = &self.draft
+        {
+            let mut state = draft.borrow_mut();
+            let at = state
+                .selection_range()
+                .unwrap_or((state.cursor, state.cursor));
+            state.text.replace_range(at.0..at.1, &call);
+            let end = at.0 + call.len();
+            (state.cursor, state.anchor) = (end, end);
+            state.note_text_change();
+        } else {
+            self.edit_request = Some(Some(format!("={call}")));
+        }
+        self.close_dialog();
+    }
+
+    /// What the Name Box shows: the name of exactly what is selected, or the active cell.
+    pub fn place_name(&self) -> String {
+        let selection = self.selection();
+        let named = || {
+            let (wb, sheet) = (self.workbook()?, self.sheet()?);
+            let [range] = selection.ranges.as_slice() else {
+                return None;
+            };
+            let prefix = gridcraft_engine::core::quote_sheet(&sheet.name);
+            let here = format!("{prefix}!{}", absolute(*range));
+            wb.names
+                .iter()
+                .find(|n| !n.hidden && n.formula.eq_ignore_ascii_case(&here))
+                .map(|n| n.name.clone())
+        };
+        named().unwrap_or_else(|| selection.active.a1())
+    }
+
+    /// Goes to what was typed in the Name Box, or names the selection with it. `false` when it
+    /// is neither a place nor a name.
+    pub fn go_to(&mut self, text: &str) -> bool {
+        let text = text.trim();
+        if text.is_empty() {
+            return true;
+        }
+        let there = self
+            .run("edit.goTo", json!({"reference": text, "record": true}))
+            .is_some();
+        if there {
+            self.reveal = true;
+            return true;
+        }
+        let sheet = self.sheet().map_or_else(String::new, |s| {
+            gridcraft_engine::core::quote_sheet(&s.name)
+        });
+        let refers: Vec<String> = self
+            .selection()
+            .ranges
+            .iter()
+            .map(|r| format!("{sheet}!{}", absolute(*r)))
+            .collect();
+        self.run(
+            "formulas.defineName",
+            json!({"name": text, "refersTo": format!("={}", refers.join(","))}),
+        )
+        .is_some()
     }
 
     /// Does what the engine asks of an interface. What cannot be done is said, never dropped.
@@ -235,6 +326,9 @@ impl Book {
             UiRequest::Dialog(name, params) => {
                 if self.file_dialog(&name, &params) {
                     return;
+                }
+                if name == "insertFunction" {
+                    return self.show(Dialog::Functions(OpenFunctions::default()));
                 }
                 let command = match name.as_str() {
                     "sort" => "data.sort",
@@ -359,5 +453,36 @@ impl Book {
     /// Selects one range with its first cell active.
     pub fn select_range(&mut self, range: RangeRef) {
         self.select(Selection::range(range));
+    }
+}
+
+/// A range with its rows and columns fixed: `$A$1:$B$2`, `$A:$B`.
+fn absolute(range: RangeRef) -> String {
+    let a1 = range.a1();
+    let mut out = String::new();
+    let mut last = ':';
+    for c in a1.chars() {
+        let letter = |c: char| c.is_ascii_alphabetic();
+        let starts = c != ':' && (last == ':' || letter(last) != letter(c));
+        if starts {
+            out.push('$');
+        }
+        out.push(c);
+        last = c;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_range_is_fixed_in_every_part() {
+        let fixed = |s: &str| absolute(RangeRef::parse(s).expect("a range"));
+        assert_eq!(fixed("A1"), "$A$1");
+        assert_eq!(fixed("B2:AC30"), "$B$2:$AC$30");
+        assert_eq!(fixed("B:C"), "$B:$C");
+        assert_eq!(fixed("2:3"), "$2:$3");
     }
 }

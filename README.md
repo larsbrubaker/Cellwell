@@ -45,7 +45,16 @@ A file can also be dropped on the window.
 | Drag, double-click a sheet tab | reorder, rename |
 | Cmd/Ctrl + wheel | zoom |
 
-The menus show the rest.
+| In a formula | |
+| --- | --- |
+| Click or drag cells, or the arrows | put their address in; Shift stretches it, Cmd/Ctrl adds another |
+| Click another sheet's tab first | the same with that sheet's cells |
+| Tab | takes the function, name or table offered for the word being typed |
+| F4 | goes round `A1`, `$A$1`, `A$1`, `$A1` |
+| F2 | switches the arrows between pointing and moving the caret |
+
+The Name Box, left of the formula, goes to an address or name typed in it, and names the selection
+when the name is new. The menus show the rest.
 
 `CELLWELL_SCREENSHOT=out.png` draws one picture and exits; `CELLWELL_BENCH=400` scrolls that
 many frames and prints their times. `cargo test --release` drives the whole app without a window.
@@ -59,8 +68,6 @@ comments and right-to-left sheets.
 
 Found while building; the fixes belong in agg-gui.
 
-- **Starting an IME from the grid.** Composed input (Japanese, Chinese) needs a focused text
-  field, so the first keystroke on a selected cell cannot begin a composition.
 - **A complete data grid widget.** agg-gui's `grid` module works out where the cells are (scrolling
   both ways, frozen panes, hidden lines, zoom), and Cellwell uses it. Selecting ranges, scrolling
   while dragging past an edge and merged cells are still written here.

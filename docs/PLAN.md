@@ -63,8 +63,9 @@ was seen working in the real window.
   context menus, hiding, inserting and deleting; all of the engine's shortcuts; sheet tabs added,
   renamed, moved, coloured and hidden; status bar and zoom. *Left: the grid told to screen readers. agg-gui's main has the
   roles for tables and tabs, but no release does yet.*
-- [ ] **3. Entering formulas.** Formula bar and Name Box, pointing at cells, coloured references,
-  completion, argument hints, Insert Function; composed input (Japanese, Chinese) begun on a cell.
+- [x] **3. Entering formulas.** Formula bar and Name Box, pointing at cells, coloured references,
+  completion, argument hints, Insert Function; composed input (Japanese, Chinese) begun on a cell. *Left: composed input
+  is tested without a window, and still has to be tried with a real input method.*
 - [ ] **4. Ribbon and formatting.** The ribbon's parts are built in agg-gui. The Home tab, Format
   Cells, Paste Special, Find and Replace, styles, format painter, a dialog kit with a field that
   picks ranges on the grid, dark mode.

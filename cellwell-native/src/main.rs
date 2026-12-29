@@ -5,8 +5,9 @@
 //! `cellwell [FILE | --sample sales|budget|grades | --rows N]`
 //!
 //! `CELLWELL_SCREENSHOT=out.png` draws one picture and exits. `CELLWELL_BENCH=N` scrolls for N
-//! frames as fast as the GPU takes them, prints the frame times and exits. `CELLWELL_DO=id` picks
-//! an engine command at the start, for a picture of its dialog.
+//! frames as fast as the GPU takes them, prints the frame times and exits. `CELLWELL_DO` picks
+//! engine commands at the start, one to a line as `id {"its": "parameters"}`, for a picture of
+//! what they open.
 
 mod bench;
 mod pick;
@@ -127,8 +128,13 @@ fn main() -> ExitCode {
             .with_redraw_policy(RedrawPolicy::Continuous);
     }
     let mut book = book;
-    if let Ok(id) = std::env::var("CELLWELL_DO") {
-        book.queue(Invoke::plain(id));
+    // One command to a line, each with its parameters after it if it has any.
+    for line in std::env::var("CELLWELL_DO").unwrap_or_default().lines() {
+        let (id, params) = line.split_once(' ').unwrap_or((line, "{}"));
+        match serde_json::from_str(params) {
+            Ok(params) => book.queue(Invoke::new(id, params)),
+            Err(error) => eprintln!("cellwell: {id}: {error}"),
+        }
     }
     let book = share(book);
     let result: Result<(), ShellError> = run(config, move |_init| {

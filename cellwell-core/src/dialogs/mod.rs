@@ -2,8 +2,10 @@
 //! an agg-gui `ModalSheet`, built again whenever another takes its place.
 //!
 //! - [`form`]: the dialogs described as data in `commands`.
+//! - [`functions`]: Insert Function.
 
 pub mod form;
+pub mod functions;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -20,6 +22,7 @@ use crate::commands::Invoke;
 use crate::files::{FileAsk, Then};
 
 pub use form::OpenForm;
+pub use functions::OpenFunctions;
 
 const TITLE_SIZE: f64 = 16.0;
 const TEXT_SIZE: f64 = 13.0;
@@ -49,6 +52,7 @@ pub enum Dialog {
         then: Invoke,
     },
     Form(OpenForm),
+    Functions(OpenFunctions),
 }
 
 /// The layer above the app that shows the open dialog. With none open it is not there at all:
@@ -122,6 +126,7 @@ fn sheet(book: &SharedBook, font: &Arc<Font>) -> Option<Box<dyn Widget>> {
         Some(Dialog::Replace { text, path, then }) => replace(book, font, text, path, *then),
         Some(Dialog::Confirm { text, yes, then }) => confirm(book, font, text, yes, then),
         Some(Dialog::Form(open)) => form::content(book, font, open),
+        Some(Dialog::Functions(open)) => functions::content(book, font, open),
     };
     let cancel = Rc::clone(book);
     Some(Box::new(

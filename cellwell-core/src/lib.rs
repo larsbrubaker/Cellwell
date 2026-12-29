@@ -5,6 +5,7 @@
 //! looks and how the pointer and keyboard reach it.
 //!
 //! - [`book`]: the open workbook and the few engine calls the interface makes.
+//! - [`formula`]: what a formula being typed means so far.
 //! - [`geometry`]: a sheet's rows and columns for `agg_gui::grid`, which places them on screen.
 //! - [`look`]: a cell resolved for painting (text, font, colours, borders), and its cache.
 //! - [`fonts`]: the faces cells are drawn with.
@@ -12,20 +13,22 @@
 //! - [`commands`]: how each engine command is reached, and the keys, menus and dialogs that do it.
 //! - [`files`]: when opening, saving and closing ask first.
 //! - [`menus`], [`dialogs`]: the menu bar and the dialogs over the window.
-//! - [`strips`]: the formula strip above the grid.
+//! - [`bar`]: the formula bar above the grid.
 //! - [`tabs`]: the sheet tabs, sums and zoom below it.
 
+pub mod bar;
 pub mod book;
 pub mod commands;
 mod context;
 pub mod dialogs;
 pub mod files;
 pub mod fonts;
+pub mod formula;
 pub mod geometry;
 pub mod grid;
 pub mod look;
 pub mod menus;
-pub mod strips;
+mod strips;
 pub mod tabs;
 
 use std::cell::RefCell;
@@ -50,7 +53,7 @@ pub fn build_app(book: SharedBook, fonts: Arc<FontBook>) -> App {
     let root = FlexColumn::new()
         .with_gap(0.0)
         .add(Box::new(menus::bar(&book, fonts.ui())))
-        .add(Box::new(strips::FormulaStrip::new(
+        .add(Box::new(bar::FormulaStrip::new(
             Rc::clone(&book),
             fonts.ui(),
         )))
