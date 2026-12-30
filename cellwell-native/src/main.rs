@@ -10,6 +10,7 @@
 //! what they open.
 
 mod bench;
+mod keeper;
 mod pick;
 mod store;
 
@@ -32,6 +33,7 @@ struct Host {
     bench: Option<bench::Bench>,
     /// Not for a picture or a measurement, which are to come out the same every time.
     store: Option<store::Store>,
+    keeper: Option<keeper::Keeper>,
 }
 
 impl ShellHost for Host {
@@ -58,6 +60,9 @@ impl ShellHost for Host {
         if let Some(store) = &mut self.store {
             store.save(&self.book);
         }
+        if let Some(keeper) = &mut self.keeper {
+            keeper.look(&mut self.book.borrow_mut());
+        }
         if self.book.borrow().quit {
             control.request_exit();
         }
@@ -65,19 +70,22 @@ impl ShellHost for Host {
 
     /// Asks about unsaved workbooks first; the last answer ends the app from `on_idle`.
     fn on_close_requested(&mut self, _app: &mut App) -> bool {
-        self.book.borrow_mut().ask_to_quit()
+        self.book.borrow_mut().close_window()
     }
 
     fn on_open_files(&mut self, _app: &mut App, paths: Vec<PathBuf>) {
-        if let Some(path) = paths.first() {
-            self.book.borrow_mut().open(path);
-            agg_gui::animation::request_draw();
+        for path in paths {
+            self.book.borrow_mut().open(&path);
         }
+        agg_gui::animation::request_draw();
     }
 
     fn on_exit(&mut self, _app: &mut App) {
         if let Some(store) = &mut self.store {
             store.save(&self.book);
+        }
+        if let Some(keeper) = self.keeper.take() {
+            keeper.finish();
         }
         if let Some(bench) = &self.bench {
             println!("{}", bench.report());
@@ -154,6 +162,18 @@ fn main() -> ExitCode {
         // The file it was started with, which was opened before the list was read.
         book.note_recent();
     }
+    let mut keeper = None;
+    if let Some(folder) = store::own_folder().filter(|_| !plain) {
+        match keeper::Keeper::start(&folder.join("recovery")) {
+            Ok((started, copies)) => {
+                if !copies.is_empty() {
+                    book.offer_copies(copies);
+                }
+                keeper = Some(started);
+            }
+            Err(error) => eprintln!("cellwell: no copies are kept in case of a crash: {error}"),
+        }
+    }
     // One command to a line, each with its parameters after it if it has any.
     for line in std::env::var("CELLWELL_DO").unwrap_or_default().lines() {
         let (id, params) = line.split_once(' ').unwrap_or((line, "{}"));
@@ -165,7 +185,15 @@ fn main() -> ExitCode {
     let book = share(book);
     let result: Result<(), ShellError> = run(config, move |_init| {
         let app = build_app(book.clone(), Arc::new(FontBook::system()));
-        Ok((app, Host { book, bench, store }))
+        Ok((
+            app,
+            Host {
+                book,
+                bench,
+                store,
+                keeper,
+            },
+        ))
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,

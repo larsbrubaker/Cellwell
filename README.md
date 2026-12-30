@@ -13,7 +13,12 @@ It is on its way to doing everything GridCraft does: [the plan](docs/PLAN.md), a
 [what can be reached so far](docs/COVERAGE.md).
 
 **Keep a copy of files that matter.** The engine is young, and parts of a workbook that it does
-not know can be missing after a save. Cellwell asks before it writes over a file it did not make.
+not know can be missing after a save. Cellwell asks before it writes over a file it did not make,
+or one that another program changed since it was opened.
+
+Workbooks with unsaved changes are copied to Cellwell's own folder every few seconds. If the app stops
+without saving them, it offers the copies the next time it starts; they are deleted when it closes as
+it should. A workbook opened with a password is not copied, as the copy would have none.
 
 ## Run
 
@@ -36,6 +41,7 @@ A file can also be dropped on the window.
 | Cmd/Ctrl + O, S, N, W | open, save, new, close |
 | Cmd/Ctrl + C, X, V, Z, Y, A | copy, cut, paste, undo, redo, select all |
 | Cmd/Ctrl + B, I, U, 1 | bold, italic, underline, Format Cells |
+| F6 | to the Name Box, and from there with Shift + Tab to the tools; F6 or Escape goes back |
 
 | Mouse | |
 | --- | --- |
@@ -62,7 +68,8 @@ A file can also be dropped on the window.
 | F4 | goes round `A1`, `$A$1`, `A$1`, `$A1` |
 | F2 | switches the arrows between pointing and moving the caret |
 
-The toolbar shows how the active cell is formatted and changes the selection. The format painter
+The toolbar shows how the active cell is formatted and changes the selection. Its
+colours keep the ones used lately, and take any other as six digits. The format painter
 (the brush) gives the next cells selected the formats of these ones; Escape puts it down. A window
 too narrow for the whole toolbar leaves its last tools out; the menus have them all.
 

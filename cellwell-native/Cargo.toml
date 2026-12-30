@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 serde_json.workspace = true
 cellwell-core = { path = "../cellwell-core" }
+gridcraft-engine.workspace = true
 # The system clipboard and light or dark setting are the desktop's; a browser has its own.
 agg-gui = { workspace = true, features = ["clipboard", "system-theme"] }
 agg-gui-shell = { workspace = true }

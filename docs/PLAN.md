@@ -59,7 +59,8 @@ was seen working in the real window.
   coverage report; CI, including a clone on its own; a browser build checked early.
 - [x] **1. Files.** New, open, save, save as, close; a prompt for unsaved changes; a
   warning, before a file is replaced, of what the format cannot keep; recent files; settings kept
-  between runs.
+  between runs; copies of unsaved workbooks, offered after a crash; a warning before a file that
+  another program changed is replaced.
 - [x] **2. The grid by hand.** Resize and AutoFit rows and columns, fill handle, dragging cells,
   context menus, hiding, inserting and deleting; all of the engine's shortcuts; sheet tabs added,
   renamed, moved, coloured and hidden; status bar and zoom. *The cells in

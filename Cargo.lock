@@ -934,6 +934,7 @@ dependencies = [
  "agg-gui-shell",
  "cellwell-core",
  "chrono",
+ "gridcraft-engine",
  "open",
  "rfd",
  "serde_json",
