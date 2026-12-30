@@ -69,6 +69,44 @@ pub(crate) const COLS: &[&str] = &[
     "home.formatCells",
 ];
 
+pub(crate) const CHART: &[&str] = &[
+    "chart.set",
+    "chart.selectData",
+    "chart.changeType",
+    "chart.addElement",
+    "chart.changeColors",
+    LINE,
+    "chart.switchRowColumn",
+    "chart.move",
+    LINE,
+    "arrange.bringForward",
+    "arrange.sendBackward",
+    "object.setAnchorMode",
+    LINE,
+    "object.delete",
+];
+
+pub(crate) const PICTURE: &[&str] = &[
+    "arrange.bringForward",
+    "arrange.sendBackward",
+    "object.setAnchorMode",
+    LINE,
+    "object.delete",
+];
+
+pub(crate) const SHAPE: &[&str] = &[
+    "shape.setText",
+    "chart.shapeFill",
+    "chart.shapeOutline",
+    "arrange.rotate",
+    LINE,
+    "arrange.bringForward",
+    "arrange.sendBackward",
+    "object.setAnchorMode",
+    LINE,
+    "object.delete",
+];
+
 pub(crate) const SHEETS: &[&str] = &[
     "home.insertSheet",
     "home.deleteSheet",

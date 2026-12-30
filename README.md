@@ -46,6 +46,7 @@ A file can also be dropped on the window.
 | Drag, double-click a sheet tab | reorder, rename |
 | The button in a filtered header, or beside a cell with a list | choose the values to show, or the value |
 | The boxes beside the headers of grouped rows or columns | hide or show a group, or all of a level |
+| Click or drag a chart, picture or shape | select or move it; its handles resize it, a double-click opens its dialog |
 | Cmd/Ctrl + wheel | zoom |
 
 | In a formula | |
@@ -66,6 +67,10 @@ cells, clicking or dragging on the grid, on any sheet, fills the field.
 The Name Box, left of the formula, goes to an address or name typed in it, and names the selection
 when the name is new. The menus show the rest.
 
+A selected chart, picture or shape has its commands in the Chart Design and Format menus and on a right
+click. The arrows nudge it (Shift for ten times as far), Tab goes to the next one, Enter opens its
+dialog, Delete removes it and Escape lets go of it.
+
 View > Appearance makes the interface light, dark or the same as the system; the sheet stays white.
 That choice, the files opened lately and the engine's preferences are kept in `settings.json` in the
 system's folder for such things, under `Cellwell`.
@@ -75,8 +80,9 @@ many frames and prints their times. `cargo test --release` drives the whole app 
 
 ## Not drawn yet
 
-Charts, pictures, sparklines, hatched fills (shown as a blend), stacked text,
-comments and right-to-left sheets.
+Hatched fills (shown as a blend), stacked text, comments, slicers, form controls, equations and
+right-to-left sheets. Only one table or list on a sheet can be filtered at a time, which is the
+engine's limit.
 
 ## What agg-gui lacks for this
 

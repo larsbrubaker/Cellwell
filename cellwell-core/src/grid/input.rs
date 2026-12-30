@@ -14,6 +14,7 @@ use super::{Grid, y_down};
 use crate::commands::shortcuts;
 use crate::context;
 use crate::geometry::{cell_ref, pos as cell_pos};
+use crate::objects::hand::Held;
 
 /// What a held left button is doing.
 #[derive(Clone, Copy, Debug)]
@@ -29,6 +30,8 @@ pub(super) enum Drag {
     },
     VBar,
     HBar,
+    /// A chart, picture or shape.
+    Object(Held),
     /// A row's or column's far edge: from `start` to `end`, once it has `moved`.
     Size {
         rows: bool,
@@ -62,7 +65,7 @@ impl Drag {
             | Drag::Cols { pos }
             | Drag::Fill { pos, .. }
             | Drag::Move { pos, .. } => Some(pos),
-            Drag::VBar | Drag::HBar | Drag::Size { .. } => None,
+            Drag::VBar | Drag::HBar | Drag::Size { .. } | Drag::Object(_) => None,
         }
     }
 }
@@ -143,6 +146,9 @@ impl Grid {
                     self.drag,
                     Some(Drag::Cells { .. } | Drag::Rows { .. } | Drag::Cols { .. })
                 );
+                if let Some(Drag::Object(held)) = self.drag {
+                    self.drop_object(held);
+                }
                 self.let_go(*modifiers);
                 if chose && self.edit.is_none() && !self.book.borrow().picks() {
                     self.book.borrow_mut().paint_formats();
@@ -223,9 +229,16 @@ impl Grid {
             return EventResult::Consumed;
         }
         let down = y_down(pos, self.bounds.height);
+        if let Some(held) = self.object_at(down) {
+            self.book.borrow_mut().select_object(Some(held.object));
+            self.end_drag();
+            self.menu.open(held.menu(), pos);
+            return EventResult::Consumed;
+        }
         let Some(Some(hit)) = self.with_view(|v| v.hit(down)) else {
             return EventResult::Ignored;
         };
+        self.book.borrow_mut().select_object(None);
         let mut book = self.book.borrow_mut();
         let selection = book.selection();
         let has = |range: RangeRef| selection.ranges.iter().any(|r| r.union(&range) == *r);
@@ -308,6 +321,12 @@ impl Grid {
             }
             return EventResult::Consumed;
         }
+        if !picks && let Some(held) = self.object_at(pos) {
+            self.drag = self.take_object(held).map(Drag::Object);
+            self.book.borrow_mut().message = None;
+            return EventResult::Consumed;
+        }
+        self.book.borrow_mut().select_object(None);
         if !picks && let Some(button) = self.button_at(pos) {
             self.press_button(button);
             return EventResult::Consumed;
@@ -395,6 +414,10 @@ impl Grid {
                 *pos = down;
                 self.drag_selection();
             }
+            (Some(Drag::Object(held)), _) => {
+                held.to = down;
+                agg_gui::animation::request_draw();
+            }
             (Some(Drag::Fill { pos, .. } | Drag::Move { pos, .. }), _) => {
                 *pos = down;
                 agg_gui::animation::request_draw();
@@ -428,6 +451,11 @@ impl Grid {
                 let on_cells = self
                     .with_view(|v| v.cells().contains(down))
                     .unwrap_or(false);
+                let object = self.object_at(down).filter(|_| !on_bar);
+                if let Some(held) = object {
+                    set_cursor_icon(held.cursor());
+                    return EventResult::Ignored;
+                }
                 let button = !on_bar && self.button_at(down).is_some();
                 let grip = if on_bar { None } else { self.grip(down) };
                 set_cursor_icon(match grip {
@@ -551,6 +579,9 @@ impl Grid {
             }
             return self.shortcut(key, mods);
         }
+        if self.object_key(key, mods) {
+            return EventResult::Consumed;
+        }
         if self.button_key(key, mods) || self.shortcut(key, mods).is_consumed() {
             return EventResult::Consumed;
         }
@@ -600,7 +631,7 @@ impl Grid {
     }
 
     /// Runs the commands waiting for the grid, and shows where they left the active cell.
-    pub(super) fn run_pending(&mut self) {
+    pub(crate) fn run_pending(&mut self) {
         loop {
             let next = self.book.borrow_mut().pending.pop_front();
             let Some(invoke) = next else { break };

@@ -262,8 +262,11 @@ fn commands_that_run_alone_need_no_parameters() {
                 .collect(),
             _ => continue,
         };
-        // These ask for a file, which `files` sees to.
-        if spec.id.starts_with("file.") {
+        // These ask for a file, or are about the selected object; `files` and `objects` try them.
+        if ["file.", "object.", "arrange."]
+            .iter()
+            .any(|f| spec.id.starts_with(f))
+        {
             continue;
         }
         for params in given {

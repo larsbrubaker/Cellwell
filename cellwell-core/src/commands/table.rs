@@ -2,7 +2,9 @@
 //! report says so.
 
 use super::Reach::{self, Ask, Choices, Direct, Run, Show};
-use super::{forms_analysis as analysis, forms_data as form, forms_home as home};
+use super::{
+    forms_analysis as analysis, forms_data as form, forms_home as home, forms_objects as objects,
+};
 use crate::dialogs::manager::Things;
 
 /// Text and fill colours offered until the ribbon has its palette.
@@ -110,6 +112,41 @@ const AUTO_SUM: Reach = Choices(&[
     ("Count Numbers", r#"{"function":"COUNT"}"#),
     ("Max", r#"{"function":"MAX"}"#),
     ("Min", r#"{"function":"MIN"}"#),
+]);
+
+const CHARTS: Reach = Choices(&[
+    ("Column", r##"{"type":"column"}"##),
+    (
+        "Stacked Column",
+        r##"{"type":"column","subtype":"stacked"}"##,
+    ),
+    (
+        "100% Stacked Column",
+        r##"{"type":"column","subtype":"stacked100"}"##,
+    ),
+    ("Bar", r##"{"type":"bar"}"##),
+    ("Stacked Bar", r##"{"type":"bar","subtype":"stacked"}"##),
+    ("Line", r##"{"type":"line"}"##),
+    (
+        "Line with Markers",
+        r##"{"type":"line","subtype":"markers"}"##,
+    ),
+    ("Pie", r##"{"type":"pie"}"##),
+    ("Doughnut", r##"{"type":"doughnut"}"##),
+    ("Area", r##"{"type":"area"}"##),
+    ("Stacked Area", r##"{"type":"area","subtype":"stacked"}"##),
+    ("Scatter", r##"{"type":"scatter"}"##),
+    ("Bubble", r##"{"type":"bubble"}"##),
+    ("Radar", r##"{"type":"radar"}"##),
+    ("Column and Line", r##"{"type":"combo"}"##),
+    ("Histogram", r##"{"type":"histogram"}"##),
+    ("Pareto", r##"{"type":"pareto"}"##),
+    ("Waterfall", r##"{"type":"waterfall"}"##),
+    ("Funnel", r##"{"type":"funnel"}"##),
+    ("Treemap", r##"{"type":"treemap"}"##),
+    ("Sunburst", r##"{"type":"sunburst"}"##),
+    ("Box and Whisker", r##"{"type":"boxWhisker"}"##),
+    ("Stock", r##"{"type":"stock"}"##),
 ]);
 
 /// How a person reaches a command; `None` when Cellwell cannot do it yet.
@@ -349,6 +386,93 @@ pub fn reach(id: &str) -> Option<Reach> {
         | "view.showZeros"
         | "view.zoom100" => Run,
         "view.zoom" => Ask(&form::ZOOM),
+
+        // Charts, pictures and shapes.
+        "insert.chart" | "chart.changeType" => CHARTS,
+        "insert.recommendedCharts"
+        | "chart.switchRowColumn"
+        | "chart.delete"
+        | "insert.textBox" => Run,
+        "insert.chartRecommendations" => Direct("Recommended Charts"),
+        "insert.picture" | "data.fromTextCsv" => Run,
+        "insert.sparkline" => Ask(&objects::SPARKLINE),
+        "insert.shape" => Choices(&[
+            ("Rectangle", r##"{"kind":"rectangle"}"##),
+            ("Rounded Rectangle", r##"{"kind":"roundedRectangle"}"##),
+            ("Ellipse", r##"{"kind":"ellipse"}"##),
+            ("Triangle", r##"{"kind":"triangle"}"##),
+            ("Line", r##"{"kind":"line"}"##),
+            ("Arrow", r##"{"kind":"arrow"}"##),
+        ]),
+        "insert.wordArt" => Choices(&[
+            ("Classic", r##"{"style":"Classic","text":"Your text"}"##),
+            ("Midnight", r##"{"style":"Midnight","text":"Your text"}"##),
+            ("Sunrise", r##"{"style":"Sunrise","text":"Your text"}"##),
+            ("Lagoon", r##"{"style":"Lagoon","text":"Your text"}"##),
+            ("Ember", r##"{"style":"Ember","text":"Your text"}"##),
+            (
+                "Mint Outline",
+                r##"{"style":"Mint Outline","text":"Your text"}"##,
+            ),
+            ("Ink Stamp", r##"{"style":"Ink Stamp","text":"Your text"}"##),
+            ("Orchid", r##"{"style":"Orchid","text":"Your text"}"##),
+            ("Graphite", r##"{"style":"Graphite","text":"Your text"}"##),
+            ("Lime Pop", r##"{"style":"Lime Pop","text":"Your text"}"##),
+        ]),
+        "chart.set" => Ask(&objects::CHART),
+        "chart.selectData" => Ask(&objects::CHART_DATA),
+        "chart.move" => Ask(&objects::CHART_MOVE),
+        "chart.formatSelection" => Ask(&objects::SERIES_COLOR),
+        "chart.quickLayout" => Choices(&[
+            ("Layout 1", r##"{"layout":1}"##),
+            ("Layout 2", r##"{"layout":2}"##),
+            ("Layout 3", r##"{"layout":3}"##),
+            ("Layout 4", r##"{"layout":4}"##),
+            ("Layout 5", r##"{"layout":5}"##),
+            ("Layout 6", r##"{"layout":6}"##),
+        ]),
+        "chart.addElement" => Choices(&[
+            (
+                "Trendline\u{2026}",
+                r##"{"element":"trendline","ask":true}"##,
+            ),
+            ("No Trendline", r##"{"element":"trendline","on":false}"##),
+            ("Smooth Lines", r##"{"element":"smooth","on":true}"##),
+            ("Straight Lines", r##"{"element":"smooth","on":false}"##),
+            ("Data Labels", r##"{"element":"dataLabels","on":true}"##),
+            ("No Data Labels", r##"{"element":"dataLabels","on":false}"##),
+            ("Gridlines", r##"{"element":"gridlines","on":true}"##),
+            ("No Gridlines", r##"{"element":"gridlines","on":false}"##),
+        ]),
+        "chart.changeColors" => Choices(&[
+            ("Colorful", r##"{"palette":"colorful"}"##),
+            ("One Color", r##"{"palette":"monochrome"}"##),
+            ("Accent 1", r##"{"palette":"accent1"}"##),
+            ("Accent 2", r##"{"palette":"accent2"}"##),
+            ("Accent 3", r##"{"palette":"accent3"}"##),
+            ("Accent 4", r##"{"palette":"accent4"}"##),
+            ("Accent 5", r##"{"palette":"accent5"}"##),
+            ("Accent 6", r##"{"palette":"accent6"}"##),
+        ]),
+        "chart.shapeFill" => colors!("No Fill", "none"),
+        "chart.shapeOutline" => colors!("Automatic", "auto"),
+        "shape.setText" => Ask(&objects::SHAPE_TEXT),
+        "object.move" => Direct("dragging it, or the arrow keys"),
+        "object.delete" => Run,
+        "object.setAnchorMode" => Choices(&[
+            ("Move and Size with Cells", r##"{"mode":"moveAndSize"}"##),
+            ("Move but Don't Size", r##"{"mode":"moveOnly"}"##),
+            ("Stay in Place", r##"{"mode":"absolute"}"##),
+        ]),
+        "arrange.bringForward" => Choices(&[
+            ("One Step", r##"{"toFront":false}"##),
+            ("To the Front", r##"{"toFront":true}"##),
+        ]),
+        "arrange.sendBackward" => Choices(&[
+            ("One Step", r##"{"toBack":false}"##),
+            ("To the Back", r##"{"toBack":true}"##),
+        ]),
+        "arrange.rotate" => Run,
 
         // Page layout: kept in the file and used by the PDF export.
         "pageLayout.printGridlines" | "pageLayout.printHeadings" | "pageLayout.printArea" => Run,

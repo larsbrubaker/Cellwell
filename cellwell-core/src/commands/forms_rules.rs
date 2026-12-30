@@ -267,7 +267,7 @@ fn finish(mut params: Json) -> Json {
 }
 
 /// A colour as commands take it.
-fn hex(json: &Json) -> Json {
+pub(super) fn hex(json: &Json) -> Json {
     match serde_json::from_value(json.clone()) {
         Ok(Color::Rgb(rgb)) => json!(format!("#{rgb:06X}")),
         Ok(Color::Theme(theme, tint)) => json!({"theme": theme, "tint": tint}),

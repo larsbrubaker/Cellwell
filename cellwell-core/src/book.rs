@@ -63,6 +63,8 @@ pub struct Book {
     pub arrows: Vec<crate::trace::Arrow>,
     /// The room the grid has for cells.
     pub(crate) room: (f64, f64),
+    /// The chart, picture or shape that is selected, if one is; see [`Book::object`].
+    pub(crate) object: Option<gridcraft_engine::model::ObjRef>,
     /// The person chose to leave, and nothing is left to save.
     pub quit: bool,
     /// Workbooks whose file may be replaced: Cellwell wrote it, or the person agreed.
@@ -98,6 +100,7 @@ impl Book {
             dialog: None,
             dialog_version: 0,
             under: None,
+            object: None,
             arrows: Vec::new(),
             room: (800.0, 600.0),
             file_ask: None,
@@ -250,7 +253,7 @@ impl Book {
 
     /// Carries out a command a person picked. One that needs to know more opens its dialog.
     pub fn invoke(&mut self, invoke: Invoke) {
-        let Invoke { id, params } = invoke;
+        let Invoke { id, mut params } = invoke;
         if let Some(spec) = gridcraft_engine::find_command(&id)
             && let Err(why) = (spec.enabled)(&self.session)
         {
@@ -264,6 +267,7 @@ impl Book {
             return;
         }
         let nothing_given = params.as_object().is_none_or(serde_json::Map::is_empty);
+        self.about_object(&id, &mut params);
         match reach(&id) {
             Some(Reach::Ask(form)) if nothing_given => {
                 let initial = (form.initial)(self);
@@ -280,6 +284,11 @@ impl Book {
                 let name = |n: &Json| n.as_str().or(n["name"].as_str()).map(str::to_string);
                 let recent = names.into_iter().flatten().filter_map(name).collect();
                 self.show(Dialog::Functions(OpenFunctions::of(category, recent)));
+            }
+            _ if id == "chart.addElement" && params.get("ask").is_some() => {
+                let form = &crate::commands::forms_objects::TRENDLINE;
+                let initial = (form.initial)(self);
+                self.show(Dialog::Form(OpenForm::new(form, &initial)));
             }
             _ if id == "home.conditionalFormat" && params.get("new").is_some() => {
                 let form = &crate::commands::forms_rules::NEW;
@@ -308,7 +317,12 @@ impl Book {
                 self.painting = !self.painting && self.run(&id, params).is_some();
             }
             _ => {
-                self.run(&id, params);
+                let made = self.run(&id, params);
+                if id.starts_with("insert.")
+                    && let Some(made) = made
+                {
+                    self.select_made(&made);
+                }
             }
         }
     }
@@ -573,6 +587,7 @@ impl Book {
 
     /// Replaces the selection, growing it over any merged cell it cuts.
     pub fn select(&mut self, mut selection: Selection) {
+        self.object = None;
         if let Some(d) = self.session.active_mut() {
             if let Some(sheet) = d.wb.active() {
                 selection.expand_merges(sheet);

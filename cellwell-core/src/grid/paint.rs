@@ -17,6 +17,7 @@ use super::input::Drag;
 use super::{ACCENT, Grid, HEADER_FONT_SIZE};
 use crate::geometry::{View, block, col_name, pos};
 use crate::look::{CellText, Look};
+use crate::objects::paint as objects;
 use crate::strips::Ink;
 
 const GRIDLINE: Color = Color::from_rgb8(0xe1, 0xe4, 0xe8);
@@ -141,12 +142,20 @@ impl Grid {
         let book = Rc::clone(&self.book);
         let book = book.borrow();
         let mut looks = std::mem::take(&mut self.looks);
+        let mut drawn = std::mem::take(&mut self.drawn);
         if let (Some(view), Some(wb), Some(sheet)) = (self.view(), book.workbook(), book.sheet()) {
             let mut p = Painter {
                 ctx,
                 height: view.height,
             };
             p.fill(view.cells(), Color::white());
+            let scene = objects::Scene {
+                view: &view,
+                wb,
+                sheet,
+                key: book.key(),
+                fonts: &self.fonts,
+            };
             for pane in view.panes() {
                 p.clipped(pane.clip, |p| {
                     if sheet.show_gridlines {
@@ -168,10 +177,14 @@ impl Grid {
                     for s in &shown {
                         borders(p, s);
                     }
-                    paint_selection(p, &view, sheet, &book.selection());
+                    objects::sparklines(p.ctx, &scene, &mut drawn, &pane);
+                    if book.object().is_none() {
+                        paint_selection(p, &view, sheet, &book.selection());
+                    }
                 });
             }
             if self.edit.is_none()
+                && book.object().is_none()
                 && let [range] = book.selection().ranges.as_slice()
                 && let Some(at) = super::hand::handle_at(&view, *range)
             {
@@ -180,7 +193,17 @@ impl Grid {
                 p.fill(square(HANDLE), ACCENT);
             }
             self.paint_buttons(&mut p, &view, sheet);
+            for pane in view.panes() {
+                p.clipped(pane.clip, |p| {
+                    objects::objects(p.ctx, &scene, &mut drawn, &pane)
+                });
+            }
             freeze_lines(&mut p, &view);
+            let held = match self.drag {
+                Some(Drag::Object(held)) => Some(held),
+                _ => None,
+            };
+            self.paint_held(p.ctx, held);
             self.paint_references(&mut p);
             if !book.arrows.is_empty() {
                 p.clipped(view.cells(), |p| crate::trace::paint(p.ctx, &view, &book));
@@ -195,6 +218,7 @@ impl Grid {
             }
         }
         self.looks = looks;
+        self.drawn = drawn;
     }
 
     /// Where a drag would leave things: the new edge of a line, or the outline of the cells.

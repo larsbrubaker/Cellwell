@@ -323,7 +323,7 @@ fn text_of(
 }
 
 /// Breaks text at spaces to fit `room`, and inside a word only when the word alone is too wide.
-fn wrap(text: &str, room: f64, measure: impl Fn(&str) -> f64) -> Vec<Line> {
+pub(crate) fn wrap(text: &str, room: f64, measure: impl Fn(&str) -> f64) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut push = |text: &str| {
         let text = text.trim_end();

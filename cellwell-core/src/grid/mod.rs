@@ -47,8 +47,10 @@ pub struct Grid {
     bounds: Rect,
     /// The editor, while a cell is being edited.
     children: Vec<Box<dyn Widget>>,
-    book: SharedBook,
+    pub(crate) book: SharedBook,
     fonts: Arc<FontBook>,
+    /// What the charts and pictures look like.
+    drawn: crate::objects::paint::Drawn,
     lines: Option<(SheetKey, f64, Lines)>,
     looks: LookCache,
     /// Scrolled distance in logical pixels. Kept unrounded, so slow trackpad scrolling adds up;
@@ -84,6 +86,7 @@ impl Grid {
             fonts,
             lines: None,
             looks: LookCache::default(),
+            drawn: crate::objects::paint::Drawn::default(),
             scroll: (0.0, 0.0),
             scrolls: std::collections::HashMap::new(),
             v_bar: bar(),
@@ -94,7 +97,7 @@ impl Grid {
     }
 
     /// Brings what is derived from the sheet up to date. Every entry point calls this first.
-    fn sync(&mut self) {
+    pub(crate) fn sync(&mut self) {
         let book = self.book.borrow();
         let Some(sheet) = book.sheet() else { return };
         let key = book.key();
@@ -117,7 +120,7 @@ impl Grid {
     }
 
     /// The geometry of the current frame; `None` without a workbook.
-    fn view(&self) -> Option<View<'_>> {
+    pub(crate) fn view(&self) -> Option<View<'_>> {
         let lines = &self.lines.as_ref()?.2;
         let scale = agg_gui::device_scale::device_scale().max(0.5);
         let snap = |v: f64| (v * scale).round() / scale;

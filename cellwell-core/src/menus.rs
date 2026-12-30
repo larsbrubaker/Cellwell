@@ -5,7 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::widgets::menu::{MenuBar, MenuEntry, MenuItem, MenuWidth, TopMenu};
-use agg_gui::{Font, HAnchor};
+use agg_gui::{Font, HAnchor, Rebuilder, Widget};
+use gridcraft_engine::model::ObjKind;
 use serde_json::json;
 
 use crate::book::{Book, SharedBook};
@@ -23,7 +24,7 @@ const ALSO: &[(&str, &str)] = &[
     ("Edit", "edit.goTo"),
 ];
 
-/// The menus always in the bar, in order. The rest appear when the engine enables them.
+/// The menus always in the bar, in order. The rest appear for what is selected.
 const ALWAYS: &[&str] = &[
     "File",
     "Edit",
@@ -35,7 +36,23 @@ const ALWAYS: &[&str] = &[
     "Review",
     "View",
 ];
-const SOMETIMES: &[&str] = &["Table", "Table Design"];
+const SOMETIMES: &[&str] = &["Table", "Table Design", "Chart Design", "Format"];
+
+/// Whether a menu that is not always there is of use now.
+fn fits(book: &Book, name: &str) -> bool {
+    let Some(sheet) = book.sheet() else {
+        return false;
+    };
+    let object = book.object().map(|o| o.kind);
+    match name {
+        "Chart Design" => object == Some(ObjKind::Chart),
+        "Format" => object.is_some(),
+        _ => {
+            let cell = book.selection().active;
+            object.is_none() && sheet.tables.iter().any(|t| t.range.contains(cell))
+        }
+    }
+}
 
 /// One command as a menu row. A command that is off is greyed and says why.
 pub(crate) fn row(book: &Book, id: &'static str) -> Option<MenuEntry> {
@@ -174,13 +191,35 @@ fn appearance(book: &Book) -> MenuEntry {
 }
 
 /// The bar across the top of the window.
-pub fn bar(book: &SharedBook, font: Arc<Font>) -> MenuBar {
-    let menus = ALWAYS
+pub fn bar(book: &SharedBook, font: Arc<Font>) -> impl Widget + use<> {
+    let (watched, shown) = (Rc::clone(book), Rc::clone(book));
+    Rebuilder::new(
+        move || {
+            // One bit for each menu that comes and goes.
+            let book = watched.borrow();
+            let bits = SOMETIMES.iter().enumerate();
+            bits.map(|(i, name)| u64::from(fits(&book, name)) << i)
+                .sum()
+        },
+        move || {
+            let names: Vec<&'static str> = {
+                let book = shown.borrow();
+                let some = SOMETIMES.iter().filter(|name| fits(&book, name));
+                ALWAYS.iter().chain(some).copied().collect()
+            };
+            Box::new(bar_of(&shown, Arc::clone(&font), &names))
+        },
+    )
+    .with_h_anchor(HAnchor::STRETCH)
+}
+
+fn bar_of(book: &SharedBook, font: Arc<Font>, names: &[&'static str]) -> MenuBar {
+    let menus = names
         .iter()
-        .chain(SOMETIMES)
+        .copied()
         .map(|name| {
             let book = Rc::clone(book);
-            TopMenu::new(*name, Vec::new())
+            TopMenu::new(name, Vec::new())
                 .with_items_provider(move || entries(&book.borrow(), name))
         })
         .collect();

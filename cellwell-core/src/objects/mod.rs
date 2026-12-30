@@ -1,0 +1,177 @@
+//! Charts, pictures and shapes: what floats over the cells. The engine keeps them, places them
+//! and works out what a chart looks like; this draws them and lets the pointer take hold of them.
+//!
+//! - this file: where they are on screen, and the one that is selected.
+//! - [`prims`]: draws what the engine made of a chart.
+//! - [`paint`]: draws the objects themselves.
+//! - [`hand`]: selecting, moving and resizing them.
+
+pub(crate) mod hand;
+pub(crate) mod paint;
+mod prims;
+
+use agg_gui::grid::{Area, LineSizes, Pane};
+use gridcraft_engine::model::{Anchor, ObjKind, ObjRef, ShapeKind, Sheet};
+use serde_json::{Value as Json, json};
+
+use crate::Book;
+use crate::geometry::View;
+
+/// A sheet's own coordinates on screen: where its top left corner would be.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Origin {
+    x: f64,
+    y: f64,
+    zoom: f64,
+}
+
+impl Origin {
+    /// Of one part of the grid: the frozen ones do not scroll.
+    pub fn of(view: &View<'_>, pane: &Pane) -> Self {
+        let (row, col) = (pane.rows.start, pane.cols.start);
+        Self {
+            x: view.col_span(col).0 - view.cols.start(col) * view.zoom,
+            y: view.row_span(row).0 - view.rows.start(row) * view.zoom,
+            zoom: view.zoom,
+        }
+    }
+
+    /// Where an object is on screen.
+    pub fn area(&self, view: &View<'_>, anchor: &Anchor) -> Area {
+        let left = view.cols.start(anchor.cell.col as usize) + f64::from(anchor.dx);
+        let top = view.rows.start(anchor.cell.row as usize) + f64::from(anchor.dy);
+        let left = (self.x + left * self.zoom).round();
+        let top = (self.y + top * self.zoom).round();
+        let size = |s: f32| f64::from(s.max(0.0)) * self.zoom;
+        Area::new(
+            left,
+            top,
+            left + size(anchor.width),
+            top + size(anchor.height),
+        )
+    }
+
+    /// The other way: the parameters that put an object at a place on screen.
+    fn place(&self, view: &View<'_>, area: Area) -> Json {
+        let mut params = place_at(
+            view,
+            (area.left - self.x) / self.zoom,
+            (area.top - self.y) / self.zoom,
+        );
+        params["width"] = json!(tenths(area.width() / self.zoom));
+        params["height"] = json!(tenths(area.height() / self.zoom));
+        params
+    }
+}
+
+/// Tenths of a unit are finer than anyone can point.
+fn tenths(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
+}
+
+/// The parameters that put an object's corner at a place on the sheet.
+fn place_at(view: &View<'_>, x: f64, y: f64) -> Json {
+    let (x, y) = (x.max(0.0), y.max(0.0));
+    let col = view.cols.at(x).unwrap_or(0);
+    let row = view.rows.at(y).unwrap_or(0);
+    let cell = crate::geometry::cell_ref(agg_gui::grid::CellPos::new(row, col));
+    json!({
+        "at": cell.a1(),
+        "dx": tenths(x - view.cols.start(col)),
+        "dy": tenths(y - view.rows.start(row)),
+    })
+}
+
+/// The objects of a sheet, those behind first.
+pub(crate) fn all(sheet: &Sheet) -> Vec<(ObjRef, Anchor)> {
+    let images = sheet
+        .images
+        .iter()
+        .map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor));
+    let shapes = sheet
+        .shapes
+        .iter()
+        .map(|o| (ObjRef::new(ObjKind::Shape, o.id), o.anchor));
+    let charts = sheet
+        .charts
+        .iter()
+        .map(|o| (ObjRef::new(ObjKind::Chart, o.id), o.anchor));
+    images.chain(shapes).chain(charts).collect()
+}
+
+impl Book {
+    /// The selected chart, picture or shape, while it is on the sheet shown.
+    pub fn object(&self) -> Option<ObjRef> {
+        self.object.filter(|o| {
+            let there = self.sheet().map(|s| s.has_object(*o));
+            there == Some(true)
+        })
+    }
+
+    pub fn select_object(&mut self, object: Option<ObjRef>) {
+        if self.object != object {
+            self.object = object;
+            agg_gui::animation::request_draw();
+        }
+    }
+
+    /// The selected chart, or the only one on the sheet.
+    pub(crate) fn chart(&self) -> Option<u32> {
+        match self.object() {
+            Some(o) if o.kind == ObjKind::Chart => Some(o.id),
+            Some(_) => None,
+            None => match self.sheet()?.charts.as_slice() {
+                [only] => Some(only.id),
+                _ => None,
+            },
+        }
+    }
+
+    /// Fills in which object a command is about. Commands about charts and objects name theirs.
+    pub(crate) fn about_object(&self, id: &str, params: &mut Json) {
+        if !params.is_object() {
+            *params = json!({});
+        }
+        let shape = matches!(id, "chart.shapeFill" | "chart.shapeOutline");
+        if let Some(o) = self.object()
+            && (id.starts_with("object.")
+                || id.starts_with("arrange.")
+                || id == "shape.setText"
+                || shape && o.kind != ObjKind::Chart)
+        {
+            if params.get("id").is_none() && params.get("ids").is_none() {
+                params["kind"] = json!(o.kind.name());
+                params["id"] = json!(o.id);
+            }
+        } else if id.starts_with("chart.")
+            && params.get("chart").is_none()
+            && let Some(chart) = self.chart()
+        {
+            params["chart"] = json!(chart);
+        }
+    }
+
+    /// Selects what a command has just put on the sheet, going by the id it answered with.
+    pub(crate) fn select_made(&mut self, made: &Json) {
+        let kinds = [
+            ("chart", ObjKind::Chart),
+            ("image", ObjKind::Image),
+            ("picture", ObjKind::Image),
+            ("shape", ObjKind::Shape),
+        ];
+        let object = kinds.into_iter().find_map(|(key, kind)| {
+            let id = u32::try_from(made[key].as_u64()?).ok()?;
+            Some(ObjRef::new(kind, id))
+        });
+        if let Some(object) = object {
+            self.select_object(Some(object));
+        }
+    }
+
+    /// Whether the selected object has text to edit.
+    pub(crate) fn object_text(&self) -> Option<String> {
+        let o = self.object().filter(|o| o.kind == ObjKind::Shape)?;
+        let shape = self.sheet()?.shapes.iter().find(|s| s.id == o.id)?;
+        (shape.kind == ShapeKind::TextBox).then(|| shape.text.clone())
+    }
+}

@@ -32,11 +32,25 @@ pub enum FileAsk {
         name: String,
         then: Then,
     },
+    /// The file a command brings into the workbook.
+    Import {
+        command: String,
+    },
     /// Where a command writes its copy, offering this name.
     Export {
         command: String,
         name: String,
     },
+}
+
+impl FileAsk {
+    /// The files an import takes: what they are called, and their extensions.
+    pub fn kinds(command: &str) -> (&'static str, &'static [&'static str]) {
+        match command {
+            "insert.picture" => ("Pictures", &["png", "jpg", "jpeg"]),
+            _ => ("Text files", &["csv", "tsv", "txt", "json"]),
+        }
+    }
 }
 
 /// Says what replacing another program's file risks. GridCraft is young, and what it does not
@@ -79,6 +93,9 @@ impl Book {
             "file.save" => self.save(Then::Nothing),
             "file.saveAs" => self.ask_where(Then::Nothing),
             "file.close" => self.close(),
+            "insert.picture" | "data.fromTextCsv" => {
+                self.file_ask = Some(FileAsk::Import { command: id.into() });
+            }
             "file.exportCsv" => self.ask_export(id, "csv"),
             "file.exportHtml" => self.ask_export(id, "html"),
             "file.exportPdf" => self.ask_export(id, "pdf"),
@@ -246,6 +263,11 @@ impl Book {
                         path: text,
                         then,
                     });
+                }
+            }
+            FileAsk::Import { command } => {
+                if let Some(made) = self.run(&command, json!({"path": text})) {
+                    self.select_made(&made);
                 }
             }
             FileAsk::Export { command, .. } => {

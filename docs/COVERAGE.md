@@ -2,7 +2,7 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**200 of the 295 commands that have a place in the menus can be reached in Cellwell (67%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**222 of the 295 commands that have a place in the menus can be reached in Cellwell (75%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
@@ -10,21 +10,21 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Window | 0 | 3 |
 | Edit | 3 | 3 |
 | Home | 85 | 89 |
-| Insert | 5 | 21 |
+| Insert | 12 | 21 |
 | Table | 9 | 10 |
-| Chart Design | 0 | 8 |
+| Chart Design | 8 | 8 |
 | Review | 12 | 17 |
-| Data | 26 | 30 |
+| Data | 27 | 30 |
 | Formulas | 27 | 28 |
 | View | 9 | 23 |
-| Page Layout | 13 | 22 |
-| Format | 0 | 3 |
+| Page Layout | 16 | 22 |
+| Format | 3 | 3 |
 | Table Design | 2 | 3 |
 | Automate | 0 | 4 |
 | Draw | 0 | 4 |
 | PivotTable Analyze | 0 | 9 |
 | PivotTable Design | 0 | 5 |
-| Not in a menu | 34 | 103 |
+| Not in a menu | 40 | 103 |
 
 ## File
 
@@ -159,13 +159,13 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Command | Id | How |
 | --- | --- | --- |
 | Table | `insert.table` | menu, Ctrl+T |
-| Insert Chart | `insert.chart` | **not yet** |
-| Recommended Charts | `insert.recommendedCharts` | **not yet** |
-| Sparklines | `insert.sparkline` | **not yet** |
-| Picture | `insert.picture` | **not yet** |
-| Shapes | `insert.shape` | **not yet** |
+| Insert Chart | `insert.chart` | menu, choices |
+| Recommended Charts | `insert.recommendedCharts` | menu |
+| Sparklines | `insert.sparkline` | menu, dialog |
+| Picture | `insert.picture` | menu |
+| Shapes | `insert.shape` | menu, choices |
 | Icons | `insert.icons` | **not yet** |
-| Text Box | `insert.textBox` | **not yet** |
+| Text Box | `insert.textBox` | menu |
 | Link | `insert.link` | menu, dialog, Ctrl+K |
 | Symbol | `insert.symbol` | menu, dialog |
 | Button | `insert.button` | **not yet** |
@@ -174,7 +174,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Equation | `insert.equation` | **not yet** |
 | Header & Footer | `pageLayout.headerFooter` | menu, dialog |
 | Checkbox | `insert.checkbox` | menu |
-| WordArt | `insert.wordArt` | **not yet** |
+| WordArt | `insert.wordArt` | menu, choices |
 | PivotTable | `insert.pivotTable` | **not yet** |
 | Recommended PivotTables | `insert.recommendedPivotTables` | **not yet** |
 | PivotChart | `insert.pivotChart` | **not yet** |
@@ -199,14 +199,14 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 
 | Command | Id | How |
 | --- | --- | --- |
-| Chart Properties | `chart.set` | **not yet** |
-| Switch Row/Column | `chart.switchRowColumn` | **not yet** |
-| Add Chart Element | `chart.addElement` | **not yet** |
-| Quick Layout | `chart.quickLayout` | **not yet** |
-| Change Colors | `chart.changeColors` | **not yet** |
-| Select Data… | `chart.selectData` | **not yet** |
-| Change Chart Type… | `chart.changeType` | **not yet** |
-| Move Chart… | `chart.move` | **not yet** |
+| Chart Properties | `chart.set` | menu, dialog |
+| Switch Row/Column | `chart.switchRowColumn` | menu |
+| Add Chart Element | `chart.addElement` | menu, choices |
+| Quick Layout | `chart.quickLayout` | menu, choices |
+| Change Colors | `chart.changeColors` | menu, choices |
+| Select Data… | `chart.selectData` | menu, dialog |
+| Change Chart Type… | `chart.changeType` | menu, choices |
+| Move Chart… | `chart.move` | menu, dialog |
 
 ## Review
 
@@ -251,7 +251,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Outline Settings | `data.outlineSettings` | menu, dialog |
 | Subtotal | `data.subtotal` | menu, dialog |
 | Flash Fill | `data.flashFill` | menu |
-| From Text/CSV | `data.fromTextCsv` | **not yet** |
+| From Text/CSV | `data.fromTextCsv` | menu |
 | Get Data | `data.getData` | **not yet** |
 | From Table/Range | `data.fromTableRange` | menu |
 | Queries & Connections | `data.queriesConnections` | **not yet** |
@@ -341,12 +341,12 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Print Headings | `pageLayout.printHeadings` | menu |
 | Breaks | `pageLayout.breaks` | menu, choices |
 | Themes | `pageLayout.theme` | menu, choices |
-| Bring Forward | `arrange.bringForward` | **not yet** |
-| Send Backward | `arrange.sendBackward` | **not yet** |
+| Bring Forward | `arrange.bringForward` | menu, choices |
+| Send Backward | `arrange.sendBackward` | menu, choices |
 | Selection Pane | `arrange.selectionPane` | **not yet** |
 | Align | `arrange.align` | **not yet** |
 | Group | `arrange.group` | **not yet** |
-| Rotate | `arrange.rotate` | **not yet** |
+| Rotate | `arrange.rotate` | menu |
 | Colors | `pageLayout.themeColors` | menu, choices |
 | Fonts | `pageLayout.themeFonts` | menu, dialog |
 | Effects | `pageLayout.themeEffects` | **not yet** |
@@ -357,9 +357,9 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 
 | Command | Id | How |
 | --- | --- | --- |
-| Format Selection | `chart.formatSelection` | **not yet** |
-| Shape Fill | `chart.shapeFill` | **not yet** |
-| Shape Outline | `chart.shapeOutline` | **not yet** |
+| Format Selection | `chart.formatSelection` | menu, dialog |
+| Shape Fill | `chart.shapeFill` | menu, choices |
+| Shape Outline | `chart.shapeOutline` | menu, choices |
 
 ## Table Design
 
@@ -437,12 +437,12 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Next Sheet | `sheet.next` | Ctrl+PageDown |
 | Previous Sheet | `sheet.previous` | Ctrl+PageUp |
 | Totals Function | `table.totalFunction` | dialog |
-| Chart Recommendations | `insert.chartRecommendations` | **not yet** |
-| Delete Chart | `chart.delete` | **not yet** |
-| Edit Text Box | `shape.setText` | **not yet** |
-| Delete Object | `object.delete` | **not yet** |
-| Move Object | `object.move` | **not yet** |
-| Object Properties | `object.setAnchorMode` | **not yet** |
+| Chart Recommendations | `insert.chartRecommendations` | Recommended Charts |
+| Delete Chart | `chart.delete` |  |
+| Edit Text Box | `shape.setText` | dialog |
+| Delete Object | `object.delete` |  |
+| Move Object | `object.move` | dragging it, or the arrow keys |
+| Object Properties | `object.setAnchorMode` | choices |
 | Open Hyperlink | `link.open` | **not yet** |
 | Reply | `review.replyComment` | dialog |
 | Resolve Thread | `review.resolveComment` | **not yet** |
