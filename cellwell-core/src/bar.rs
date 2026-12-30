@@ -139,7 +139,7 @@ impl FormulaStrip {
                 let spilled = book.spilled_formula(cell);
                 let color = if spilled.is_some() { DIM } else { TEXT };
                 Shown {
-                    text: line(&spilled.unwrap_or_else(|| book.edit_text(cell)), SHOWN),
+                    text: line(&spilled.unwrap_or_else(|| book.bar_text(cell)), SHOWN),
                     color: color.now(),
                     caret: None,
                 }

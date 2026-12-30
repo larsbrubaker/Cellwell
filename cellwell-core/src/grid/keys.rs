@@ -83,7 +83,10 @@ impl Grid {
                 let row = if cmd { end.row } else { self.moving_end().row };
                 self.go_to(CellRef::new(row, end.col), mods);
             }
-            Key::Enter => self.step(if mods.shift { -1 } else { 1 }, 0),
+            Key::Enter => {
+                let (dr, dc) = self.book.borrow().enter_step(mods.shift);
+                self.step(dr, dc);
+            }
             Key::Tab => self.step(0, if mods.shift { -1 } else { 1 }),
             Key::Char(c) if !cmd && !c.is_control() => {
                 self.begin_edit(Some(&c.to_string()));

@@ -40,6 +40,7 @@ mod strips;
 pub mod tabs;
 pub mod toolbar;
 pub mod trace;
+mod typed;
 mod validity;
 
 use std::cell::RefCell;
@@ -51,6 +52,11 @@ use agg_gui::{App, FlexColumn, Stack};
 pub use book::{Book, SharedBook};
 pub use fonts::FontBook;
 pub use grid::Grid;
+
+/// The region that writes numbers and dates as a system set to this language does (`de-DE`).
+pub fn region(tag: &str) -> &'static gridcraft_engine::core::Region {
+    gridcraft_engine::core::region::lookup(tag)
+}
 
 /// Builds the whole interface over `book`, with the keyboard in the grid.
 pub fn build_app(book: SharedBook, fonts: Arc<FontBook>) -> App {

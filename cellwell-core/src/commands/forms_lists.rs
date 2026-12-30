@@ -214,3 +214,51 @@ pub static REGION: Form = Form {
     initial: |book| json!({"region": book.session.prefs.region}),
     ..PLAIN
 };
+
+pub static OPTIONS: Form = Form {
+    title: "Editing Options",
+    fields: &[
+        field(
+            "enterDirection",
+            "Enter goes",
+            Kind::Choice(&[
+                ("Down", "down"),
+                ("Right", "right"),
+                ("Up", "up"),
+                ("Left", "left"),
+                ("Nowhere", "none"),
+            ]),
+        ),
+        field("autocomplete", "Complete words from their column", CHECK),
+        field("userName", "Name on notes and workbooks", TEXT),
+        field("sheetsInNewWorkbook", "Sheets in a new workbook", NUMBER),
+    ],
+    initial: |book| {
+        let prefs = &book.session.prefs;
+        json!({
+            "enterDirection": prefs.enter_direction,
+            "autocomplete": prefs.autocomplete,
+            "userName": prefs.user_name,
+            "sheetsInNewWorkbook": prefs.sheets_in_new_workbook,
+        })
+    },
+    run: Some(|book, params| {
+        let sheets = params["sheetsInNewWorkbook"].as_u64();
+        let sheets = sheets
+            .filter(|n| (1..=255).contains(n))
+            .ok_or("A new workbook has from 1 to 255 sheets.")?;
+        let prefs = &mut book.session.prefs;
+        if let Some(way) = params["enterDirection"].as_str() {
+            prefs.enter_direction = way.into();
+        }
+        prefs.autocomplete = params["autocomplete"] == true;
+        prefs.user_name = params["userName"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .into();
+        prefs.sheets_in_new_workbook = sheets as usize;
+        Ok(Json::Null)
+    }),
+    ..PLAIN
+};

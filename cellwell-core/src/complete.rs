@@ -37,6 +37,9 @@ fn only(entries: impl Iterator<Item = String>, typed: &str) -> Option<String> {
 
 /// The entry that what was typed in a cell can only be, and its end that is still to be typed.
 pub(crate) fn entry(book: &Book, cell: CellRef, typed: &str) -> Option<(String, String)> {
+    if !book.session.prefs.autocomplete {
+        return None;
+    }
     if typed.trim().is_empty() || is_formula(typed) || typed.starts_with(['=', '+', '-', '\'']) {
         return None;
     }

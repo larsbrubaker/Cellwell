@@ -419,10 +419,12 @@ impl Grid {
             self.refuse(why);
             return;
         }
+        let cell = self.book.borrow().selection().active;
+        let input = self.book.borrow().as_typed(sheet, cell, &text);
         let filled = self
             .book
             .borrow_mut()
-            .run("range.fill", json!({"input": text}));
+            .run("range.fill", json!({"input": input}));
         if filled.is_some() {
             self.close_editor();
         } else {
@@ -567,10 +569,10 @@ impl Grid {
                 self.fill_edit();
                 return EventResult::Consumed;
             }
-            Key::Enter => After::Move {
-                dr: if mods.shift { -1 } else { 1 },
-                dc: 0,
-            },
+            Key::Enter => {
+                let (dr, dc) = self.book.borrow().enter_step(mods.shift);
+                After::Move { dr, dc }
+            }
             Key::Tab => After::Move {
                 dr: 0,
                 dc: if mods.shift { -1 } else { 1 },

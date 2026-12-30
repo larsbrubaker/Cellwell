@@ -54,7 +54,8 @@ impl Book {
             Value::Text(text) => text.to_string(),
             other => display::format(&other, "General", wb).text,
         });
-        let (rule, why) = check_validation(wb, sheet, cell, result.as_deref().unwrap_or(text))?;
+        let typed = result.unwrap_or_else(|| self.as_typed(sheet, cell, text));
+        let (rule, why) = check_validation(wb, sheet, cell, &typed)?;
         Some(Objection {
             style: rule.error_style,
             text: joined(&rule.error_title, &why),

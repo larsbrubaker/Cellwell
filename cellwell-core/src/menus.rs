@@ -175,6 +175,8 @@ fn entries(book: &Book, name: &str) -> Vec<MenuEntry> {
         out.push(appearance(book));
     }
     if name == "File" {
+        let options = Invoke::plain(settings::OPTIONS).to_action();
+        out.push(MenuItem::action("Editing Options...", options).into());
         let open = crate::commands::label("file.open");
         let at = out
             .iter()

@@ -78,6 +78,8 @@ pub struct Book {
     pub selecting: crate::grid::modes::Selecting,
     /// The cells on the clipboard are shown as copied.
     pub(crate) copying: bool,
+    /// What copying them put on the system's clipboard.
+    pub(crate) copied_text: String,
     /// The last change of format or of rows and columns, for doing it again.
     pub(crate) last: Option<Invoke>,
     /// The room the grid has for cells.
@@ -118,6 +120,7 @@ impl Book {
             selecting: Default::default(),
             last: None,
             copying: false,
+            copied_text: String::new(),
             pending: VecDeque::new(),
             edit_request: None,
             edit_caret: None,
@@ -325,8 +328,7 @@ impl Book {
                     "control.format" => crate::commands::forms_objects::format_control(self),
                     _ => form,
                 };
-                let initial = (form.initial)(self);
-                self.show(Dialog::Form(OpenForm::new(form, &initial)));
+                self.open_form(form);
             }
             Some(Reach::Manage(things)) if nothing_given => {
                 self.show(Dialog::Manager(OpenManager::new(things)));
@@ -343,13 +345,11 @@ impl Book {
             }
             _ if id == "chart.addElement" && params.get("ask").is_some() => {
                 let form = &crate::commands::forms_objects::TRENDLINE;
-                let initial = (form.initial)(self);
-                self.show(Dialog::Form(OpenForm::new(form, &initial)));
+                self.open_form(form);
             }
             _ if id == "home.conditionalFormat" && params.get("new").is_some() => {
                 let form = &crate::commands::forms_rules::NEW;
-                let initial = (form.initial)(self);
-                self.show(Dialog::Form(OpenForm::new(form, &initial)));
+                self.open_form(form);
             }
             _ if id == "arrange.align"
                 && params["ids"].as_array().is_none_or(|ids| ids.len() < 2) =>
@@ -711,6 +711,26 @@ impl Book {
         }
     }
 
+    /// Opens a form with what it holds at first.
+    pub(crate) fn open_form(&mut self, form: &'static crate::commands::forms::Form) {
+        let initial = (form.initial)(self);
+        self.show(Dialog::Form(OpenForm::new(form, &initial)));
+    }
+
+    /// What the bar shows for a cell that is not being edited.
+    pub fn bar_text(&self, cell: CellRef) -> String {
+        let text = self.edit_text(cell);
+        let whole = self
+            .sheet()
+            .and_then(|s| s.cell(cell))
+            .map(|c| c.bar_text());
+        match whole {
+            // A formula over several cells is in braces.
+            Some(whole) if whole.starts_with("{=") && !text.is_empty() => whole,
+            _ => text,
+        }
+    }
+
     /// Zooms to the next ten percent.
     pub(crate) fn zoom_step(&mut self, up: bool) {
         let zoom = i64::from(self.sheet().map_or(100, |s| s.zoom));
@@ -732,16 +752,6 @@ impl Book {
             (Some(wb), Some(sheet)) => display::cell_text(wb, sheet, cell),
             _ => String::new(),
         }
-    }
-
-    /// Enters `input` in a cell as typed. The sheet is named because an editor left open can be
-    /// committed after another sheet was picked.
-    pub fn enter(&mut self, sheet: usize, cell: CellRef, input: &str) -> bool {
-        self.run(
-            "cell.set",
-            json!({"cell": cell.a1(), "sheet": sheet, "input": input}),
-        )
-        .is_some()
     }
 
     /// Selects one range with its first cell active.

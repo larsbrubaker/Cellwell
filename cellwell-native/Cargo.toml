@@ -21,3 +21,5 @@ agg-gui-shell = { workspace = true }
 # The system's file windows, and links in cells.
 rfd = "0.17"
 open = "5"
+# How the system writes numbers and dates.
+sys-locale = "0.3"

@@ -142,6 +142,11 @@ fn main() -> ExitCode {
             .with_redraw_policy(RedrawPolicy::Continuous);
     }
     let mut book = book;
+    // How this computer writes numbers and dates, unless a region was picked.
+    if let Some(tag) = sys_locale::get_locale().filter(|_| !plain) {
+        let region = cellwell_core::region(&tag);
+        book.session.set_system_region(region);
+    }
     if let Some(store) = &mut store {
         book.appearance = agg_gui::ThemePreference::System;
         store.load(&mut book);

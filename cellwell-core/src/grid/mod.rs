@@ -24,6 +24,7 @@ pub(crate) mod outline;
 mod pages;
 mod paint;
 mod point;
+mod words;
 
 use std::sync::Arc;
 

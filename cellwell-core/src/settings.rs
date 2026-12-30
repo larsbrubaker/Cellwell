@@ -11,6 +11,7 @@ use crate::Book;
 
 /// Cellwell's own commands, which are no business of the engine's.
 pub const APPEARANCE: &str = "app.appearance";
+pub const OPTIONS: &str = "app.options";
 pub const OPEN_RECENT: &str = "app.openRecent";
 pub const CLEAR_RECENT: &str = "app.clearRecent";
 
@@ -33,6 +34,7 @@ impl Book {
                     self.recent.retain(|p| p != path);
                 }
             }
+            OPTIONS => self.open_form(&crate::commands::forms_lists::OPTIONS),
             CLEAR_RECENT => self.recent.clear(),
             _ => return false,
         }
@@ -92,6 +94,7 @@ impl Book {
             && let Ok(prefs) = serde_json::from_value(all["engine"].clone())
         {
             self.session.prefs = prefs;
+            self.session.apply_region();
         }
     }
 }
