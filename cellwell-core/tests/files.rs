@@ -277,3 +277,33 @@ fn pasting_codes_says_what_became_of_them_and_how_to_keep_them() {
     let first = book.sheet().unwrap().value(CellRef::default());
     assert_eq!(first, Value::Text("007".into()));
 }
+
+#[test]
+fn a_text_file_keeps_its_separator_line_ends_and_mark() {
+    let path = std::env::temp_dir().join(format!("cellwell-form-{}.csv", std::process::id()));
+    for (before, after) in [
+        ("a;b\n1;2,5\n", "a;b\n7;2,5\n"),
+        ("a,b\r\n1,2\r\n", "a,b\r\n7,2\r\n"),
+        ("\u{feff}a,\u{fc}\r\n1,2\r\n", "\u{feff}a,\u{fc}\r\n7,2\r\n"),
+        ("\u{feff}a,\"b\nc\"\n1,2\n", "\u{feff}a,\"b\nc\"\n7,2\n"),
+    ] {
+        std::fs::write(&path, before).unwrap();
+        let mut book = Book::new();
+        assert!(book.open(&path));
+        // Twice: its own change to the file is not another program's.
+        for value in ["6", "7"] {
+            assert!(book.enter(0, CellRef::parse("A2").unwrap(), value));
+            book.save(Then::Nothing);
+            assert!(book.dialog.is_none());
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), after);
+    }
+    // Letters of an older encoding are told to be UTF-8 now.
+    std::fs::write(&path, b"a,\xfc\n1,2\n").unwrap();
+    let mut book = Book::new();
+    assert!(book.open(&path));
+    book.write(&path.to_string_lossy(), Then::Nothing);
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(saved, "\u{feff}a,\u{fc}\n1,2\n");
+    std::fs::remove_file(&path).unwrap();
+}

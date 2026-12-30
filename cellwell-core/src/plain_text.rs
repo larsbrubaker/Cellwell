@@ -70,3 +70,49 @@ pub(crate) fn left_out(wb: &Workbook) -> String {
         None => String::new(),
     }
 }
+
+/// How a file of text is written: what the engine does its own way whatever the file had.
+pub(crate) struct Form {
+    /// It begins with a mark of its encoding, without which other programs guess the letters.
+    marked: bool,
+    /// Its lines end the way of Unix.
+    unix: bool,
+}
+
+const MARK: &[u8] = b"\xef\xbb\xbf";
+
+impl Form {
+    /// That of a file of text there is.
+    pub fn of(path: &str) -> Option<Self> {
+        let bytes = is_plain(path).then(|| std::fs::read(path).ok())??;
+        // One of another encoding becomes UTF-8, which has to be said too.
+        let marked = bytes.starts_with(MARK) || std::str::from_utf8(&bytes).is_err();
+        let unix = bytes.contains(&b'\n') && !bytes.contains(&b'\r');
+        (marked || unix).then_some(Self { marked, unix })
+    }
+
+    /// Gives a file just written this form. If that fails the file stays as it is, and whole.
+    pub fn give(&self, path: &str) -> std::io::Result<()> {
+        let path = std::fs::canonicalize(path)?;
+        let written = std::fs::read(&path)?;
+        let mut bytes = Vec::with_capacity(written.len() + MARK.len());
+        if self.marked && !written.starts_with(MARK) {
+            bytes.extend_from_slice(MARK);
+        }
+        for (at, &byte) in written.iter().enumerate() {
+            if !(self.unix && byte == b'\r' && written.get(at + 1) == Some(&b'\n')) {
+                bytes.push(byte);
+            }
+        }
+        let beside = path.with_extension(format!("cellwell-{}", std::process::id()));
+        let done = std::fs::write(&beside, bytes)
+            .and_then(|()| {
+                std::fs::set_permissions(&beside, std::fs::metadata(&path)?.permissions())
+            })
+            .and_then(|()| std::fs::rename(&beside, &path));
+        if done.is_err() {
+            let _ = std::fs::remove_file(&beside);
+        }
+        done
+    }
+}
