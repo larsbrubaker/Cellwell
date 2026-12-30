@@ -122,7 +122,11 @@ fn nameless(reader: &Reader) -> Vec<String> {
     let mut all = reader.all();
     all.retain(|n| {
         let holds = match n.node.role {
-            AccessRole::MenuBar | AccessRole::Menu | AccessRole::TabList | AccessRole::Group | AccessRole::Dialog => true,
+            AccessRole::MenuBar
+            | AccessRole::Menu
+            | AccessRole::TabList
+            | AccessRole::Group
+            | AccessRole::Dialog => true,
 
             AccessRole::Unknown => !n.children.is_empty(),
             _ => false,
