@@ -93,6 +93,7 @@ pub fn report() -> String {
                     };
                     let kind = match kind {
                         Reach::Choices(_) => "choices",
+                        Reach::Gallery(_) => "pictures",
                         Reach::Ask(_) => "dialog",
                         Reach::Show(_) => "shows the result",
                         _ => "",

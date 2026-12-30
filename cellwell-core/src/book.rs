@@ -307,6 +307,7 @@ impl Book {
             Some(Reach::Manage(things)) if nothing_given => {
                 self.show(Dialog::Manager(OpenManager::new(things)));
             }
+            Some(Reach::Gallery(styles)) if nothing_given => self.open_gallery(&id, styles),
             Some(Reach::Functions(category)) => {
                 let recent = (category == crate::dialogs::functions::RECENT)
                     .then(|| self.run(&id, json!({})))

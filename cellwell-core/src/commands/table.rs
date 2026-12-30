@@ -1,11 +1,12 @@
 //! How each command is reached. One that is missing here cannot be reached yet, and the coverage
 //! report says so.
 
-use super::Reach::{self, Ask, Choices, Direct, Run, Show};
+use super::Reach::{self, Ask, Choices, Direct, Gallery, Run, Show};
 use super::{
     forms_analysis as analysis, forms_data as form, forms_home as home, forms_lists as lists,
     forms_objects as objects, forms_page as page, forms_pivot as pivot,
 };
+use crate::dialogs::gallery::Styles;
 use crate::dialogs::manager::Things;
 
 /// Text and fill colours offered until the ribbon has its palette.
@@ -56,19 +57,6 @@ const BORDERS: Reach = Choices(&[
     ("Top and Bottom Border", r#"{"preset":"topBottom"}"#),
 ]);
 
-const CELL_STYLES: Reach = Choices(&[
-    ("Normal", r#"{"name":"Normal"}"#),
-    ("Good", r#"{"name":"Good"}"#),
-    ("Bad", r#"{"name":"Bad"}"#),
-    ("Neutral", r#"{"name":"Neutral"}"#),
-    ("Title", r#"{"name":"Title"}"#),
-    ("Heading 1", r#"{"name":"Heading 1"}"#),
-    ("Heading 2", r#"{"name":"Heading 2"}"#),
-    ("Total", r#"{"name":"Total"}"#),
-    ("Accent1", r#"{"name":"Accent1"}"#),
-    ("Accent2", r#"{"name":"Accent2"}"#),
-]);
-
 const CONDITIONAL: Reach = Choices(&[
     ("New Rule\u{2026}", r#"{"new":true}"#),
     (
@@ -94,17 +82,6 @@ const CONDITIONAL: Reach = Choices(&[
     ("Data Bars", r#"{"rule":{"type":"dataBar"}}"#),
     ("Color Scale", r#"{"rule":{"type":"colorScale"}}"#),
     ("Icon Set", r#"{"rule":{"type":"iconSet"}}"#),
-]);
-
-const TABLE_STYLES: Reach = Choices(&[
-    ("Light 1", r#"{"style":"TableStyleLight1"}"#),
-    ("Light 9", r#"{"style":"TableStyleLight9"}"#),
-    ("Medium 2", r#"{"style":"TableStyleMedium2"}"#),
-    ("Medium 3", r#"{"style":"TableStyleMedium3"}"#),
-    ("Medium 4", r#"{"style":"TableStyleMedium4"}"#),
-    ("Medium 7", r#"{"style":"TableStyleMedium7"}"#),
-    ("Medium 9", r#"{"style":"TableStyleMedium9"}"#),
-    ("Dark 1", r#"{"style":"TableStyleDark1"}"#),
 ]);
 
 const AUTO_SUM: Reach = Choices(&[
@@ -255,13 +232,13 @@ pub fn reach(id: &str) -> Option<Reach> {
         "home.fillColor" => colors!("No Fill", "none"),
         "home.borders" => BORDERS,
         "home.numberFormat" => NUMBER_FORMATS,
-        "home.cellStyle" => CELL_STYLES,
+        "home.cellStyle" => Gallery(Styles::Cells),
         "home.conditionalFormat" => CONDITIONAL,
         "home.clearRules" => Choices(&[
             ("From Selected Cells", "{}"),
             ("From the Whole Sheet", r#"{"sheet":true}"#),
         ]),
-        "home.formatAsTable" => TABLE_STYLES,
+        "home.formatAsTable" => Gallery(Styles::Tables),
         "home.newCellStyle" => Ask(&home::NEW_STYLE),
         "home.formatCells" => Ask(&home::FORMAT_CELLS),
         "home.orientation" => Choices(&[
@@ -299,7 +276,7 @@ pub fn reach(id: &str) -> Option<Reach> {
         | "table.lastColumn"
         | "table.convertToRange"
         | "table.removeDuplicates" => Run,
-        "table.style" => TABLE_STYLES,
+        "table.style" => Gallery(Styles::Tables),
         "table.rename" => Ask(&form::TABLE_NAME),
         "table.totalFunction" => Ask(&form::TOTAL),
         "table.resize" => Ask(&form::TABLE_RANGE),
@@ -709,29 +686,7 @@ pub fn reach(id: &str) -> Option<Reach> {
             ("Show the Headers", r##"{"showHeaders":true}"##),
             ("Hide the Headers", r##"{"showHeaders":false}"##),
         ]),
-        "pivot.style" => Choices(&[
-            ("Light 1", r##"{"style":"PivotStyleLight1"}"##),
-            ("Light 2", r##"{"style":"PivotStyleLight2"}"##),
-            ("Light 3", r##"{"style":"PivotStyleLight3"}"##),
-            ("Light 4", r##"{"style":"PivotStyleLight4"}"##),
-            ("Light 9", r##"{"style":"PivotStyleLight9"}"##),
-            ("Light 10", r##"{"style":"PivotStyleLight10"}"##),
-            ("Light 16", r##"{"style":"PivotStyleLight16"}"##),
-            ("Medium 1", r##"{"style":"PivotStyleMedium1"}"##),
-            ("Medium 2", r##"{"style":"PivotStyleMedium2"}"##),
-            ("Medium 3", r##"{"style":"PivotStyleMedium3"}"##),
-            ("Medium 4", r##"{"style":"PivotStyleMedium4"}"##),
-            ("Medium 9", r##"{"style":"PivotStyleMedium9"}"##),
-            ("Medium 10", r##"{"style":"PivotStyleMedium10"}"##),
-            ("Medium 16", r##"{"style":"PivotStyleMedium16"}"##),
-            ("Dark 1", r##"{"style":"PivotStyleDark1"}"##),
-            ("Dark 2", r##"{"style":"PivotStyleDark2"}"##),
-            ("Dark 3", r##"{"style":"PivotStyleDark3"}"##),
-            ("Dark 4", r##"{"style":"PivotStyleDark4"}"##),
-            ("Dark 9", r##"{"style":"PivotStyleDark9"}"##),
-            ("Dark 10", r##"{"style":"PivotStyleDark10"}"##),
-            ("Dark 16", r##"{"style":"PivotStyleDark16"}"##),
-        ]),
+        "pivot.style" => Gallery(Styles::Pivots),
 
         // Page layout: kept in the file and used by the PDF export.
         "pageLayout.printGridlines" | "pageLayout.printHeadings" | "pageLayout.printArea" => Run,
