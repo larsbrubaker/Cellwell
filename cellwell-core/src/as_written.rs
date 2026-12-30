@@ -1,5 +1,6 @@
 //! Numbers in a file of text that would not come back as they were: `00123` read as a number is
-//! 123, and one of 20 digits loses its last. They are kept as the text the file has.
+//! 123, one of 20 digits loses its last, and `3-4` becomes the 4th of March of this year. They
+//! are kept as the text the file has.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -28,13 +29,24 @@ fn is_changed(field: &str) -> bool {
     is_whole(field) && (zeros || telephone || loses_digits(digits))
 }
 
+/// Whether a field would be read as a day of a year it does not name.
+fn is_yearless(field: &str) -> bool {
+    let short =
+        |part: &str| matches!(part.len(), 1 | 2) && part.bytes().all(|b| b.is_ascii_digit());
+    field
+        .trim()
+        .split_once(['-', '/'])
+        .is_some_and(|(a, b)| short(a) && short(b))
+}
+
 /// Whether a file may have such a number, found without taking it apart.
 fn may_change(bytes: &[u8]) -> bool {
     // Two bytes to a letter.
     if bytes.iter().take(64).any(|&b| b == 0) {
         return true;
     }
-    let (mut from, mut before) = (0, b',');
+    // Where the digits begin, what is before them, and what is before those before that.
+    let (mut from, mut before, mut earlier) = (0, b',', b',');
     for (at, &byte) in bytes.iter().chain(b"\n").enumerate() {
         if byte.is_ascii_digit() {
             continue;
@@ -48,7 +60,11 @@ fn may_change(bytes: &[u8]) -> bool {
         {
             return true;
         }
-        (from, before) = (at + 1, byte);
+        let joins = |b: u8| b"-/".contains(&b);
+        if joins(before) && matches!(run.len(), 1 | 2) && !joins(byte) && !joins(earlier) {
+            return true;
+        }
+        (from, before, earlier) = (at + 1, byte, before);
     }
     false
 }
@@ -70,7 +86,8 @@ fn changed(wb: &Workbook, name: &str, bytes: &[u8]) -> Vec<(CellRef, Value)> {
         })
     };
     let columns: HashSet<u32> = of(is_changed).map(|(at, _)| at.col).collect();
-    let cells = of(is_whole).filter(|(at, _)| columns.contains(&at.col));
+    let codes = of(is_whole).filter(|(at, _)| columns.contains(&at.col));
+    let cells = codes.chain(of(is_yearless));
     cells.map(|(at, cell)| (at, cell.value.clone())).collect()
 }
 
@@ -112,12 +129,12 @@ impl Book {
             doc.saved = Arc::clone(&doc.wb);
         }
         let (what, are) = if count == 1 {
-            ("One number was".to_string(), "it is")
+            ("One value was".to_string(), "it is")
         } else {
-            (format!("{count} numbers were"), "they are")
+            (format!("{count} values were"), "they are")
         };
         self.message = Some(format!(
-            "{what} kept as text, just as {are} in the file: as numbers their zeros in front or last digits would be lost."
+            "{what} kept as text, just as {are} in the file: read as numbers or dates they would change."
         ));
     }
 }

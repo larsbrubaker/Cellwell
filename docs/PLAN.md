@@ -60,7 +60,8 @@ was seen working in the real window.
 - [x] **1. Files.** New, open, save, save as, close; a prompt for unsaved changes; a
   warning, before a file is replaced, of what the format cannot keep; recent files; settings kept
   between runs; copies of unsaved workbooks, offered after a crash; a warning before a file that
-  another program changed is replaced.
+  another program changed is replaced. Files of text keep codes as they are, and say what they
+  leave out.
 - [x] **2. The grid by hand.** Resize and AutoFit rows and columns, fill handle, dragging cells,
   context menus, hiding, inserting and deleting; all of the engine's shortcuts; sheet tabs added,
   renamed, moved, coloured and hidden; status bar and zoom. *The cells in
@@ -76,7 +77,8 @@ was seen working in the real window.
   PivotTables picked from pictures.*
 - [x] **5. Data.** Sort, filters, tables, validation, conditional format rules, names, outline,
   remove duplicates, text to columns. *Done: filter buttons with their list, search and conditions;
-  the lists of cells whose values come from one; the outline beside the headers;
+  the lists of cells whose values come from one; the outline beside the headers; hidden rows of a
+  filtered list spared by deleting, filling and formatting, where the engine reaches them;
   rules and names in lists to add to, change and reorder; arrows for traced formulas. Solver, the
   forecast sheet and the analysis tools of milestone 8 came with them.*
 - [x] **6. Objects.** Sparklines, charts, pictures, shapes, text boxes, links, comments. *Slicers,

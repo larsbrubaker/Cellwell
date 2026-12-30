@@ -218,13 +218,13 @@ fn a_text_file_is_saved_plainly_and_says_what_it_leaves_out() {
 #[test]
 fn codes_in_a_text_file_come_back_as_they_were() {
     let path = std::env::temp_dir().join(format!("cellwell-codes-{}.csv", std::process::id()));
-    let text = "zip,id,phone,n,day\r\n01234,12345678901234567890,+15551234567,7,2026-01-05\r\n\
-                10001,5,+4930123456,0.5,2026-02-05\r\n";
+    let text = "zip,id,phone,n,day,size\r\n01234,12345678901234567890,+15551234567,7,2026-01-05,3-4\r\n\
+                10001,5,+4930123456,0.5,2026-02-05,1/2\r\n";
     std::fs::write(&path, text).unwrap();
     let mut book = Book::new();
     assert!(book.open(&path));
     let told = book.message.clone().unwrap_or_default();
-    assert!(told.starts_with("6 numbers were kept as text"), "{told}");
+    assert!(told.starts_with("8 values were kept as text"), "{told}");
     assert_eq!(book.unsaved().count(), 0);
     for (formula, sum) in [
         ("=SUM(A2:C3)", "0"),
@@ -245,7 +245,7 @@ fn codes_in_a_text_file_come_back_as_they_were() {
     assert_eq!(saved, text.replace("01234,", "00077,"));
 
     // Nothing of the kind, and nothing to say.
-    std::fs::write(&path, "a,b\r\n1,0.5\r\n0,2026-01-05\r\n").unwrap();
+    std::fs::write(&path, "a,b\r\n1,0.5\r\n0,2026-01-05\r\n-3,1/2/2026\r\n").unwrap();
     let mut book = Book::new();
     assert!(book.open(&path));
     assert_eq!(book.message, None);
