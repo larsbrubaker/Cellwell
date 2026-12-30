@@ -8,6 +8,7 @@ use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use serde_json::json;
 
 use super::breaks::Break;
+use super::chart_cells::Source;
 use super::editor::After;
 use super::hand::Grip;
 use super::modes::{Selecting, toggle};
@@ -41,6 +42,8 @@ pub(super) enum Drag {
     Draw(Tool),
     /// A line between two pages.
     Break(Break),
+    /// A corner of the cells a chart is drawn from.
+    Source(Source),
     /// A row's or column's far edge: from `start` to `end`, once it has `moved`.
     Size {
         rows: bool,
@@ -80,7 +83,8 @@ impl Drag {
             | Drag::Object(_)
             | Drag::Work(_)
             | Drag::Draw(_)
-            | Drag::Break(_) => None,
+            | Drag::Break(_)
+            | Drag::Source(_) => None,
         }
     }
 }
@@ -185,6 +189,11 @@ impl Grid {
                 if let Some(Drag::Break(held)) = self.drag {
                     self.drop_break(held);
                     self.drag = None;
+                    return EventResult::Consumed;
+                }
+                if let Some(Drag::Source(held)) = self.drag {
+                    self.drag = None;
+                    self.drop_source(held);
                     return EventResult::Consumed;
                 }
                 if let Some(Drag::Work(working)) = self.drag {
@@ -407,6 +416,10 @@ impl Grid {
             self.book.borrow_mut().message = None;
             return EventResult::Consumed;
         }
+        if !picks && let Some(held) = self.source_at(pos) {
+            self.drag = Some(Drag::Source(held));
+            return EventResult::Consumed;
+        }
         self.book.borrow_mut().select_object(None);
         if !picks && let Some(button) = self.button_at(pos) {
             self.press_button(button);
@@ -552,6 +565,12 @@ impl Grid {
                 set_cursor_icon(held.cursor());
                 agg_gui::animation::request_draw();
             }
+            (Some(Drag::Source(held)), _) => {
+                let held = *held;
+                set_cursor_icon(held.cursor());
+                self.drag = Some(Drag::Source(self.stretch_source(held, down)));
+                agg_gui::animation::request_draw();
+            }
             (Some(Drag::Object(held)), _) => {
                 held.to = down;
                 agg_gui::animation::request_draw();
@@ -609,6 +628,10 @@ impl Grid {
                     } else {
                         CursorIcon::PointingHand
                     });
+                    return EventResult::Ignored;
+                }
+                if !on_bar && let Some(corner) = self.source_at(down) {
+                    set_cursor_icon(corner.cursor());
                     return EventResult::Ignored;
                 }
                 let check = self.view().and_then(|v| self.check_at(&v, down)).is_some();

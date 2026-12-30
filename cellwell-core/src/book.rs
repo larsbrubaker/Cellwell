@@ -6,7 +6,7 @@
 //! command needs, runs it, and answers whatever the engine asks of an interface.
 
 use std::cell::RefCell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use gridcraft_engine::core::{CellRef, RangeRef, Value};
@@ -70,6 +70,12 @@ pub struct Book {
     pub(crate) under: Option<OpenManager>,
     /// The macro whose steps are listed.
     pub(crate) steps_of: Option<String>,
+    /// How far each sheet is scrolled, by workbook and sheet: its first cell in view.
+    pub(crate) tops: HashMap<(u64, u64), CellRef>,
+    /// The cells whose marks were taken off, by workbook and sheet.
+    pub(crate) ignored: Vec<(u64, usize, RangeRef)>,
+    /// The active cell's row is tinted.
+    pub row_light: bool,
     /// The formula bar shows several lines.
     pub tall_bar: bool,
     /// The button that stays after a fill or a paste.
@@ -143,6 +149,9 @@ impl Book {
             circles: None,
             offer: None,
             tall_bar: false,
+            tops: HashMap::new(),
+            ignored: Vec::new(),
+            row_light: false,
             room: (800.0, 600.0),
             file_ask: None,
             open_urls: Vec::new(),

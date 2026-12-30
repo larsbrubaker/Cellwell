@@ -252,6 +252,7 @@ impl Book {
 
     /// Writes the workbook to `path`, which becomes its file, and goes on to what follows.
     pub fn write(&mut self, path: &str, then: Then) {
+        self.store_places();
         if self.run("file.save", json!({"path": path})).is_none() {
             // Said in the way: a failed save must not go unnoticed.
             let text = self.message.clone().unwrap_or_default();
@@ -269,6 +270,20 @@ impl Book {
         }
         self.note_recent();
         self.after_saving(then);
+    }
+
+    /// Puts how far each sheet is scrolled in the workbook, which does not count as a change.
+    fn store_places(&mut self) {
+        let doc = self.key().doc;
+        let Some(wb) = self.workbook() else { return };
+        let place = |(i, sheet): (usize, &std::sync::Arc<gridcraft_engine::model::Sheet>)| {
+            let top = self.tops.get(&(doc, sheet.uid.get()))?;
+            Some((i, *top))
+        };
+        let tops: Vec<_> = wb.sheets.iter().enumerate().filter_map(place).collect();
+        if let Ok(doc) = self.session.doc_mut() {
+            doc.store_view(&tops);
+        }
     }
 
     fn after_saving(&mut self, then: Then) {

@@ -133,6 +133,10 @@ impl TabStrip {
             }
             _ => String::new(),
         };
+        let text = match book.circular() {
+            Some(said) => format!("{said}   {text}"),
+            None => text,
+        };
         let text = if recording {
             format!("Recording a macro   {text}")
         } else {

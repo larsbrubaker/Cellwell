@@ -1,6 +1,6 @@
 //! The entry a word being typed could be: one already in its column, or in the cell's own list.
 
-use gridcraft_engine::cmd::data::list_search_source;
+use gridcraft_engine::cmd::data::{filter_list_items, list_search_source};
 use gridcraft_engine::core::{CellRef, MAX_ROWS, Value};
 
 use crate::book::Book;
@@ -65,6 +65,31 @@ pub(crate) fn entry(book: &Book, cell: CellRef, typed: &str) -> Option<(String, 
     }?;
     let rest = rest(&found, typed)?.to_string();
     Some((found, rest))
+}
+
+/// The most entries of a cell's list shown while one is typed.
+const SHOWN: usize = 50;
+
+/// The entries of the active cell's list with a word that begins as typed up to the caret.
+pub(crate) fn listed(book: &Book, text: &str, caret: usize) -> Vec<String> {
+    let typed = &text[..caret.min(text.len())];
+    let cell = book.selection().active;
+    let Some((wb, rule)) = book.workbook().zip(book.list_rule(cell)) else {
+        return Vec::new();
+    };
+    if typed.trim().is_empty() {
+        return Vec::new();
+    }
+    let items = list_search_source(wb, book.key().sheet, cell, rule, LIST).items;
+    let found: Vec<String> = filter_list_items(&items, typed, SHOWN)
+        .into_iter()
+        .filter_map(|i| items.get(i).cloned())
+        .collect();
+    // Nothing to choose once it is written out.
+    match found.as_slice() {
+        [only] if only == text => Vec::new(),
+        _ => found,
+    }
 }
 
 #[cfg(test)]

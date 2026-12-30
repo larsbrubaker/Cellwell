@@ -220,6 +220,14 @@ impl Grid {
                         }
                         backdrop(p, s, view.zoom);
                     }
+                    if book.row_light && pane.rows.contains(&(book.selection().active.row as usize))
+                    {
+                        let (top, bottom) = view.row_span(book.selection().active.row as usize);
+                        p.fill(
+                            Area::new(pane.clip.left, top, pane.clip.right, bottom - 1.0),
+                            ACCENT.with_alpha(0.10),
+                        );
+                    }
                     for s in &shown {
                         if let Some(text) = &s.look.text {
                             paint_text(p, &view, sheet, &pane, s, text);
@@ -252,6 +260,12 @@ impl Grid {
             }
             pages.paint(&mut p, &view, (book.key(), wb, sheet), &self.fonts);
             self.paint_marks(&mut p, &view, sheet);
+            self.paint_doubts(&mut p, &view, sheet);
+            let stretched = match self.drag {
+                Some(Drag::Source(held)) => Some(held),
+                _ => None,
+            };
+            self.paint_source(&mut p, &view, stretched);
             self.paint_buttons(&mut p, &view, sheet);
             for pane in view.panes() {
                 p.clipped(pane.clip, |p| {

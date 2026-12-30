@@ -71,10 +71,15 @@ fn inner_pad(zoom: f64) -> f64 {
 
 /// The functions, names and tables a word in a formula could be, as agg-gui's list wants them.
 fn completions(book: &SharedBook, text: &str, caret: usize) -> TextSuggestionList {
-    let found = book
-        .try_borrow()
-        .ok()
-        .and_then(|book| formula::completions(text, caret, book.workbook()));
+    let Ok(book) = book.try_borrow() else {
+        return TextSuggestionList::empty();
+    };
+    if !formula::is_formula(text) {
+        let rows = complete::listed(&book, text, caret);
+        let rows = rows.into_iter().map(TextSuggestion::new).collect();
+        return TextSuggestionList::new(0, text.len(), rows);
+    }
+    let found = formula::completions(text, caret, book.workbook());
     let Some((at, words)) = found else {
         return TextSuggestionList::empty();
     };

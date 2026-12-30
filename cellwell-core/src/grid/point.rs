@@ -71,7 +71,10 @@ impl Grid {
         let edit = self.edit.as_ref()?;
         let state = edit.state.borrow();
         edit.pointed.as_ref().filter(|p| {
-            p.epoch == state.epoch && state.cursor == p.at.end && state.anchor == p.at.end
+            // Just put in, or still selected as it was proposed.
+            p.epoch == state.epoch
+                && state.cursor == p.at.end
+                && (state.anchor == p.at.end || state.anchor == p.at.start)
         })
     }
 
@@ -87,6 +90,26 @@ impl Grid {
         self.place_editor();
         agg_gui::animation::request_layout();
         agg_gui::animation::request_draw();
+    }
+
+    /// Selects the range of the formula just opened as if it had been pointed at, so that a
+    /// press on other cells or typing takes its place. Without one the caret goes between the
+    /// parentheses.
+    pub(super) fn propose(&mut self) {
+        let Some(edit) = &mut self.edit else { return };
+        let mut state = edit.state.borrow_mut();
+        let found = formula::references(&state.text).into_iter().next();
+        if let Some(found) = found {
+            (state.anchor, state.cursor) = (found.at.start, found.at.end);
+            edit.pointed = Some(Pointed {
+                at: found.at,
+                epoch: state.epoch,
+                selection: Selection::range(found.range),
+            });
+        } else if state.text.ends_with("()") {
+            let between = state.text.len() - 1;
+            (state.anchor, state.cursor) = (between, between);
+        }
     }
 
     /// Points at `selection`, in place of what was pointed at before.

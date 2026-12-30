@@ -180,6 +180,9 @@ fn entries(book: &Book, name: &str) -> Vec<MenuEntry> {
             item = item.shortcut(keys);
         }
         out.push(item.into());
+        let light = Invoke::plain(settings::ROW_LIGHT).to_action();
+        let item = MenuItem::action("Highlight Active Row", light);
+        out.push(item.checked(book.row_light).into());
     }
     if name == "File" {
         let options = Invoke::plain(settings::OPTIONS).to_action();

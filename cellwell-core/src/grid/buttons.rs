@@ -19,6 +19,8 @@ pub(super) enum CellButton {
     Heading(CellRef, Area),
     /// The button that stays after a fill or a paste.
     Offer(Area),
+    /// The button of a cell that may hold a mistake.
+    Doubt(Area),
 }
 
 /// Whether the column under a header is filtered.
@@ -185,6 +187,7 @@ impl Grid {
         {
             p.clipped(view.cells(), |p| draw(p, a, false));
         }
+        self.paint_doubt_button(p, view);
         if let Some(a) = self.offer_button(view) {
             p.fill(a, Color::white());
             p.frame(a, 1.0, ACCENT);
@@ -218,6 +221,11 @@ impl Grid {
         {
             return Some(CellButton::Offer(a));
         }
+        if let Some(a) = self.doubt_button(&view)
+            && a.contains(pos)
+        {
+            return Some(CellButton::Doubt(a));
+        }
         if let Some((cell, a)) = self.list_button(&view)
             && a.contains(pos)
         {
@@ -242,6 +250,7 @@ impl Grid {
                 (cell, area)
             }
             CellButton::Heading(cell, area) => (cell, Some(area)),
+            CellButton::Doubt(a) => return self.open_doubts(a),
             CellButton::Offer(a) => {
                 let rows = self.book.borrow().other_ways();
                 let at = Point::new(a.left, self.bounds.height - a.bottom);
@@ -261,7 +270,7 @@ impl Grid {
         match button {
             CellButton::Filter(_) | CellButton::Heading(..) => book.open_filter(cell, anchor),
             CellButton::List(_) => book.open_list(cell, anchor),
-            CellButton::Offer(_) => {}
+            CellButton::Offer(_) | CellButton::Doubt(_) => {}
         }
         agg_gui::animation::request_draw();
     }

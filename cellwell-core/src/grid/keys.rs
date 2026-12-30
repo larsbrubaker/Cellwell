@@ -132,6 +132,7 @@ impl Grid {
 
     /// Runs the commands waiting for the grid, and shows where they left the active cell.
     pub(crate) fn run_pending(&mut self) {
+        let mut proposes = false;
         loop {
             let next = self.book.borrow_mut().pending.pop_front();
             let Some(invoke) = next else { break };
@@ -146,6 +147,7 @@ impl Grid {
                 self.book.borrow_mut().pending.clear();
                 break;
             }
+            proposes |= invoke.id == "formulas.autoSum";
             let mut book = self.book.borrow_mut();
             let before = (book.key().sheet, book.selection());
             book.invoke(invoke);
@@ -166,6 +168,9 @@ impl Grid {
         let caret = self.book.borrow_mut().edit_caret.take();
         if let Some(text) = edit {
             self.begin_edit(text.as_deref());
+            if proposes {
+                self.propose();
+            }
             if let (Some(edit), Some(caret)) = (&self.edit, caret) {
                 let mut state = edit.state.borrow_mut();
                 let caret = state.text.floor_char_boundary(caret);

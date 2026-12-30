@@ -20,6 +20,16 @@ pub struct Arrow {
 }
 
 impl Book {
+    /// Names a cell whose formula comes back to itself, or says that another sheet has one.
+    pub fn circular(&self) -> Option<String> {
+        let all = &self.doc()?.calc.circular;
+        let here = all.iter().find(|(sheet, _)| *sheet == self.key().sheet);
+        match here {
+            Some((_, cell)) => Some(format!("Circular reference: {}", cell.a1())),
+            None => (!all.is_empty()).then(|| "Circular references on another sheet".into()),
+        }
+    }
+
     /// Traces one more step from the active cell, or takes the arrows away.
     pub(crate) fn trace(&mut self, id: &str, params: Json) {
         if id == "formulas.removeArrows" {
