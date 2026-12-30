@@ -2,11 +2,11 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**231 of the 295 commands that have a place in the menus can be reached in Cellwell (78%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**235 of the 295 commands that have a place in the menus can be reached in Cellwell (79%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
-| File | 9 | 13 |
+| File | 11 | 13 |
 | Window | 0 | 3 |
 | Edit | 3 | 3 |
 | Home | 85 | 89 |
@@ -16,7 +16,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Review | 15 | 17 |
 | Data | 27 | 30 |
 | Formulas | 27 | 28 |
-| View | 9 | 23 |
+| View | 11 | 23 |
 | Page Layout | 16 | 22 |
 | Format | 3 | 3 |
 | Table Design | 2 | 3 |
@@ -24,7 +24,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Draw | 0 | 4 |
 | PivotTable Analyze | 0 | 9 |
 | PivotTable Design | 0 | 5 |
-| Not in a menu | 49 | 103 |
+| Not in a menu | 50 | 103 |
 
 ## File
 
@@ -41,8 +41,8 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Options | `file.options` | **not yet** |
 | Default Zoom for New Workbooks | `view.defaultZoom` | **not yet** |
 | Export as PDF | `file.exportPdf` | menu |
-| Print… | `file.print` | **not yet** |
-| Print Preview | `file.printPreview` | **not yet** |
+| Print… | `file.print` | menu, Ctrl+P |
+| Print Preview | `file.printPreview` | menu |
 
 ## Window
 
@@ -312,9 +312,9 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | 100% | `view.zoom100` | menu |
 | Formula Bar | `view.formulaBar` | **not yet** |
 | Zoom to Selection | `view.zoomToSelection` | menu |
-| Normal | `view.normal` | **not yet** |
+| Normal | `view.normal` | menu |
 | Page Layout | `view.pageLayout` | **not yet** |
-| Page Break Preview | `view.pageBreakPreview` | **not yet** |
+| Page Break Preview | `view.pageBreakPreview` | menu |
 | Custom Views… | `view.customViews` | **not yet** |
 | Split | `view.split` | **not yet** |
 | New Window | `view.newWindow` | **not yet** |
@@ -461,7 +461,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Convert to Number | `formulas.convertToNumber` |  |
 | Evaluate | `formulas.evaluate` | **not yet** |
 | Show Zeros | `view.showZeros` |  |
-| Show Page Breaks | `view.showPageBreaks` | **not yet** |
+| Show Page Breaks | `view.showPageBreaks` |  |
 | Show Outline Symbols | `view.showOutlineSymbols` | Ctrl+8 |
 | Show Objects | `view.showObjects` | **not yet** |
 | Show Sheet Tabs | `view.showSheetTabs` | **not yet** |

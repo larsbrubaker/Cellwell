@@ -99,6 +99,7 @@ impl Book {
             "file.exportCsv" => self.ask_export(id, "csv"),
             "file.exportHtml" => self.ask_export(id, "html"),
             "file.exportPdf" => self.ask_export(id, "pdf"),
+            "file.print" | "file.printPreview" => self.print(),
             _ => return false,
         }
         true
@@ -133,6 +134,31 @@ impl Book {
             command: command.into(),
             name: format!("{}.{extension}", self.stem()),
         });
+    }
+
+    /// Puts the pages in a PDF and has the system's own viewer show it. That is where they are
+    /// looked over and printed: it knows the printers, which agg-gui does not.
+    fn print(&mut self) {
+        if cfg!(target_arch = "wasm32") {
+            self.message = Some("Printing needs the desktop version.".into());
+            return;
+        }
+        // A name of its own each time, as the last one can still be open.
+        let when = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        let folder = std::env::temp_dir().join(format!("cellwell-print-{when}"));
+        if let Err(e) = std::fs::create_dir_all(&folder) {
+            self.message = Some(format!("The pages could not be prepared: {e}"));
+            return;
+        }
+        let path = folder.join(format!("{}.pdf", self.stem()));
+        if self
+            .run("file.exportPdf", json!({"path": path.to_string_lossy()}))
+            .is_some()
+        {
+            self.open_files.push(path);
+        }
     }
 
     fn ask_to_save(&mut self, then: Then) {

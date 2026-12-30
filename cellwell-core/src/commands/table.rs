@@ -168,7 +168,8 @@ pub fn reach(id: &str) -> Option<Reach> {
 
         // Files. These are carried out by `files`, which asks for a file where one is needed.
         "file.new" | "file.open" | "file.save" | "file.saveAs" | "file.close"
-        | "file.exportCsv" | "file.exportHtml" | "file.exportPdf" => Run,
+        | "file.exportCsv" | "file.exportHtml" | "file.exportPdf" | "file.print"
+        | "file.printPreview" => Run,
         "file.properties" => Ask(&form::PROPERTIES),
 
         // Editing.
@@ -495,6 +496,7 @@ pub fn reach(id: &str) -> Option<Reach> {
 
         // Page layout: kept in the file and used by the PDF export.
         "pageLayout.printGridlines" | "pageLayout.printHeadings" | "pageLayout.printArea" => Run,
+        "view.normal" | "view.pageBreakPreview" | "view.showPageBreaks" => Run,
         "pageLayout.pageSetup" => Ask(&form::PAGE_SETUP),
         "pageLayout.orientation" => Choices(&[
             ("Portrait", r#"{"orientation":"portrait"}"#),

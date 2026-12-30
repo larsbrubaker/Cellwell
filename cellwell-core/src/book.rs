@@ -57,6 +57,8 @@ pub struct Book {
     pub file_ask: Option<FileAsk>,
     /// Web addresses the desktop shell is asked to open.
     pub open_urls: Vec<String>,
+    /// Files the desktop shell is asked to show in the program they are for.
+    pub open_files: Vec<std::path::PathBuf>,
     /// The list to go back to when the open dialog closes.
     pub(crate) under: Option<OpenManager>,
     /// The arrows of traced formulas.
@@ -105,6 +107,7 @@ impl Book {
             room: (800.0, 600.0),
             file_ask: None,
             open_urls: Vec::new(),
+            open_files: Vec::new(),
             quit: false,
             may_replace: HashSet::new(),
             appearance: agg_gui::ThemePreference::Light,

@@ -5,6 +5,7 @@
 //! - [`input`] handles the pointer and keyboard.
 //! - [`hand`]: resizing, filling and moving with the pointer.
 //! - [`notes`]: notes, comments and links.
+//! - [`pages`]: page breaks.
 //! - [`point`]: writing a formula by pointing at its cells.
 //! - [`editor`] handles typing in a cell (an agg-gui `TextArea` placed over it).
 
@@ -14,6 +15,7 @@ mod hand;
 mod input;
 mod notes;
 pub(crate) mod outline;
+mod pages;
 mod paint;
 mod point;
 
@@ -63,6 +65,7 @@ pub struct Grid {
     v_bar: ScrollbarAxis,
     h_bar: ScrollbarAxis,
     drag: Option<input::Drag>,
+    pages: pages::Pages,
     /// The rows of tiles scrolled past in each slicer.
     pub(crate) slicer_rows: std::collections::HashMap<u32, usize>,
     /// Where the pointer was last, for the wheel.
@@ -100,6 +103,7 @@ impl Grid {
             v_bar: bar(),
             h_bar: bar(),
             drag: None,
+            pages: pages::Pages::default(),
             slicer_rows: std::collections::HashMap::new(),
             pointer: Point::default(),
             hovered: None,

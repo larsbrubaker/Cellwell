@@ -42,6 +42,12 @@ pub fn serve(book: &SharedBook) {
         let path = show(&ask);
         book.borrow_mut().file_picked(ask, path.as_deref());
     }
+    for file in std::mem::take(&mut book.borrow_mut().open_files) {
+        if open::that_detached(&file).is_err() {
+            let text = format!("No program could show {}", file.display());
+            book.borrow_mut().message = Some(text);
+        }
+    }
     for url in std::mem::take(&mut book.borrow_mut().open_urls) {
         // A workbook can hold any address; only these are for a browser or mail program.
         let safe = ["https://", "http://", "mailto:"]

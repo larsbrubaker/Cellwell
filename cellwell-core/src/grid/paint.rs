@@ -143,6 +143,7 @@ impl Grid {
         let book = book.borrow();
         let mut looks = std::mem::take(&mut self.looks);
         let mut drawn = std::mem::take(&mut self.drawn);
+        let mut pages = std::mem::take(&mut self.pages);
         if let (Some(view), Some(wb), Some(sheet)) = (self.view(), book.workbook(), book.sheet()) {
             let mut p = Painter {
                 ctx,
@@ -197,6 +198,7 @@ impl Grid {
                 p.fill(square(HANDLE + 1.0), Color::white());
                 p.fill(square(HANDLE), ACCENT);
             }
+            pages.paint(&mut p, &view, (book.key(), wb, sheet), &self.fonts);
             self.paint_marks(&mut p, &view, sheet);
             self.paint_buttons(&mut p, &view, sheet);
             for pane in view.panes() {
@@ -228,6 +230,7 @@ impl Grid {
         }
         self.looks = looks;
         self.drawn = drawn;
+        self.pages = pages;
     }
 
     /// Where a drag would leave things: the new edge of a line, or the outline of the cells.

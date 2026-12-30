@@ -76,9 +76,11 @@ was seen working in the real window.
   the lists of cells whose values come from one; the outline beside the headers;
   rules and names in lists to add to, change and reorder; arrows for traced formulas. Solver, the
   forecast sheet and the analysis tools of milestone 8 came with them.*
-- [ ] **6. Objects.** Sparklines, charts, pictures, shapes, text boxes, links, comments. *Slicers,
+- [x] **6. Objects.** Sparklines, charts, pictures, shapes, text boxes, links, comments. *Slicers,
   buttons, sliders, spin buttons and equations came with them.*
 - [ ] **7. Pages.** Page setup, page breaks, page layout view, headers and footers, PDF, printing.
+  *Done but for the page layout view and dragging page breaks. Printing goes through a PDF in the
+  system's viewer, which knows the printers.*
 - [ ] **8. Analysis and the rest.** Pivot tables, Goal Seek, Solver, scenarios, protection, spelling,
   equations, form controls, and whatever the coverage report still lists.
 

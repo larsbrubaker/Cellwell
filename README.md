@@ -75,6 +75,9 @@ A selected chart, picture or shape has its commands in the Chart Design and Form
 click. The arrows nudge it (Shift for ten times as far), Tab goes to the next one, Enter opens its
 dialog, Delete removes it and Escape lets go of it.
 
+Print and Print Preview open the pages as a PDF in the system's viewer, to be printed from there. View >
+Page Break Preview shows on the grid where the pages divide.
+
 View > Appearance makes the interface light, dark or the same as the system; the sheet stays white.
 That choice, the files opened lately and the engine's preferences are kept in `settings.json` in the
 system's folder for such things, under `Cellwell`.
