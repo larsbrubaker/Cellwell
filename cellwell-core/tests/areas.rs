@@ -1,4 +1,4 @@
-//! Commands on several selected areas, and merging cells that hold something.
+//! Commands on several selected areas, and those that ask before they lose or mix up something.
 
 mod rig;
 
@@ -66,4 +66,45 @@ fn merging_asks_before_it_loses_something() {
     press_button(&mut rig, "Merge");
     assert_eq!(merged(&rig), [RangeRef::parse("A1:B2").unwrap()]);
     assert_eq!(texts(&rig, ["A1", "A2"]), "a ");
+}
+
+#[test]
+fn sorting_one_column_asks_about_those_beside_it() {
+    let list = [
+        ("A1", "Name"),
+        ("B1", "Count"),
+        ("A2", "a"),
+        ("B2", "3"),
+        ("A3", "b"),
+        ("B3", "1"),
+        ("A4", "c"),
+        ("B4", "2"),
+    ];
+    let sorted = |range: &str, answer: Option<&str>| {
+        let mut rig = column(&list);
+        rig.run("selection.set", json!({"range": range}));
+        pick(&mut rig, "data.sortAscending", json!({}));
+        assert_eq!(rig.book.borrow().dialog.is_some(), answer.is_some());
+        if let Some(answer) = answer {
+            if answer == "alone" {
+                let list = named(&mut rig, "What to sort").expect("the choice");
+                let (x, y) = (list.x + 10.0, list.y + list.height / 2.0);
+                press_at(&mut rig, x, y);
+                press_at(&mut rig, x, y + 2.2 * list.height);
+            }
+            press_button(&mut rig, "Sort");
+            assert!(rig.book.borrow().dialog.is_none());
+        }
+        texts(&rig, ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"])
+    };
+    let rows = "Name b c a Count 1 2 3";
+    assert_eq!(sorted("B2:B4", Some("rows")), rows);
+    assert_eq!(sorted("B:B", Some("rows")), rows);
+    assert_eq!(sorted("B2:B4", Some("alone")), "Name a b c Count 1 2 3");
+    assert_eq!(sorted("B2", None), rows);
+    // A column by itself is only sorted.
+    let mut rig = column(&[("D2", "2"), ("D3", "1")]);
+    rig.run("selection.set", json!({"range": "D2:D3"}));
+    pick(&mut rig, "data.sortAscending", json!({}));
+    assert_eq!(texts(&rig, ["D2", "D3"]), "1 2");
 }

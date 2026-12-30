@@ -36,7 +36,7 @@ pub static SORT: Form = Form {
     initial: |book| {
         let cell = active(book);
         json!({
-            "range": book.region_a1(),
+            "range": book.beside().map_or_else(|| book.region_a1(), |list| list.a1()),
             "keys": [{"column": crate::geometry::col_name(cell.col), "order": "asc"}],
             "header": true,
         })

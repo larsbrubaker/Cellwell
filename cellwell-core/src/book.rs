@@ -424,6 +424,7 @@ impl Book {
             }
             _ if id == "range.move" => self.move_cells(params),
             _ if id.starts_with("home.merge") && self.asks_to_merge(&id, &params) => {}
+            _ if nothing_given && self.asks_to_sort(&id) => {}
             _ if id == "formulas.autoSum" => self.auto_sum(params),
             _ if id == "insert.table" => self.make_table(params),
             _ if id == "edit.formatPainter" && nothing_given => {

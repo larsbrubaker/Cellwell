@@ -43,6 +43,7 @@ mod palette;
 mod pivot;
 mod runs;
 pub mod settings;
+mod sorting;
 mod strips;
 pub mod tabs;
 pub mod toolbar;
