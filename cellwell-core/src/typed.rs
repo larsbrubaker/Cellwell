@@ -2,12 +2,14 @@
 //! whatever the region, and the interface translates.
 
 use gridcraft_engine::calc::recalc::evaluate_expr;
-use gridcraft_engine::core::parse::canonical_typed_input;
+use gridcraft_engine::core::parse::{canonical_typed_input, parse_input};
 use gridcraft_engine::core::{CellRef, Value};
-use gridcraft_engine::display;
+use gridcraft_engine::model::Workbook;
+use gridcraft_engine::{Session, display};
 use serde_json::json;
 
 use crate::Book;
+use crate::formula::is_formula;
 
 /// A value as a formula writes it. Lines of an array end in semicolons.
 fn literal(value: &Value) -> String {
@@ -24,6 +26,17 @@ fn literal(value: &Value) -> String {
             format!("{{{}}}", lines.join(";"))
         }
     }
+}
+
+/// The number format of a cell whose column may have to widen for what it shows: a date or an
+/// amount of money would be nothing but `#`. The engine widens a column nobody sized when a
+/// format is picked, so picking the one there is again does it, by its rules.
+fn widening(wb: &Workbook, sheet: usize, cell: CellRef) -> Option<String> {
+    let sheet = wb.sheet(sheet)?;
+    let sized = sheet.cols.get(&cell.col).is_some_and(|c| c.custom);
+    let number = matches!(sheet.value_ref(cell), Some(Value::Number(_)));
+    let format = wb.styles.get(sheet.style_id(cell)).num_fmt.as_str();
+    (number && !sized && format != "General").then(|| format.to_string())
 }
 
 impl Book {
@@ -53,11 +66,33 @@ impl Book {
     /// committed after another sheet was picked.
     pub fn enter(&mut self, sheet: usize, cell: CellRef, input: &str) -> bool {
         let input = self.as_typed(sheet, cell, input);
-        self.run(
-            "cell.set",
-            json!({"cell": cell.a1(), "sheet": sheet, "input": input}),
-        )
-        .is_some()
+        let set = json!({"cell": cell.a1(), "sheet": sheet, "input": input});
+        // Only a number can be too wide to show.
+        let number = is_formula(&input)
+            || self.workbook().is_some_and(|wb| {
+                matches!(parse_input(&input, wb.date_system).value, Value::Number(_))
+            });
+        if !number {
+            return self.run("cell.set", set).is_some();
+        }
+        let widen = |session: &mut Session| {
+            let format = session
+                .doc()
+                .ok()
+                .and_then(|d| widening(&d.wb, sheet, cell));
+            if let Some(format) = format {
+                // A sheet that is protected keeps its width.
+                let given = json!({"range": cell.a1(), "sheet": sheet, "code": format});
+                let _ = session.execute("home.numberFormat", given);
+            }
+        };
+        let done = self.together("Enter Cell", "cell.set", |session| {
+            session.execute("cell.set", set)?;
+            widen(session);
+            Ok(())
+        });
+        self.message = done.err();
+        self.message.is_none()
     }
 
     /// Which way Enter goes from a cell, in rows and columns; back with Shift.

@@ -2,6 +2,7 @@
 //! the rows and columns that have a size of their own. With a height set for every row of a sheet
 //! each step holds a million of them, and sixty edits held 5 GB.
 
+use gridcraft_engine::Session;
 use gridcraft_engine::model::Workbook;
 
 use crate::Book;
@@ -21,6 +22,23 @@ fn lines(older: &Workbook, newer: &Workbook) -> usize {
 }
 
 impl Book {
+    /// Runs commands as one step to undo, called `label` and shown as `id` shows itself; if one
+    /// is refused none of them is kept.
+    pub(crate) fn together<T>(
+        &mut self,
+        label: &str,
+        id: &str,
+        steps: impl FnOnce(&mut Session) -> gridcraft_engine::Result<T>,
+    ) -> Result<T, String> {
+        let before = self.key();
+        let result = self.session.grouped(label, steps);
+        self.note_change(id, before);
+        for request in self.session.take_ui_requests() {
+            self.answer(request);
+        }
+        result.map_err(|e| e.to_string())
+    }
+
     /// Forgets the oldest steps when they hold too much. Not while a macro is gone through step
     /// by step, which counts on their number.
     pub(crate) fn trim_undo(&mut self) {

@@ -107,3 +107,28 @@ fn the_options_open_with_what_is_set_and_are_kept() {
     assert_eq!(other.session.prefs.enter_direction, "up");
     assert!(other.session.prefs.autocomplete);
 }
+
+#[test]
+fn a_column_widens_for_a_date_or_an_amount() {
+    let mut rig = Rig::new(Book::new());
+    for (cell, text) in [
+        ("B2", "12/15/2026"),
+        ("C2", "$1,234,567.00"),
+        ("D2", "=DATE(2026,12,15)"),
+    ] {
+        enter(&mut rig, cell, text);
+        let col = u32::from(cell.as_bytes()[0] - b'A');
+        assert!(rig.width(col) > 66.0, "{cell}: {}", rig.width(col));
+    }
+    // One step takes back both.
+    rig.run("edit.undo", json!({}));
+    assert_eq!((rig.width(3), rig.text("D2").as_str()), (64.0, ""));
+    assert_eq!(rig.text("C2"), "$1,234,567.00");
+    // A width somebody chose stays, and text and plain numbers change nothing.
+    rig.run("home.columnWidth", json!({"cols": "F:F", "width": 40}));
+    for (cell, text) in [("F2", "12/15/2026"), ("G2", "a long line of text")] {
+        enter(&mut rig, cell, text);
+    }
+    enter(&mut rig, "H2", "123456789012");
+    assert_eq!([5, 6, 7].map(|c| rig.width(c)), [40.0, 64.0, 64.0]);
+}
