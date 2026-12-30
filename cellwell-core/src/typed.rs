@@ -196,7 +196,8 @@ impl Book {
             widen(session);
             Ok(())
         });
-        if done.is_ok() && fresh {
+        // A formula may be made from that total, which would then count itself.
+        if done.is_ok() && fresh && !is_formula(&input) {
             self.extend_totals(sheet, cell);
         }
         if done.is_ok() && is_formula(&input) {

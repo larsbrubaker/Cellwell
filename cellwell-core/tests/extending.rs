@@ -48,6 +48,7 @@ fn a_total_counts_what_is_typed_right_above_or_before_it() {
     // Not text, not with fixed addresses, not one that leaves out more, and not what is no total.
     for (total, text) in [
         ("=SUM(A1:A2)", "note"),
+        ("=SUM(A1:A2)", "=A4*2"),
         ("=SUM(A$1:A$2)", "3"),
         ("=SUM(A1:A1)", "3"),
         ("=SUM(A1:A2)+1", "3"),
