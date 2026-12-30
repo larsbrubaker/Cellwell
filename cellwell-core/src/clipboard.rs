@@ -62,8 +62,13 @@ impl Book {
                 let own = params["text"]
                     .as_str()
                     .is_none_or(|t| t.trim_end() == self.copied_text.trim_end());
-                if self.run(id, params).is_some() && own {
-                    self.note_pasted();
+                let text = params["text"].as_str().map(str::to_string);
+                if self.run(id, params).is_some() {
+                    if own {
+                        self.note_pasted();
+                    } else if let Some(text) = text {
+                        self.tell_of_codes(&text);
+                    }
                 }
             }
             // Only the values: of what another program copied that is its text.

@@ -92,6 +92,37 @@ fn changed(wb: &Workbook, name: &str, bytes: &[u8]) -> Vec<(CellRef, Value)> {
 }
 
 impl Book {
+    /// Says which of the text just pasted became other numbers or dates than were written.
+    pub(crate) fn tell_of_codes(&mut self, text: &str) {
+        // Fields in quotes can have line ends inside.
+        if text.contains('"') || !may_change(text.as_bytes()) {
+            return;
+        }
+        let from = self.selection().ranges.first().map(|r| r.start);
+        let Some((sheet, from)) = self.sheet().zip(from) else {
+            return;
+        };
+        let mut changed = 0;
+        for (row, line) in (from.row..).zip(text.lines()) {
+            for (col, field) in (from.col..).zip(line.split('\t')) {
+                if is_changed(field) || is_yearless(field) {
+                    let read = sheet.value_ref(CellRef::new(row, col));
+                    changed += usize::from(matches!(read, Some(Value::Number(_))));
+                }
+            }
+        }
+        if changed > 0 {
+            let what = if changed == 1 {
+                "One value was"
+            } else {
+                &format!("{changed} values were")
+            };
+            self.message = Some(format!(
+                "{what} changed by being read as numbers or dates. To keep them as written, undo, give the cells the Text format and paste again."
+            ));
+        }
+    }
+
     /// Puts right what opening the file in view changed, and says so.
     pub(crate) fn keep_as_written(&mut self) {
         let Some(path) = self
