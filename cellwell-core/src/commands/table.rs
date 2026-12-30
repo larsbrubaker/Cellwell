@@ -518,6 +518,28 @@ pub fn reach(id: &str) -> Option<Reach> {
             ("Choose a Picture...", r##"{"pick":true}"##),
             ("Remove", r##"{"clear":true}"##),
         ]),
+        "insert.icons" => Choices(&[
+            ("Check Mark", r##"{"name":"check"}"##),
+            ("Chart", r##"{"name":"chart"}"##),
+            ("Table", r##"{"name":"table"}"##),
+            ("Sum", r##"{"name":"sum"}"##),
+            ("Funnel", r##"{"name":"filter"}"##),
+            ("Lock", r##"{"name":"lock"}"##),
+            ("Comment", r##"{"name":"comment"}"##),
+            ("Picture", r##"{"name":"picture"}"##),
+            ("Book", r##"{"name":"book"}"##),
+            ("Folder", r##"{"name":"folder"}"##),
+            ("Magnifier", r##"{"name":"search"}"##),
+            ("Calculator", r##"{"name":"calc"}"##),
+        ]),
+        "arrange.align" => Choices(&[
+            ("Left Edges", r##"{"align":"left"}"##),
+            ("Centres", r##"{"align":"center"}"##),
+            ("Right Edges", r##"{"align":"right"}"##),
+            ("Top Edges", r##"{"align":"top"}"##),
+            ("Middles", r##"{"align":"middle"}"##),
+            ("Bottom Edges", r##"{"align":"bottom"}"##),
+        ]),
         // The pen. Escape puts it down.
         "draw.pen" => Choices(&[
             ("Black", r##"{"on":true,"color":"#000000"}"##),

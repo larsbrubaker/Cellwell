@@ -195,7 +195,17 @@ impl Grid {
     /// Takes hold of what was pressed, selecting it.
     pub(crate) fn take_object(&mut self, held: Held) -> Option<Held> {
         let twice = agg_gui::event::current_click_count() == 2;
-        self.book.borrow_mut().select_object(Some(held.object));
+        {
+            // One of several takes the rest along; which is meant shows when it is let go.
+            let mut book = self.book.borrow_mut();
+            let all = book.objects();
+            if !twice && held.side == WHOLE && all.len() > 1 && all.contains(&held.object) {
+                book.object = Some(held.object);
+                book.others = all.into_iter().filter(|o| *o != held.object).collect();
+            } else {
+                book.select_object(Some(held.object));
+            }
+        }
         if twice {
             self.open_object();
             return None;
@@ -224,8 +234,15 @@ impl Grid {
     /// Lets go of an object, putting it where the outline is.
     pub(crate) fn drop_object(&mut self, held: Held) {
         let (Some(to), Some(view)) = (held.target(), self.view()) else {
+            // Pressed and not moved: that one alone is meant.
+            self.book.borrow_mut().select_object(Some(held.object));
             return;
         };
+        let others: Vec<ObjRef> = self.book.borrow().objects().into_iter().skip(1).collect();
+        if held.side == WHOLE && !others.is_empty() {
+            let (dx, dy) = (to.left - held.area.left, to.top - held.area.top);
+            return self.nudge_all(dx / view.zoom, dy / view.zoom);
+        }
         let mut params = held.origin.place(&view, to);
         if held.side == WHOLE
             && let Some(params) = params.as_object_mut()
@@ -254,8 +271,13 @@ impl Grid {
                 return true;
             }
             Key::Delete | Key::Backspace => {
-                let params = json!({"kind": object.kind.name(), "id": object.id});
-                self.book.borrow_mut().run("object.delete", params);
+                let one = |o: &ObjRef| json!({"kind": o.kind.name(), "id": o.id});
+                let mut book = self.book.borrow_mut();
+                let all = book.objects();
+                let steps: Vec<_> = all.iter().map(|o| ("object.delete", one(o))).collect();
+                if let Err(why) = book.ask_together("Delete Objects", &steps) {
+                    book.message = Some(why);
+                }
                 return true;
             }
             Key::Enter => {
@@ -271,27 +293,32 @@ impl Grid {
         if mods.ctrl || mods.meta || mods.alt {
             return false;
         }
-        self.nudge(object, dx, dy);
+        self.nudge_all(dx, dy);
         true
     }
 
-    /// Moves an object by a few of the sheet's own units.
-    fn nudge(&mut self, object: ObjRef, dx: f64, dy: f64) {
+    /// Moves the selected objects by a distance in the sheet's own units, as one step.
+    fn nudge_all(&mut self, dx: f64, dy: f64) {
         self.sync();
         let Some(view) = self.view() else { return };
-        let anchor = self
-            .book
-            .borrow()
-            .sheet()
-            .and_then(|s| s.object_anchor(object));
-        let Some(anchor) = anchor else { return };
-        // Counted in the sheet's units, so that nothing is lost to the screen's pixels.
-        let left = view.cols.start(anchor.cell.col as usize) + f64::from(anchor.dx) + dx;
-        let top = view.rows.start(anchor.cell.row as usize) + f64::from(anchor.dy) + dy;
-        let mut params = place_at(&view, left, top);
-        params["kind"] = json!(object.kind.name());
-        params["id"] = json!(object.id);
-        self.book.borrow_mut().run("object.move", params);
+        let mut book = self.book.borrow_mut();
+        let mut steps = Vec::new();
+        for object in book.objects() {
+            let Some(anchor) = book.sheet().and_then(|s| s.object_anchor(object)) else {
+                continue;
+            };
+            // Counted in the sheet's units, so that nothing is lost to the screen's pixels.
+            let left = view.cols.start(anchor.cell.col as usize) + f64::from(anchor.dx) + dx;
+            let top = view.rows.start(anchor.cell.row as usize) + f64::from(anchor.dy) + dy;
+            let mut params = place_at(&view, left, top);
+            params["kind"] = json!(object.kind.name());
+            params["id"] = json!(object.id);
+            steps.push(("object.move", params));
+        }
+        if let Err(why) = book.ask_together("Move Objects", &steps) {
+            book.message = Some(why);
+        }
+        agg_gui::animation::request_draw();
     }
 
     /// Selects the object after this one, or before it.
@@ -322,6 +349,22 @@ impl Grid {
         };
         let up = |a: Area| (a.left, view.height - a.bottom, a.width(), a.height());
         for pane in view.panes() {
+            // Those taken along have an outline, and no handles.
+            for other in book.objects().into_iter().skip(1) {
+                let Some(anchor) = sheet.object_anchor(other) else {
+                    continue;
+                };
+                ctx.save();
+                let (x, y, w, h) = up(pane.clip);
+                ctx.clip_rect(x, y, w, h);
+                ctx.set_stroke_color(ACCENT);
+                ctx.set_line_width(1.5);
+                ctx.begin_path();
+                let (x, y, w, h) = up(Origin::of(&view, &pane).area(&view, &anchor));
+                ctx.rect(x, y, w, h);
+                ctx.stroke();
+                ctx.restore();
+            }
             let a = Origin::of(&view, &pane).area(&view, &anchor);
             ctx.save();
             let (x, y, w, h) = up(pane.clip);

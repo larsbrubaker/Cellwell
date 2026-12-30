@@ -345,7 +345,24 @@ fn the_commands_of_a_selected_object_work_on_it() {
             if params["element"] == json!("smooth") {
                 rig.run("chart.set", json!({"type": "line"}));
             }
+            // Aligning takes two, apart both ways, so that every choice moves one of them.
+            let aligns = spec.id == "arrange.align";
+            if aligns {
+                let first = rig.book.borrow().object().expect("the shape");
+                let second = json!({"kind": "rectangle", "at": "C12", "width": 40, "height": 30});
+                pick(&mut rig, "insert.shape", second);
+                rig.book.borrow_mut().add_object(first);
+            }
+            let anchors = |rig: &Rig| -> Vec<gridcraft_engine::model::Anchor> {
+                let book = rig.book.borrow();
+                let sheet = book.sheet().expect("a sheet");
+                sheet.shapes.iter().map(|s| s.anchor).collect()
+            };
+            let before = anchors(&rig);
             pick(&mut rig, spec.id, params.clone());
+            if aligns && anchors(&rig) == before {
+                refused.push(format!("{} {params}: nothing moved", spec.id));
+            }
             if let Some(why) = &rig.book.borrow().message {
                 refused.push(format!("{} {params}: {why}", spec.id));
             }

@@ -31,6 +31,7 @@ pub mod look;
 pub mod menus;
 pub mod objects;
 mod palette;
+mod pivot;
 pub mod settings;
 mod strips;
 pub mod tabs;

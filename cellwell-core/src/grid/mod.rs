@@ -13,6 +13,7 @@ pub(crate) mod buttons;
 mod editor;
 mod hand;
 mod input;
+mod keys;
 mod notes;
 pub(crate) mod outline;
 mod pages;

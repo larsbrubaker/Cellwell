@@ -1,19 +1,17 @@
 //! Pointer and keyboard on the grid: selecting, scrolling, moving, and the commands behind the
 //! usual shortcuts.
 
-use agg_gui::grid::{GridHit, Motion, move_cell};
-use agg_gui::{
-    CursorIcon, Event, EventResult, Key, Modifiers, MouseButton, Point, set_cursor_icon,
-};
+use agg_gui::grid::GridHit;
+use agg_gui::{CursorIcon, Event, EventResult, Modifiers, MouseButton, Point, set_cursor_icon};
 use gridcraft_engine::Selection;
 use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use serde_json::json;
 
 use super::editor::After;
 use super::{Grid, y_down};
-use crate::commands::{Invoke, shortcuts};
+use crate::commands::Invoke;
 use crate::context;
-use crate::geometry::{cell_ref, pos as cell_pos};
+use crate::geometry::cell_ref;
 use crate::objects::hand::Held;
 use crate::objects::ink::Tool;
 use crate::objects::widgets::{Press, Working};
@@ -82,7 +80,7 @@ impl Drag {
 }
 
 /// Command on a Mac, Ctrl elsewhere; either works on both.
-fn command(mods: Modifiers) -> bool {
+pub(super) fn command(mods: Modifiers) -> bool {
     mods.ctrl || mods.meta
 }
 
@@ -226,7 +224,7 @@ impl Grid {
     }
 
     /// Forgets the drag without carrying it out.
-    fn end_drag(&mut self) {
+    pub(super) fn end_drag(&mut self) {
         self.v_bar.dragging = false;
         self.h_bar.dragging = false;
         if self.drag.take().is_some() {
@@ -360,6 +358,13 @@ impl Grid {
             self.book.borrow_mut().select_object(None);
             self.drag = Some(Drag::Draw(tool));
             self.draw_to(tool, pos);
+            return EventResult::Consumed;
+        }
+        if !picks
+            && mods.shift
+            && let Some(held) = self.object_at(pos)
+        {
+            self.book.borrow_mut().add_object(held.object);
             return EventResult::Consumed;
         }
         if !picks && let Some(held) = self.object_at(pos) {
@@ -631,185 +636,5 @@ impl Grid {
             self.drag_selection();
             agg_gui::animation::request_draw();
         }
-    }
-
-    fn key(&mut self, key: &Key, mods: Modifiers) -> EventResult {
-        if *key == Key::Escape && self.drag.is_some() {
-            self.end_drag();
-            return EventResult::Consumed;
-        }
-        if *key == Key::Escape && self.edit.is_none() && self.put_down() {
-            return EventResult::Consumed;
-        }
-        if *key == Key::Escape && std::mem::take(&mut self.book.borrow_mut().painting) {
-            agg_gui::animation::request_draw();
-            return EventResult::Consumed;
-        }
-        if self.edit.is_some() {
-            // The editor opens focused from the next layout on; keys typed before that arrive
-            // here and are passed on, so fast typing loses nothing.
-            let taken = self.preview_editor_event(&Event::KeyDown {
-                key: key.clone(),
-                modifiers: mods,
-            });
-            if taken.is_consumed() {
-                return taken;
-            }
-            let taken = match self.children.first_mut() {
-                Some(field) => field.on_event(&Event::KeyDown {
-                    key: key.clone(),
-                    modifiers: mods,
-                }),
-                None => EventResult::Ignored,
-            };
-            if taken.is_consumed() {
-                return taken;
-            }
-            return self.shortcut(key, mods);
-        }
-        if self.object_key(key, mods) {
-            return EventResult::Consumed;
-        }
-        if self.button_key(key, mods) || self.shortcut(key, mods).is_consumed() {
-            return EventResult::Consumed;
-        }
-        let cmd = command(mods);
-        match key {
-            Key::ArrowUp => self.go(-1, 0, mods),
-            Key::ArrowDown => self.go(1, 0, mods),
-            Key::ArrowLeft => self.go(0, -1, mods),
-            Key::ArrowRight => self.go(0, 1, mods),
-            Key::PageUp => self.page(Motion::PageUp, mods),
-            Key::PageDown => self.page(Motion::PageDown, mods),
-            Key::Home => {
-                let row = if cmd { 0 } else { self.moving_end().row };
-                self.go_to(CellRef::new(row, 0), mods);
-            }
-            Key::End => {
-                let end = self.lines.as_ref().and_then(|l| l.2.used);
-                let end = end.map_or_else(CellRef::default, |u| u.end);
-                let row = if cmd { end.row } else { self.moving_end().row };
-                self.go_to(CellRef::new(row, end.col), mods);
-            }
-            Key::Enter => self.step(if mods.shift { -1 } else { 1 }, 0),
-            Key::Tab => self.step(0, if mods.shift { -1 } else { 1 }),
-            Key::Char(c) if !cmd && !c.is_control() => self.begin_edit(Some(&c.to_string())),
-            _ => return EventResult::Ignored,
-        }
-        EventResult::Consumed
-    }
-
-    /// Runs the command a key stands for. What is being typed is entered first.
-    pub(super) fn shortcut(&mut self, key: &Key, mods: Modifiers) -> EventResult {
-        // Left to the dialog beside the grid, whose Cancel it is.
-        if *key == Key::Escape && self.edit.is_none() && self.book.borrow().floating().is_some() {
-            return EventResult::Ignored;
-        }
-        if self.book.borrow_mut().macro_key(key, mods) {
-            return EventResult::Consumed;
-        }
-        let Some(invoke) = shortcuts::find(key, mods) else {
-            return EventResult::Ignored;
-        };
-        // The keys a cell's own editor uses for its text.
-        let edits_text = matches!(key, Key::Char('a' | 'c' | 'v' | 'x' | 'y' | 'z'));
-        if self.edit.is_some() && (edits_text || !(mods.ctrl || mods.meta || mods.alt)) {
-            return EventResult::Ignored;
-        }
-        self.book.borrow_mut().queue(invoke);
-        self.run_pending();
-        EventResult::Consumed
-    }
-
-    /// Runs the commands waiting for the grid, and shows where they left the active cell.
-    pub(crate) fn run_pending(&mut self) {
-        loop {
-            let next = self.book.borrow_mut().pending.pop_front();
-            let Some(invoke) = next else { break };
-            if let Some(view) = self.view() {
-                let area = view.cells();
-                self.book.borrow_mut().room = (area.width(), area.height());
-            }
-            // A formula that is refused stays open, and the command does not run on the old one.
-            // One that adds to the formula leaves it open.
-            let adds = self.book.borrow().adds_to_formula(&invoke.id);
-            if !adds && !self.commit_edit(After::Stay) {
-                self.book.borrow_mut().pending.clear();
-                break;
-            }
-            let mut book = self.book.borrow_mut();
-            let before = (book.key().sheet, book.selection());
-            book.invoke(invoke);
-            book.reveal |= before != (book.key().sheet, book.selection());
-        }
-        if std::mem::take(&mut self.book.borrow_mut().reveal) {
-            self.reveal_selection();
-        }
-        let finish = self.book.borrow_mut().finish_edit.take();
-        match finish {
-            Some(true) => {
-                self.commit_edit(After::Stay);
-            }
-            Some(false) => self.give_up(),
-            None => {}
-        }
-        let edit = self.book.borrow_mut().edit_request.take();
-        let caret = self.book.borrow_mut().edit_caret.take();
-        if let Some(text) = edit {
-            self.begin_edit(text.as_deref());
-            if let (Some(edit), Some(caret)) = (&self.edit, caret) {
-                let mut state = edit.state.borrow_mut();
-                let caret = state.text.floor_char_boundary(caret);
-                (state.cursor, state.anchor) = (caret, caret);
-            }
-        }
-    }
-
-    fn moving_end(&self) -> CellRef {
-        self.book.borrow().selection().moving_end()
-    }
-
-    fn go(&mut self, dr: i64, dc: i64, mods: Modifiers) {
-        self.book.borrow_mut().run(
-            "selection.move",
-            json!({"dr": dr, "dc": dc, "extend": mods.shift, "jump": command(mods)}),
-        );
-        self.reveal_selection();
-        agg_gui::animation::request_draw();
-    }
-
-    fn go_to(&mut self, cell: CellRef, mods: Modifiers) {
-        {
-            let mut book = self.book.borrow_mut();
-            let mut selection = book.selection();
-            if mods.shift {
-                selection.extend_to(cell);
-            } else {
-                selection = Selection::at(cell);
-            }
-            book.select(selection);
-        }
-        self.reveal_selection();
-        agg_gui::animation::request_draw();
-    }
-
-    /// Moves by the rows in view, and scrolls by as much.
-    fn page(&mut self, page: Motion, mods: Modifiers) {
-        let from = cell_pos(self.moving_end());
-        let Some((to, height)) = self.with_view(|v| {
-            let height = v.scrolled().height().max(0.0);
-            let to = move_cell(from, page, v.rows, v.cols, height / v.zoom);
-            (to, height)
-        }) else {
-            return;
-        };
-        let Some(to) = to else { return };
-        let down = if page == Motion::PageUp {
-            -height
-        } else {
-            height
-        };
-        self.scroll_by(0.0, down);
-        self.go_to(cell_ref(to), mods);
     }
 }

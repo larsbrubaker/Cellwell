@@ -74,7 +74,8 @@ when the name is new. The menus show the rest.
 
 A selected chart, picture or shape has its commands in the Chart Design and Format menus and on a right
 click. The arrows nudge it (Shift for ten times as far), Tab goes to the next one, Enter opens its
-dialog, Delete removes it and Escape lets go of it.
+dialog, Delete removes it and Escape lets go of it. Shift + click takes several, to
+move, delete or align (Page Layout > Arrange) together.
 
 Print and Print Preview open the pages as a PDF in the system's viewer, to be printed from there. View >
 Page Break Preview shows on the grid where the pages divide.
@@ -97,8 +98,8 @@ many frames and prints their times. `cargo test --release` drives the whole app 
 
 ## Not drawn yet
 
-Hatched fills (shown as a blend), stacked text and right-to-left sheets. Only one table or list on a sheet can be filtered at a time, which is the
-engine's limit.
+Hatched fills (shown as a blend), stacked text and right-to-left sheets. Only one table or list on a
+sheet can be filtered at a time, which is the engine's limit.
 
 ## What agg-gui lacks for this
 

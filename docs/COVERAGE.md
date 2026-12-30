@@ -2,7 +2,7 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**275 of the 295 commands that have a place in the menus can be reached in Cellwell (93%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**277 of the 295 commands that have a place in the menus can be reached in Cellwell (93%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
@@ -10,14 +10,14 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Window | 2 | 3 |
 | Edit | 3 | 3 |
 | Home | 87 | 89 |
-| Insert | 20 | 21 |
+| Insert | 21 | 21 |
 | Table | 10 | 10 |
 | Chart Design | 8 | 8 |
 | Review | 16 | 17 |
 | Data | 30 | 30 |
 | Formulas | 28 | 28 |
 | View | 17 | 23 |
-| Page Layout | 18 | 22 |
+| Page Layout | 19 | 22 |
 | Format | 3 | 3 |
 | Table Design | 3 | 3 |
 | Automate | 0 | 4 |
@@ -164,7 +164,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Sparklines | `insert.sparkline` | menu, dialog |
 | Picture | `insert.picture` | menu |
 | Shapes | `insert.shape` | menu, choices |
-| Icons | `insert.icons` | **not yet** |
+| Icons | `insert.icons` | menu, choices |
 | Text Box | `insert.textBox` | menu |
 | Link | `insert.link` | menu, dialog, Ctrl+K |
 | Symbol | `insert.symbol` | menu, dialog |
@@ -344,7 +344,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Bring Forward | `arrange.bringForward` | menu, choices |
 | Send Backward | `arrange.sendBackward` | menu, choices |
 | Selection Pane | `arrange.selectionPane` | menu |
-| Align | `arrange.align` | **not yet** |
+| Align | `arrange.align` | menu, choices |
 | Group | `arrange.group` | **not yet** |
 | Rotate | `arrange.rotate` | menu |
 | Colors | `pageLayout.themeColors` | menu, choices |

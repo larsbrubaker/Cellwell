@@ -14,7 +14,7 @@ use gridcraft_engine::model::{
 
 use super::prims::{self, ChartText};
 use super::widgets::{self, Working};
-use super::{Origin, all, equation};
+use super::{Origin, all, equation, icons};
 use crate::book::SheetKey;
 use crate::fonts::{FontBook, PX_PER_POINT};
 use crate::geometry::{View, pos};
@@ -398,7 +398,13 @@ fn paint_shape(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, shape: &Shape, a: Area)
         }
         ShapeKind::WordArt | ShapeKind::Equation | ShapeKind::Icon => {}
     }
-    if !shape.text.is_empty() && !matches!(shape.kind, ShapeKind::Ink) {
+    let icon = shape.kind == ShapeKind::Icon && {
+        let size = w.min(h);
+        let color = color(shape.fill, wb).unwrap_or(Color::black());
+        icons::paint(ctx, &shape.text, (-size / 2.0, -size / 2.0), size, color)
+    };
+    // An icon of a name that is not known here says it.
+    if !icon && !shape.text.is_empty() && !matches!(shape.kind, ShapeKind::Ink) {
         shape_text(ctx, scene, shape, (w, h));
     }
     ctx.restore();

@@ -10,6 +10,7 @@
 
 mod equation;
 pub(crate) mod hand;
+pub(crate) mod icons;
 pub(crate) mod ink;
 pub(crate) mod paint;
 mod prims;
@@ -135,7 +136,36 @@ impl Book {
         })
     }
 
+    /// The selected objects: the one in hand first, then those taken with it.
+    pub fn objects(&self) -> Vec<ObjRef> {
+        let Some(first) = self.object() else {
+            return Vec::new();
+        };
+        let there = |o: &&ObjRef| self.sheet().is_some_and(|s| s.has_object(**o));
+        let others = self.others.iter().filter(there).copied();
+        std::iter::once(first).chain(others).collect()
+    }
+
+    /// Adds an object to those selected, or lets go of it.
+    pub fn add_object(&mut self, object: ObjRef) {
+        let mut all = self.objects();
+        match all.iter().position(|o| *o == object) {
+            Some(at) => {
+                all.remove(at);
+            }
+            None => all.insert(0, object),
+        }
+        let mut all = all.into_iter();
+        self.object = all.next();
+        self.others = all.collect();
+        agg_gui::animation::request_draw();
+    }
+
     pub fn select_object(&mut self, object: Option<ObjRef>) {
+        if !self.others.is_empty() {
+            self.others.clear();
+            agg_gui::animation::request_draw();
+        }
         if self.object != object {
             self.object = object;
             agg_gui::animation::request_draw();
@@ -158,6 +188,16 @@ impl Book {
     pub(crate) fn about_object(&self, id: &str, params: &mut Json) {
         if !params.is_object() {
             *params = json!({});
+        }
+        if id == "arrange.align" && params.get("ids").is_none() {
+            let all = self.objects();
+            if let Some(first) = all.first() {
+                let same = all.iter().filter(|o| o.kind == first.kind);
+                let ids: Vec<u32> = same.map(|o| o.id).collect();
+                params["kind"] = json!(first.kind.name());
+                params["ids"] = json!(ids);
+            }
+            return;
         }
         let shape = matches!(id, "chart.shapeFill" | "chart.shapeOutline");
         if let Some(o) = self.object()
