@@ -48,6 +48,7 @@ A file can also be dropped on the window.
 | Drag or double-click a header's edge | resize, or fit to the content |
 | Drag or double-click the square at a selection's corner | continue a series, or fill beside the data |
 | Drag a selection's border | move the cells |
+| Drag the line after frozen rows or columns | freeze more or fewer; at the start of the sheet, none |
 | Right-click cells, headers or tabs | the commands for them |
 | Drag, double-click a sheet tab | reorder, rename |
 | The button in a filtered header, or beside a cell with a list | choose the values to show, or the value |

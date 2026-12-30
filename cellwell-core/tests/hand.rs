@@ -230,3 +230,40 @@ fn sheets_are_added_moved_and_renamed_at_their_tabs() {
     rig.frame();
     assert_eq!(rig.sheets()[0], "Renamed");
 }
+
+#[test]
+fn the_end_of_the_frozen_rows_and_columns_is_dragged() {
+    let mut rig = Rig::new(Book::large(500));
+    rig.run("view.freezePanes", json!({"cell": "B2"}));
+    rig.frame();
+    let frozen = |rig: &Rig| rig.book.borrow().sheet().unwrap().freeze;
+    // Where a row starts and a column does, on the default sizes from the first.
+    let row = |r: f64| 50.0 + 20.0 * r;
+    let first = f64::from(rig.width(0));
+    let col = |c: f64| 36.0 + if c < 1.0 { first * c } else { first };
+    rig.drag((300.0, row(1.0)), (300.0, row(4.0) + 4.0));
+    assert_eq!(frozen(&rig), Some((4, 1)));
+    // One undo takes it back.
+    rig.key(Key::Char('z'), CTRL);
+    assert_eq!(frozen(&rig), Some((1, 1)));
+    // Scrolled, it goes to the row that is seen there, and that one stays in view.
+    rig.app.on_mouse_wheel(400.0, 300.0 + MENU, -10.0);
+    rig.frame();
+    rig.drag((col(1.0), 400.0), (col(0.0) + 3.0, 400.0));
+    assert_eq!(frozen(&rig), Some((1, 0)));
+    rig.drag((300.0, row(1.0)), (300.0, row(2.0)));
+    assert_eq!(frozen(&rig), Some((22, 0)));
+    assert_eq!(rig.grid().scroll().1, 0.0);
+    // Escape leaves it, and a plain click selects the cell there.
+    rig.press(300.0, row(22.0), NONE);
+    rig.move_to(300.0, row(10.0));
+    rig.key(Key::Escape, NONE);
+    rig.release(300.0, row(10.0));
+    assert_eq!(frozen(&rig), Some((22, 0)));
+    rig.click(300.0, row(22.0) - 2.0, NONE);
+    assert!(rig.selected().ends_with("22"), "{}", rig.selected());
+    // At the start of the sheet, nothing is frozen any more. Taken beside the selected cell, whose
+    // border would be taken before the line.
+    rig.drag((500.0, row(22.0)), (500.0, row(0.0) + 3.0));
+    assert_eq!(frozen(&rig), None);
+}

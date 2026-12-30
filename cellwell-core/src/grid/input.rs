@@ -10,6 +10,7 @@ use serde_json::json;
 use super::breaks::Break;
 use super::chart_cells::Source;
 use super::editor::After;
+use super::freeze::Freeze;
 use super::hand::Grip;
 use super::modes::{Selecting, toggle};
 use super::{Grid, y_down};
@@ -42,6 +43,8 @@ pub(super) enum Drag {
     Draw(Tool),
     /// A line between two pages.
     Break(Break),
+    /// The end of the frozen rows or columns.
+    Freeze(Freeze),
     /// A corner of the cells a chart is drawn from.
     Source(Source),
     /// A row's or column's far edge: from `start` to `end`, once it has `moved`.
@@ -84,6 +87,7 @@ impl Drag {
             | Drag::Work(_)
             | Drag::Draw(_)
             | Drag::Break(_)
+            | Drag::Freeze(_)
             | Drag::Source(_) => None,
         }
     }
@@ -189,6 +193,11 @@ impl Grid {
                 if let Some(Drag::Break(held)) = self.drag {
                     self.drop_break(held);
                     self.drag = None;
+                    return EventResult::Consumed;
+                }
+                if let Some(Drag::Freeze(held)) = self.drag {
+                    self.drag = None;
+                    self.drop_freeze(held);
                     return EventResult::Consumed;
                 }
                 if let Some(Drag::Source(held)) = self.drag {
@@ -460,6 +469,13 @@ impl Grid {
             self.book.borrow_mut().message = None;
             return EventResult::Consumed;
         }
+        if !picks
+            && mods == Modifiers::default()
+            && let Some(held) = self.freeze_at(pos)
+        {
+            self.drag = Some(Drag::Freeze(held));
+            return EventResult::Consumed;
+        }
         let Some(hit) = self.with_view(|v| v.hit(pos)) else {
             return EventResult::Ignored;
         };
@@ -563,6 +579,11 @@ impl Grid {
                 let tool = *tool;
                 self.draw_to(tool, down);
             }
+            (Some(Drag::Freeze(held)), _) => {
+                *held = held.moved(down);
+                set_cursor_icon(held.cursor());
+                agg_gui::animation::request_draw();
+            }
             (Some(Drag::Break(held)), _) => {
                 *held = held.moved(down);
                 set_cursor_icon(held.cursor());
@@ -643,6 +664,7 @@ impl Grid {
                 set_cursor_icon(match grip {
                     _ if button => CursorIcon::PointingHand,
                     Some(grip) => grip.cursor(),
+                    None if !on_bar && let Some(line) = self.freeze_at(down) => line.cursor(),
                     None if on_cells && !on_bar => CursorIcon::Cell,
                     None => CursorIcon::Default,
                 });
