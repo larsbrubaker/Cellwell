@@ -19,7 +19,7 @@ use super::{Origin, all, equation, icons};
 use crate::book::SheetKey;
 use crate::fonts::{FontBook, PX_PER_POINT};
 use crate::geometry::{View, pos};
-use crate::look::color;
+use crate::look::{color, wrap};
 
 /// The most values of a sparkline that are drawn.
 const MOST_VALUES: usize = 10_000;
@@ -340,14 +340,6 @@ pub(crate) fn objects(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, drawn: &mut Draw
     }
 }
 
-/// Lines of text that fit in `room`.
-fn lines(text: &str, room: f64, measure: impl Fn(&str) -> f64) -> Vec<String> {
-    crate::look::wrap(text, room, measure)
-        .into_iter()
-        .map(|l| l.text)
-        .collect()
-}
-
 fn paint_shape(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, shape: &Shape, a: Area) {
     let (view, wb) = (scene.view, scene.wb);
     let format = &shape.format;
@@ -474,7 +466,10 @@ fn shape_text(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, shape: &Shape, (w, h): (
     let size = f64::from(format.font_size.unwrap_or(11.0)) * PX_PER_POINT * zoom;
     let pad = 4.0 * zoom;
     let room = (w - 2.0 * pad).max(size);
-    let all = lines(&shape.text, room, |t| measure_advance(font, t, size));
+    let mut all = wrap(&shape.text, room, |t| measure_advance(font, t, size));
+    for line in &mut all {
+        line.take_apart(scene.fonts, font, (format.bold, format.italic), size, None);
+    }
     let step = size * 1.2;
     let align = format.align.unwrap_or(if boxed {
         ShapeTextAlign::Left
@@ -500,7 +495,7 @@ fn shape_text(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, shape: &Shape, (w, h): (
     ctx.set_font(Arc::clone(font));
     ctx.set_font_size(size);
     for (i, line) in all.iter().enumerate() {
-        let wide = measure_advance(font, line, size);
+        let wide = line.width;
         let x = match align {
             ShapeTextAlign::Left => -w / 2.0 + pad,
             ShapeTextAlign::Center => -wide / 2.0,
@@ -509,10 +504,10 @@ fn shape_text(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, shape: &Shape, (w, h): (
         let y = h / 2.0 - from - step * i as f64 - size * 0.92;
         if let Some(shadow) = format.text_shadow.and_then(|c| color(c, scene.wb)) {
             ctx.set_fill_color(shadow);
-            ctx.fill_text(line, x + 2.0 * zoom, y - 2.0 * zoom);
+            line.draw(ctx, font, x + 2.0 * zoom, y - 2.0 * zoom);
         }
         ctx.set_fill_color(ink.unwrap_or(Color::black()));
-        ctx.fill_text(line, x, y);
+        line.draw(ctx, font, x, y);
     }
     ctx.restore();
 }

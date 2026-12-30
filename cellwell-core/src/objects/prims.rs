@@ -8,6 +8,7 @@ use agg_gui::{Color, DrawCtx};
 use gridcraft_chart::{HAlign, Measure, Prim, Rgba, VAlign};
 
 use crate::fonts::FontBook;
+use crate::runs::Line;
 
 /// Text widths for the engine's layout, in the font the chart is drawn with.
 pub struct ChartText<'a> {
@@ -184,7 +185,9 @@ pub fn paint(
                 ctx.set_font(std::sync::Arc::clone(font));
                 ctx.set_font_size(size);
                 ctx.set_fill_color(rgba(*color));
-                let wide = measure_advance(font, text, size);
+                let mut line = Line::new(text.clone(), measure_advance(font, text, size));
+                line.take_apart(fonts, font, (*bold, false), size, None);
+                let wide = line.width;
                 let dx = match align {
                     HAlign::Left => 0.0,
                     HAlign::Center => -wide / 2.0,
@@ -197,13 +200,13 @@ pub fn paint(
                     VAlign::Bottom => -size * 0.22,
                 };
                 if *rotation == 0.0 {
-                    ctx.fill_text(text, px(*x) + dx, py(*y) - down);
+                    line.draw(ctx, font, px(*x) + dx, py(*y) - down);
                 } else {
                     ctx.save();
                     ctx.translate(px(*x), py(*y));
                     // Clockwise in the chart, whose Y is down.
                     ctx.rotate(-f64::from(*rotation) % (2.0 * PI));
-                    ctx.fill_text(text, dx, -down);
+                    line.draw(ctx, font, dx, -down);
                     ctx.restore();
                 }
             }

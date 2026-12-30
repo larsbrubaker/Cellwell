@@ -14,8 +14,8 @@ use agg_gui::{Color, Font};
 use gridcraft_engine::cf::{CfCache, CfLook};
 use gridcraft_engine::core::{CellRef, Value};
 use gridcraft_engine::model::{
-    BorderLine, BorderStyle, Color as CellColor, HAlign, PatternType, ReadingOrder, Sheet, Style,
-    Underline, VAlign, VertAlign, Workbook,
+    BorderLine, BorderStyle, Color as CellColor, HAlign, PatternType, Sheet, Style, Underline,
+    VAlign, VertAlign, Workbook,
 };
 use gridcraft_engine::{display, numfmt};
 
@@ -23,41 +23,12 @@ use crate::book::SheetKey;
 use crate::fonts::{FontBook, PX_PER_POINT};
 use crate::grid::checks::Check;
 use crate::hatch::{Hatch, Hatches, parts};
-use crate::runs;
+use crate::runs::{self, Line};
 
 /// Space between a cell's side and its text, at 100% zoom.
 pub const PAD: f64 = 2.5;
 /// Cells kept resolved. A screen holds a few thousand; this covers scrolling back and forth.
 const CACHE_LIMIT: usize = 60_000;
-
-/// A part of a line that runs one way in one face.
-pub struct Part {
-    pub text: String,
-    pub width: f64,
-    pub font: Arc<Font>,
-}
-
-#[derive(Default)]
-pub struct Line {
-    pub text: String,
-    pub width: f64,
-    /// What it is drawn as, from left to right, when it cannot be drawn as one.
-    pub parts: Vec<Part>,
-}
-
-impl Line {
-    /// Draws it with its left end at `x` and its baseline at `y`, which counts up.
-    pub fn draw(&self, ctx: &mut dyn agg_gui::DrawCtx, mut x: f64, y: f64) {
-        if self.parts.is_empty() {
-            return ctx.fill_text(&self.text, x, y);
-        }
-        for part in &self.parts {
-            ctx.set_font(Arc::clone(&part.font));
-            ctx.fill_text(&part.text, x, y);
-            x += part.width;
-        }
-    }
-}
 
 pub struct CellText {
     pub lines: Vec<Line>,
@@ -317,8 +288,10 @@ fn text_of(
         (HAlign::General, Value::Number(_)) => HAlign::Right,
         (HAlign::General, Value::Bool(_) | Value::Error(_)) => HAlign::Center,
         (HAlign::General, _) if numeric => HAlign::Right,
-        // Text told to run from right to left starts at the right, as the engine prints it.
-        (HAlign::General, _) if style.align.reading_order == Some(ReadingOrder::RightToLeft) => {
+        // Text that runs from right to left starts at the right, as the engine prints it.
+        (HAlign::General, _)
+            if !sheet.right_to_left && runs::is_rtl(&text, style.align.reading_order) =>
+        {
             HAlign::Right
         }
         (HAlign::General, _) => HAlign::Left,
@@ -353,11 +326,7 @@ fn text_of(
         let letter = |c: char| {
             let text = c.to_string();
             let width = measure(&text, size);
-            Line {
-                text,
-                width,
-                ..Line::default()
-            }
+            Line::new(text, width)
         };
         text.chars()
             .filter(|c| !c.is_control())
@@ -378,26 +347,11 @@ fn text_of(
             text = "#".repeat(marks);
             wide = measure(&text, size);
         }
-        vec![Line {
-            text,
-            width: wide,
-            ..Line::default()
-        }]
+        vec![Line::new(text, wide)]
     };
     for line in &mut lines {
-        let instead = |c| fonts.instead(&font, c, &style.font);
-        let parts = runs::of(&line.text, style.align.reading_order, instead);
-        line.parts = parts
-            .into_iter()
-            .map(|(text, face)| {
-                let font = face.unwrap_or_else(|| Arc::clone(&font));
-                let width = measure_advance(&font, &text, size);
-                Part { text, width, font }
-            })
-            .collect();
-        if !line.parts.is_empty() {
-            line.width = line.parts.iter().map(|p| p.width).sum();
-        }
+        let slant = (style.font.bold, style.font.italic);
+        line.take_apart(fonts, &font, slant, size, style.align.reading_order);
     }
     // A shrunk line is as low as its letters; a raised one keeps its place on the line.
     let line = if raise == 0.0 { size } else { whole };
@@ -440,11 +394,7 @@ pub(crate) fn wrap(text: &str, room: f64, measure: impl Fn(&str) -> f64) -> Vec<
     let mut lines = Vec::new();
     let mut push = |text: &str| {
         let text = text.trim_end();
-        lines.push(Line {
-            text: text.to_string(),
-            width: measure(text),
-            ..Line::default()
-        });
+        lines.push(Line::new(text.to_string(), measure(text)));
     };
     for paragraph in text.split('\n') {
         let paragraph = paragraph.trim_end_matches('\r');
