@@ -78,6 +78,10 @@ too narrow for the whole toolbar leaves its last tools out; the menus have them 
 Find, Replace and the dialogs that ask for cells are windows beside the grid. While one asks for
 cells, clicking or dragging on the grid, on any sheet, fills the field.
 
+Letters that a cell's font lacks (Chinese, Japanese, Korean, Thai, the scripts of India, signs) are
+taken from the system's fonts. Hebrew and Arabic are read from right to left with their numbers the right way
+round in the cells; the formula bar and the cell being edited still show such a line all one way.
+
 The Name Box, left of the formula, goes to an address or name typed in it, and names the selection
 when the name is new. The menus show the rest.
 
@@ -116,7 +120,10 @@ many frames and prints their times. `cargo test --release` drives the whole app 
 
 ## Not drawn yet
 
-Right-to-left sheets. Only one table or list on a
+Right-to-left sheets. Colour emoji: agg-gui draws letters from their outlines, and those are
+pictures. In PDFs, and so in print, letters that are not Western, Chinese or Japanese can come out as
+others (Russian, Greek, Hebrew, Korean, Thai): the engine has no fonts for them yet, and Cellwell says so when it
+happens. Only one table or list on a
 sheet can be filtered at a time, which is the engine's limit.
 
 ## What agg-gui lacks for this
@@ -133,9 +140,16 @@ Found while building; the fixes belong in agg-gui.
   on a 2x screen every curve had half the points it should. Fixed in agg-gui, not yet released.
 - **Space between a grid's lines.** Each row began exactly where the last one ended, so pages could not
   be shown apart. Fixed in agg-gui, not yet released; the page layout view waits for it.
+- **Lines in two directions.** agg-gui draws a line the way its first letter runs, so the digits in a
+  Hebrew or Arabic one came out backwards, and it falls back on other fonts a letter at a time, which
+  breaks up scripts whose letters join. Cellwell takes the lines of its cells apart itself; text fields
+  would need it in agg-gui.
 - **Smaller scroll bar issues.** `ScrollbarAxis::page_at` checks only the position along the track,
   so a caller that does not also check `pos_in_hover` pages on any click. Offsets are rounded to
   whole pixels.
+- **System windows that block.** On macOS a window that blocks the event loop from
+  `ShellHost::on_idle`, as `rfd::FileDialog` does, keeps winit's timer going off and a processor core
+  busy. Cellwell uses rfd's async windows there; agg-gui-shell's guide should say so.
 - **Sheet tabs.** `DocumentTabs` is made for documents: it always has a close button, and has no
   tab colours. The tabs here are Cellwell's own.
 - **Scroll bars over a light page in a dark interface.** Their colours come only from the theme, so

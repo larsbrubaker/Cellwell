@@ -916,6 +916,7 @@ dependencies = [
  "gridcraft-math",
  "gridcraft-xlsx",
  "serde_json",
+ "unicode-bidi",
 ]
 
 [[package]]

@@ -38,6 +38,7 @@ pub mod objects;
 mod offer;
 mod palette;
 mod pivot;
+mod runs;
 pub mod settings;
 mod strips;
 pub mod tabs;

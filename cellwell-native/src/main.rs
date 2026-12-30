@@ -34,6 +34,7 @@ struct Host {
     /// Not for a picture or a measurement, which are to come out the same every time.
     store: Option<store::Store>,
     keeper: Option<keeper::Keeper>,
+    picker: pick::Picker,
 }
 
 impl ShellHost for Host {
@@ -56,7 +57,7 @@ impl ShellHost for Host {
         if self.bench.as_ref().is_some_and(|b| b.finished()) {
             control.request_exit();
         }
-        pick::serve(&self.book);
+        self.picker.serve(&self.book);
         if let Some(store) = &mut self.store {
             store.save(&self.book);
         }
@@ -192,6 +193,7 @@ fn main() -> ExitCode {
                 bench,
                 store,
                 keeper,
+                picker: pick::Picker::default(),
             },
         ))
     });

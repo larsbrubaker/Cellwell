@@ -6,6 +6,7 @@
 //! wanted, and the shell answers with [`Book::file_picked`].
 
 use std::collections::{HashMap, HashSet};
+use std::io::ErrorKind;
 use std::path::Path;
 
 use gridcraft_engine::cmd::file::save_losses;
@@ -14,8 +15,9 @@ use serde_json::{Value as Json, json};
 use crate::Book;
 use crate::commands::forms_lists as lists;
 use crate::dialogs::Dialog;
+use gridcraft_engine::core::Value;
 use gridcraft_engine::io;
-use gridcraft_engine::model::Workbook;
+use gridcraft_engine::model::{Cell, Workbook};
 
 /// The extensions of the copies kept in case of a crash.
 pub const COPIES: [&str; 2] = ["xlsx", "json"];
@@ -287,17 +289,47 @@ impl Book {
         let when = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis());
-        let folder = std::env::temp_dir().join(format!("cellwell-print-{when}"));
-        if let Err(e) = std::fs::create_dir_all(&folder) {
-            self.message = Some(format!("The pages could not be prepared: {e}"));
-            return;
-        }
+        let name = |n| std::env::temp_dir().join(format!("cellwell-print-{when}-{n}"));
+        let mut made = (0..100).map(|n| std::fs::create_dir(name(n)).map(|()| name(n)));
+        let folder =
+            match made.find(|m| !matches!(m, Err(e) if e.kind() == ErrorKind::AlreadyExists)) {
+                Some(Ok(folder)) => folder,
+                Some(Err(e)) => {
+                    self.message = Some(format!("The pages could not be prepared: {e}"));
+                    return;
+                }
+                None => return,
+            };
         let path = folder.join(format!("{}.pdf", self.stem()));
         if self
             .run("file.exportPdf", json!({"path": path.to_string_lossy()}))
             .is_some()
         {
             self.open_files.push(path);
+            self.warn_of_misprints();
+        }
+    }
+
+    /// Says when the PDF just made shows letters as others. The engine writes what its Western
+    /// faces lack in a Chinese one that the reader is to have, and does not say so.
+    fn warn_of_misprints(&mut self) {
+        let Some(sheet) = self.sheet() else { return };
+        let wrong = |c: char| match c {
+            // Signs, and all letters but the Chinese and Japanese ones and those it has a face
+            // or a warning of its own for.
+            '\u{2190}'..='\u{2bff}' => true,
+            '\u{600}'..='\u{6ff}' | '\u{900}'..='\u{97f}' | '\u{a80}'..='\u{aff}' => false,
+            '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' => false,
+            c => c > '\u{17f}' && c.is_alphabetic(),
+        };
+        let text = |cell: &Cell| matches!(&cell.value, Value::Text(t) if t.chars().any(wrong));
+        let first = sheet.cells.iter().find(|(_, cell)| text(cell));
+        if let Some(at) = first.map(|(at, _)| at) {
+            self.message = Some(format!(
+                "The PDF may show some letters wrongly, as those in {}: it has only Western, \
+                 Chinese and Japanese ones.",
+                at.a1()
+            ));
         }
     }
 
@@ -501,7 +533,10 @@ impl Book {
                 }
             }
             FileAsk::Export { command, .. } => {
-                self.run(&command, json!({"path": text}));
+                let made = self.run(&command, json!({"path": text})).is_some();
+                if made && command == "file.exportPdf" {
+                    self.warn_of_misprints();
+                }
             }
         }
         agg_gui::animation::request_layout();

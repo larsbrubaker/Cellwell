@@ -1,0 +1,117 @@
+//! The parts of a line that are drawn on their own, in the order they are seen: those that run in
+//! one direction each, and in one face each. agg-gui draws a line in the direction of its first
+//! letter, so in one that starts in Hebrew or Arabic the digits would come out backwards.
+
+use std::sync::Arc;
+
+use agg_gui::Font;
+use gridcraft_engine::model::ReadingOrder;
+use unicode_bidi::{BidiInfo, Level};
+
+/// Whether a text can need taking apart: it has letters of a script that runs from right to left
+/// or whose letters join or change places, or marks that ask for a direction.
+fn may_part(text: &str) -> bool {
+    text.chars().any(|c| {
+        matches!(c, '\u{590}'..='\u{1cff}' | '\u{200f}' | '\u{202b}' | '\u{202e}' | '\u{2067}'
+            | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}'
+            | '\u{10800}'..='\u{10fff}' | '\u{1e800}'..='\u{1efff}')
+    })
+}
+
+type Run = (String, Option<Arc<Font>>);
+
+/// The parts of a line from left to right on screen, with the face of each where `instead` gives
+/// one for its letters; empty when the line is drawn as one.
+pub fn of(
+    line: &str,
+    order: Option<ReadingOrder>,
+    instead: impl Fn(char) -> Option<Arc<Font>>,
+) -> Vec<Run> {
+    if !may_part(line) {
+        return Vec::new();
+    }
+    let base = match order {
+        None | Some(ReadingOrder::Context) => None,
+        Some(ReadingOrder::LeftToRight) => Some(Level::ltr()),
+        Some(ReadingOrder::RightToLeft) => Some(Level::rtl()),
+    };
+    let info = BidiInfo::new(line, base);
+    let Some(paragraph) = info.paragraphs.first() else {
+        return Vec::new();
+    };
+    let (levels, runs) = info.visual_runs(paragraph, paragraph.range.clone());
+    let mut all = Vec::new();
+    for run in runs {
+        let mut faces = in_faces(&line[run.clone()], &instead);
+        if levels[run.start].is_rtl() {
+            faces.reverse();
+        }
+        all.append(&mut faces);
+    }
+    match &all[..] {
+        [(_, None)] => Vec::new(),
+        _ => all,
+    }
+}
+
+/// A text where its face changes, and in another face its script too, as a script is shaped by
+/// rules of its own. Spaces, digits and marks stay with the letters before them.
+fn in_faces(text: &str, instead: &impl Fn(char) -> Option<Arc<Font>>) -> Vec<Run> {
+    let mut parts: Vec<Run> = Vec::new();
+    let mut kind = None;
+    for c in text.chars() {
+        let face = instead(c);
+        // Each of the scripts in question has a block of 128 to itself.
+        let new = face.as_ref().map(|f| (f.id(), u32::from(c) / 128));
+        match parts.last_mut() {
+            Some((part, _)) if !c.is_alphabetic() || kind == new => part.push(c),
+            _ => {
+                parts.push((c.to_string(), face));
+                kind = new;
+            }
+        }
+    }
+    parts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn of(line: &str, order: Option<ReadingOrder>) -> Vec<String> {
+        let parts = super::of(line, order, |_| None);
+        parts.into_iter().map(|p| p.0).collect()
+    }
+
+    #[test]
+    fn digits_and_latin_words_are_parts_of_their_own() {
+        assert!(of("Total 123", None).is_empty());
+        assert!(of("שלום עולם", None).is_empty(), "all one way");
+        // The number is read last, so it is seen first from the left.
+        assert_eq!(of("שלום 123", None), ["123", "שלום "]);
+        assert_eq!(of("Total שלום 5", None), ["Total ", "5", "שלום "]);
+        assert_eq!(of("(שלום) abc", None), ["abc", "(שלום) "]);
+    }
+
+    #[test]
+    fn a_reading_order_that_is_asked_for_is_kept() {
+        let mixed = "abc שלום";
+        assert_eq!(of(mixed, Some(ReadingOrder::Context)), ["abc ", "שלום"]);
+        assert_eq!(of(mixed, Some(ReadingOrder::RightToLeft)), [" שלום", "abc"]);
+    }
+
+    #[test]
+    fn letters_the_face_lacks_are_parts_in_another() {
+        let other = Arc::new(agg_gui::fonts::standard_ui_font());
+        let thai = |c: char| {
+            let is = ('\u{900}'..='\u{e7f}').contains(&c);
+            is.then(|| Arc::clone(&other))
+        };
+        let parts = super::of("a ไทย 5 हि b", None, thai);
+        let seen: Vec<_> = parts.iter().map(|p| (&*p.0, p.1.is_some())).collect();
+        assert_eq!(
+            seen,
+            [("a ", false), ("ไทย 5 ", true), ("हि ", true), ("b", false)]
+        );
+    }
+}
