@@ -3,10 +3,12 @@
 
 use agg_gui::{Color, DrawCtx, Point};
 use gridcraft_engine::cmd::draw::ink_points;
+use gridcraft_engine::core::RangeRef;
 use gridcraft_engine::model::{ObjKind, ObjRef, ShapeKind};
 use serde_json::{Value as Json, json};
 
 use super::{Origin, all};
+use crate::geometry::{block, cell_ref};
 use crate::grid::Grid;
 
 /// How near a stroke the eraser has to come.
@@ -19,6 +21,28 @@ const STEP: f64 = 1.5;
 pub(crate) enum Tool {
     Pen,
     Eraser,
+    /// Borders of the cells dragged over.
+    Border(Edge),
+}
+
+/// Which borders a drag over cells changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Edge {
+    Outline,
+    Grid,
+    /// Takes them away.
+    None,
+}
+
+impl Edge {
+    pub fn of(name: &str) -> Option<Edge> {
+        Some(match name {
+            "outline" => Edge::Outline,
+            "grid" => Edge::Grid,
+            "none" => Edge::None,
+            _ => return None,
+        })
+    }
 }
 
 fn distance(p: Point, a: Point, b: Point) -> f64 {
@@ -34,10 +58,11 @@ fn distance(p: Point, a: Point, b: Point) -> f64 {
 
 impl Grid {
     pub(crate) fn tool(&self) -> Option<Tool> {
-        match self.book.borrow().session.draw_tool.as_str() {
+        let book = self.book.borrow();
+        match book.session.draw_tool.as_str() {
             "pen" => Some(Tool::Pen),
             "eraser" => Some(Tool::Eraser),
-            _ => None,
+            _ => book.border_tool.map(Tool::Border),
         }
     }
 
@@ -48,6 +73,7 @@ impl Grid {
             self.ink.clear();
             let mut book = self.book.borrow_mut();
             book.run("draw.lasso", json!({}));
+            book.border_tool = None;
             agg_gui::animation::request_draw();
         }
         held
@@ -62,6 +88,11 @@ impl Grid {
                     self.ink.push(pos);
                 }
             }
+            // Only where it began and where it is matter.
+            Tool::Border(_) => {
+                self.ink.truncate(1);
+                self.ink.push(pos);
+            }
             Tool::Eraser => {
                 if let Some(object) = self.stroke_at(pos) {
                     let params = json!({"kind": object.kind.name(), "id": object.id});
@@ -72,8 +103,41 @@ impl Grid {
         agg_gui::animation::request_draw();
     }
 
+    /// The cells a border tool was dragged over.
+    fn bordered(&self) -> Option<RangeRef> {
+        let view = self.view()?;
+        let area = view.cells();
+        let at = |p: &Point| {
+            let x = p.x.clamp(area.left, (area.right - 1.0).max(area.left));
+            let y = p.y.clamp(area.top, (area.bottom - 1.0).max(area.top));
+            view.nearest_cell(Point::new(x, y)).map(cell_ref)
+        };
+        Some(RangeRef::new(at(self.ink.first()?)?, at(self.ink.last()?)?))
+    }
+
+    /// Changes the borders of the cells dragged over.
+    fn finish_borders(&mut self, edge: Edge) {
+        let range = self.bordered().map(|r| r.a1());
+        self.ink.clear();
+        let (id, params) = match edge {
+            Edge::Outline => (
+                "home.drawBorder",
+                json!({"range": range, "edge": "outline"}),
+            ),
+            Edge::Grid => ("home.drawBorder", json!({"range": range, "edge": "grid"})),
+            Edge::None => ("home.borders", json!({"range": range, "preset": "none"})),
+        };
+        if range.is_some() {
+            self.book.borrow_mut().run(id, params);
+        }
+        agg_gui::animation::request_draw();
+    }
+
     /// Keeps the stroke that was drawn.
     pub(crate) fn finish_stroke(&mut self) {
+        if let Some(Tool::Border(edge)) = self.tool() {
+            return self.finish_borders(edge);
+        }
         let mut points = std::mem::take(&mut self.ink);
         // A dot is a stroke too.
         if let [only] = points[..] {
@@ -134,6 +198,18 @@ impl Grid {
 
     /// The stroke being drawn.
     pub(crate) fn paint_ink(&self, ctx: &mut dyn DrawCtx) {
+        if let Some(Tool::Border(_)) = self.tool() {
+            let (Some(range), Some(view)) = (self.bordered(), self.view()) else {
+                return;
+            };
+            let a = view.range(block(range));
+            ctx.set_stroke_color(Color::from_rgb8(0x1a, 0x73, 0xe8));
+            ctx.set_line_width(2.0);
+            ctx.begin_path();
+            ctx.rect(a.left, view.height - a.bottom, a.width(), a.height());
+            ctx.stroke();
+            return;
+        }
         let Some((first, rest)) = self.ink.split_first() else {
             return;
         };

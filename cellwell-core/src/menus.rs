@@ -45,6 +45,7 @@ const PLACED: &[(&str, &[&str], &str)] = &[
     ("Data", &["Solver Model"], "data.solverLoadModel"),
     ("Format", &[], "wordArt.set"),
     ("View", &["Macros"], "automate.allScripts"),
+    ("View", &["Window"], "window.close"),
     ("View", &["Macros"], "automate.recordActions"),
 ];
 
@@ -179,17 +180,12 @@ fn entries(book: &Book, name: &str) -> Vec<MenuEntry> {
             .iter()
             .position(|e| matches!(e, MenuEntry::Item(item) if item.label == open));
         out.insert(at.map_or(0, |at| at + 1), recent(book));
-        let docs = book.session.documents();
-        if docs.len() > 1 {
+        let windows = book.shown_windows();
+        if windows.len() > 1 {
             out.push(MenuEntry::Separator);
-            for (index, doc) in docs.iter().enumerate() {
-                let params = json!({"index": index});
-                let action = Invoke::new("window.activate", params).to_action();
-                out.push(
-                    MenuItem::action(doc.display_title(), action)
-                        .radio(index == book.session.active_index())
-                        .into(),
-                );
+            for (id, title, shown) in windows {
+                let action = Invoke::new("view.switchWindows", json!({"window": id})).to_action();
+                out.push(MenuItem::action(title, action).radio(shown).into());
             }
         }
     }

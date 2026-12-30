@@ -5,10 +5,11 @@
 //! - [`input`] handles the pointer and keyboard.
 //! - [`hand`]: resizing, filling and moving with the pointer.
 //! - [`notes`]: notes, comments and links.
-//! - [`pages`]: page breaks.
+//! - [`pages`]: page breaks, and [`breaks`]: moving them.
 //! - [`point`]: writing a formula by pointing at its cells.
 //! - [`editor`] handles typing in a cell (an agg-gui `TextArea` placed over it).
 
+mod breaks;
 pub(crate) mod buttons;
 mod editor;
 mod hand;
@@ -123,11 +124,11 @@ impl Grid {
         let zoom = f64::from(sheet.zoom);
         match &self.lines {
             Some((k, z, _)) if *k == key && *z == zoom => return,
-            Some((k, ..)) if (k.doc, k.sheet) != (key.doc, key.sheet) => {
-                self.scrolls.insert((k.doc, k.sheet), self.scroll);
+            Some((k, ..)) if (k.window, k.sheet) != (key.window, key.sheet) => {
+                self.scrolls.insert((k.window, k.sheet), self.scroll);
                 self.scroll = self
                     .scrolls
-                    .get(&(key.doc, key.sheet))
+                    .get(&(key.window, key.sheet))
                     .copied()
                     .unwrap_or_default();
             }

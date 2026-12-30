@@ -214,6 +214,7 @@ impl Grid {
             };
             self.paint_held(p.ctx, held);
             self.paint_ink(p.ctx);
+            self.paint_break(p.ctx);
             self.paint_references(&mut p);
             if !book.arrows.is_empty() {
                 p.clipped(view.cells(), |p| crate::trace::paint(p.ctx, &view, &book));

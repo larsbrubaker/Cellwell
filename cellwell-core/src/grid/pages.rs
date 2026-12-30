@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use agg_gui::grid::Area;
+use agg_gui::grid::{Area, CellRange};
 use agg_gui::text::measure_advance;
 use agg_gui::{Color, DrawCtx};
 use gridcraft_engine::cmd::print::{PrintOptions, SheetLayout, layouts, page_break_bands};
@@ -46,6 +46,32 @@ impl Pages {
                 Part { layout, rows, cols }
             })
             .collect();
+    }
+
+    /// The lines between pages: whether each lies between rows, the row or column after it, and
+    /// the printed cells it divides.
+    pub fn breaks(&self) -> impl Iterator<Item = (bool, u32, CellRange)> + '_ {
+        self.parts.iter().flat_map(|part| {
+            let layout = &part.layout;
+            let area = block(layout.area);
+            let rows = layout.row_bands.iter().skip(1);
+            let cols = layout.col_bands.iter().skip(1);
+            rows.map(move |b| (true, b.0, area))
+                .chain(cols.map(move |b| (false, b.0, area)))
+        })
+    }
+
+    /// Whether a break before this row or column would divide printed cells.
+    pub fn holds(&self, rows: bool, line: u32) -> bool {
+        self.parts.iter().any(|part| {
+            let a = part.layout.area;
+            let (first, last) = if rows {
+                (a.start.row, a.end.row)
+            } else {
+                (a.start.col, a.end.col)
+            };
+            first < line && line <= last
+        })
     }
 
     pub fn paint(

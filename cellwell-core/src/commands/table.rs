@@ -386,7 +386,10 @@ pub fn reach(id: &str) -> Option<Reach> {
         "review.protectWorkbook" => Ask(&form::PROTECT_WORKBOOK),
         "review.workbookStatistics" => Show("Workbook Statistics"),
         "review.checkAccessibility" => Show("Accessibility"),
-        "review.spelling" => Show("Spelling"),
+        "review.spelling" => Reach::Manage(Things::Misspelled),
+        "review.changeSpelling" | "review.addToDictionary" => {
+            Direct("the list of misspelled words")
+        }
 
         // View.
         "view.freezePanes"
@@ -589,6 +592,16 @@ pub fn reach(id: &str) -> Option<Reach> {
             Direct("the list of macros")
         }
         "window.activate" | "window.list" => Direct("the list of open workbooks"),
+        "view.newWindow" | "view.hideWindow" | "view.unhideWindow" | "window.close" => Run,
+        "file.options" => Direct("the rows of File > Options"),
+        "home.drawBorder" => Choices(&[
+            (
+                "Around the Cells Dragged Over",
+                r##"{"pick":true,"edge":"outline"}"##,
+            ),
+            ("Grid", r##"{"pick":true,"edge":"grid"}"##),
+            ("Erase", r##"{"pick":true,"edge":"none"}"##),
+        ]),
         "formulas.watchWindow" => Reach::Manage(Things::Watches),
         "view.customViews" => Reach::Manage(Things::Views),
         "review.allowEditRanges" => Reach::Manage(Things::EditRanges),

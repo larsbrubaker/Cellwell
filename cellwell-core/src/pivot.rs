@@ -1,4 +1,4 @@
-//! What the workbook's PivotTables and macros are to the interface: which one is meant.
+//! What the workbook's PivotTables, macros and windows are to the interface: which one is meant.
 
 use serde_json::{Value as Json, json};
 
@@ -60,5 +60,24 @@ impl Book {
         let fields = read.ok().and_then(|r| r["fields"].as_array().cloned());
         let name = |f: &Json| f["name"].as_str().map(str::to_string);
         self.pivot_fields = fields.iter().flatten().filter_map(name).collect();
+    }
+
+    /// How many windows show this workbook.
+    pub(crate) fn windows_here(&self) -> usize {
+        let doc = self.key().doc;
+        let windows = self.session.windows().iter();
+        windows.filter(|w| w.doc_uid == doc).count()
+    }
+
+    /// The windows that are not hidden: their ids, titles, and whether each is the one shown.
+    pub(crate) fn shown_windows(&self) -> Vec<(u64, String, bool)> {
+        let active = self.session.active_window();
+        let windows = self.session.windows().iter().filter(|w| !w.hidden);
+        windows
+            .map(|w| {
+                let title = self.session.window_title(w.id).unwrap_or_default();
+                (w.id, title, Some(w.id) == active)
+            })
+            .collect()
     }
 }

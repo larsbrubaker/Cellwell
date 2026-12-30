@@ -81,7 +81,12 @@ const BOOKS: Listing = Listing {
         row: [
             text(&w["title"]),
             if w["dirty"] == true { "Not saved" } else { "" }.into(),
-            if w["active"] == true { "Shown now" } else { "" }.into(),
+            match (w["active"] == true, w["hidden"] == true) {
+                (true, _) => "Shown now",
+                (_, true) => "Hidden",
+                _ => "",
+            }
+            .into(),
         ],
         key: w["window"].clone(),
     },
@@ -90,7 +95,7 @@ const BOOKS: Listing = Listing {
         ("Close", |_, book, key| {
             leave(book, key, "view.switchWindows", json!({"window": key}));
             // It asks about unsaved changes itself.
-            book.queue(Invoke::new("file.close", json!({})));
+            book.queue(Invoke::new("window.close", json!({})));
         }),
     ],
     open: show_book,
@@ -141,6 +146,48 @@ const MACROS: Listing = Listing {
 
 fn run_macro(_: &OpenManager, book: &mut Book, key: &Json) {
     leave(book, key, "macro.run", json!({"name": key}));
+}
+
+const MISSPELLED: Listing = Listing {
+    style: Style {
+        title: "Spelling",
+        headers: ["Not in the dictionary", "Perhaps", "Cell"],
+        first: 190.0,
+        last: 80.0,
+    },
+    command: "review.spelling",
+    entry: |i| {
+        let perhaps = i["suggestions"].as_array().into_iter().flatten();
+        let perhaps: Vec<&str> = perhaps.filter_map(Json::as_str).take(4).collect();
+        Entry {
+            row: [text(&i["word"]), perhaps.join(", "), text(&i["cell"])],
+            key: i.clone(),
+        }
+    },
+    buttons: &[
+        ("Change...", change_word),
+        ("Add to Dictionary", |open, book, key| {
+            let params = json!({"word": key["word"]});
+            change(open, book, key, "review.addToDictionary", params);
+        }),
+        ("Go To", |_, book, key| {
+            leave(book, key, "edit.goTo", json!({"reference": key["cell"]}));
+            book.reveal = true;
+        }),
+    ],
+    open: change_word,
+};
+
+fn change_word(open: &OpenManager, book: &mut Book, key: &Json) {
+    if key.is_null() {
+        return;
+    }
+    let to = match &key["suggestions"][0] {
+        Json::Null => &key["word"],
+        first => first,
+    };
+    let given = json!({"cell": key["cell"], "word": key["word"], "to": to});
+    ask(open, book, &forms::CHANGE_WORD, given);
 }
 
 const SCRIPTS: Listing = Listing {
@@ -399,6 +446,7 @@ impl Things {
         Some(match self {
             Things::Books => &BOOKS,
             Things::Macros => &MACROS,
+            Things::Misspelled => &MISSPELLED,
             Things::Scripts => &SCRIPTS,
             Things::Watches => &WATCHES,
             Things::Views => &VIEWS,
@@ -424,6 +472,11 @@ impl Book {
             Ok(Json::Array(rows)) => rows.iter().map(listing.entry).collect(),
             Ok(Json::Object(mut found)) if found.contains_key("suggestions") => {
                 let rows = found.remove("suggestions").unwrap_or_default();
+                let rows = rows.as_array().into_iter().flatten();
+                rows.map(listing.entry).collect()
+            }
+            Ok(Json::Object(mut found)) if found.contains_key("issues") => {
+                let rows = found.remove("issues").unwrap_or_default();
                 let rows = rows.as_array().into_iter().flatten();
                 rows.map(listing.entry).collect()
             }

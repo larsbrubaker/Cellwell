@@ -7,6 +7,7 @@ use gridcraft_engine::Selection;
 use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use serde_json::json;
 
+use super::breaks::Break;
 use super::editor::After;
 use super::{Grid, y_down};
 use crate::commands::Invoke;
@@ -36,6 +37,8 @@ pub(super) enum Drag {
     Work(Working),
     /// The pen or the eraser.
     Draw(Tool),
+    /// A line between two pages.
+    Break(Break),
     /// A row's or column's far edge: from `start` to `end`, once it has `moved`.
     Size {
         rows: bool,
@@ -74,7 +77,8 @@ impl Drag {
             | Drag::Size { .. }
             | Drag::Object(_)
             | Drag::Work(_)
-            | Drag::Draw(_) => None,
+            | Drag::Draw(_)
+            | Drag::Break(_) => None,
         }
     }
 }
@@ -164,6 +168,11 @@ impl Grid {
                 if let Some(Drag::Draw(_)) = self.drag {
                     self.drag = None;
                     self.finish_stroke();
+                    return EventResult::Consumed;
+                }
+                if let Some(Drag::Break(held)) = self.drag {
+                    self.drop_break(held);
+                    self.drag = None;
                     return EventResult::Consumed;
                 }
                 if let Some(Drag::Work(working)) = self.drag {
@@ -401,6 +410,10 @@ impl Grid {
             self.run_pending();
             return EventResult::Consumed;
         }
+        if !picks && let Some(held) = self.break_at(pos) {
+            self.drag = Some(Drag::Break(held));
+            return EventResult::Consumed;
+        }
         if !picks
             && !mods.shift
             && !command(mods)
@@ -494,6 +507,11 @@ impl Grid {
                 let tool = *tool;
                 self.draw_to(tool, down);
             }
+            (Some(Drag::Break(held)), _) => {
+                *held = held.moved(down);
+                set_cursor_icon(held.cursor());
+                agg_gui::animation::request_draw();
+            }
             (Some(Drag::Object(held)), _) => {
                 held.to = down;
                 agg_gui::animation::request_draw();
@@ -537,6 +555,13 @@ impl Grid {
                     return EventResult::Consumed;
                 }
                 let object = self.object_at(down).filter(|_| !on_bar);
+                if object.is_none()
+                    && !on_bar
+                    && let Some(line) = self.break_at(down)
+                {
+                    set_cursor_icon(line.cursor());
+                    return EventResult::Ignored;
+                }
                 if let Some(held) = object {
                     let hold = matches!(self.press_on(held, down, false), Press::Hold(_));
                     set_cursor_icon(if hold {

@@ -2,21 +2,21 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**280 of the 295 commands that have a place in the menus can be reached in Cellwell (94%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**286 of the 295 commands that have a place in the menus can be reached in Cellwell (96%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
-| File | 12 | 13 |
-| Window | 2 | 3 |
+| File | 13 | 13 |
+| Window | 3 | 3 |
 | Edit | 3 | 3 |
-| Home | 87 | 89 |
+| Home | 88 | 89 |
 | Insert | 21 | 21 |
 | Table | 10 | 10 |
 | Chart Design | 8 | 8 |
 | Review | 16 | 17 |
 | Data | 30 | 30 |
 | Formulas | 28 | 28 |
-| View | 17 | 23 |
+| View | 20 | 23 |
 | Page Layout | 19 | 22 |
 | Format | 3 | 3 |
 | Table Design | 3 | 3 |
@@ -24,7 +24,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Draw | 4 | 4 |
 | PivotTable Analyze | 9 | 9 |
 | PivotTable Design | 5 | 5 |
-| Not in a menu | 85 | 103 |
+| Not in a menu | 87 | 103 |
 
 ## File
 
@@ -38,7 +38,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Export as CSV | `file.exportCsv` | menu |
 | Save as Web Page | `file.exportHtml` | menu |
 | Properties | `file.properties` | menu, dialog |
-| Options | `file.options` | **not yet** |
+| Options | `file.options` | the rows of File > Options |
 | Default Zoom for New Workbooks | `view.defaultZoom` | menu, dialog |
 | Export as PDF | `file.exportPdf` | menu |
 | Print… | `file.print` | menu, Ctrl+P |
@@ -49,7 +49,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Command | Id | How |
 | --- | --- | --- |
 | Switch Window | `window.activate` | the list of open workbooks |
-| Close Window | `window.close` | **not yet** |
+| Close Window | `window.close` | menu |
 | Windows | `window.list` | the list of open workbooks |
 
 ## Edit
@@ -150,7 +150,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Conditional Formatting | `home.conditionalFormat` | menu, choices |
 | Clear Rules | `home.clearRules` | menu, choices |
 | Manage Rules… | `home.manageRules` | menu |
-| Draw Border | `home.drawBorder` | **not yet** |
+| Draw Border | `home.drawBorder` | menu, choices |
 | New Cell Style… | `home.newCellStyle` | menu, dialog |
 | Add-ins | `home.addIns` | left out: the engine has none, and answers with an empty list |
 
@@ -227,7 +227,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Show Comments | `review.showComments` | menu |
 | Show All Notes | `review.showAllNotes` | menu |
 | Convert to Comments | `review.convertToComments` | menu |
-| Spelling | `review.spelling` | menu, shows the result, F7 |
+| Spelling | `review.spelling` | menu, F7 |
 | Thesaurus | `review.thesaurus` | left out: the engine lists words that begin alike, not words that mean the same |
 
 ## Data
@@ -317,10 +317,10 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Page Break Preview | `view.pageBreakPreview` | menu |
 | Custom Views… | `view.customViews` | menu |
 | Split | `view.split` | menu |
-| New Window | `view.newWindow` | **not yet** |
-| Arrange All | `view.arrangeAll` | **not yet** |
-| Hide | `view.hideWindow` | **not yet** |
-| Unhide… | `view.unhideWindow` | **not yet** |
+| New Window | `view.newWindow` | menu |
+| Arrange All | `view.arrangeAll` | left out: Cellwell shows one window at a time |
+| Hide | `view.hideWindow` | menu |
+| Unhide… | `view.unhideWindow` | menu |
 | Switch Windows | `view.switchWindows` | menu |
 | Ruler | `view.ruler` | **not yet** |
 | Macros | `view.macros` | menu |
@@ -492,13 +492,13 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Step Into | `macro.debug` | **not yet** |
 | Ink Stroke | `draw.stroke` | the pen |
 | Format WordArt | `wordArt.set` | choices |
-| Add to Dictionary | `review.addToDictionary` | **not yet** |
-| Change | `review.changeSpelling` | **not yet** |
+| Add to Dictionary | `review.addToDictionary` | the list of misspelled words |
+| Change | `review.changeSpelling` | the list of misspelled words |
 | Solver Reports | `data.solverReport` | dialog |
 | Save Model | `data.solverSaveModel` | dialog |
 | Load Model | `data.solverLoadModel` | dialog |
 | Reset All | `data.solverReset` |  |
-| PivotTable Fields | `pivot.fields` | **not yet** |
+| PivotTable Fields | `pivot.fields` | left out: for programs, not people |
 | PivotTables | `pivot.list` | left out: for programs, not people |
 | Add Field | `pivot.addField` | the PivotTable's field list |
 | Remove Field | `pivot.removeField` | the PivotTable's field list |

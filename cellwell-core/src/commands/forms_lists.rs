@@ -37,6 +37,18 @@ pub static RENAME_MACRO: Form = Form {
     ..PLAIN
 };
 
+pub static CHANGE_WORD: Form = Form {
+    title: "Change Word",
+    command: "review.changeSpelling",
+    fields: &[
+        field("cell", "", Kind::Given),
+        field("word", "", Kind::Given),
+        field("to", "Change it to", TEXT),
+        field("all", "Everywhere on the sheet", CHECK),
+    ],
+    ..PLAIN
+};
+
 pub static SAVE_VIEW: Form = Form {
     title: "Save This View",
     command: "view.customViews",

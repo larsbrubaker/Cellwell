@@ -86,8 +86,13 @@ filters, and its own menus appear while the active cell is in it.
 Data > Quick Analysis adds totals or sparklines beside the selected block. Whole columns dragged by
 their border and dropped with Shift go in between the others.
 
-Insert > Draw has a pen and an eraser; Escape puts them down. Page Layout > Background lays a picture
+Insert > Draw has a pen and an eraser; Escape puts them down. Home > Draw Border does the same for
+borders. Page Layout > Background lays a picture
 under the cells.
+
+In Page Break Preview the lines between pages are dragged; one dropped outside the printed cells is
+taken out. View > New Window shows another place in the same workbook, and the File menu switches
+between windows.
 
 View > Macros runs, renames and deletes macros; Record Macro keeps what is done until it is picked again,
 and Ctrl+Shift with a macro's letter runs it. File > Options holds the engine's preferences.

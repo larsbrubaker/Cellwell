@@ -8,6 +8,8 @@ use super::{Reach, reach, shortcuts};
 
 /// Commands that are not offered, and why.
 const LEFT_OUT: &[(&str, &str)] = &[
+    ("view.arrangeAll", "Cellwell shows one window at a time"),
+    ("pivot.fields", FOR_PROGRAMS),
     (
         "review.thesaurus",
         "the engine lists words that begin alike, not words that mean the same",

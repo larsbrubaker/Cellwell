@@ -17,6 +17,7 @@ use serde_json::{Value as Json, json};
 use crate::commands::{Invoke, Reach, reach};
 use crate::dialogs::{Dialog, OpenForm, OpenFunctions, OpenManager};
 use crate::files::FileAsk;
+use crate::objects::ink::Edge;
 
 pub type SharedBook = Rc<RefCell<Book>>;
 
@@ -25,6 +26,8 @@ pub type SharedBook = Rc<RefCell<Book>>;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SheetKey {
     pub doc: u64,
+    /// The window on the workbook, each of which has a place of its own in the sheet.
+    pub window: u64,
     pub revision: u64,
     pub sheet: usize,
 }
@@ -71,6 +74,8 @@ pub struct Book {
     pub(crate) room: (f64, f64),
     /// The chart, picture or shape that is selected, if one is; see [`Book::object`].
     pub(crate) object: Option<gridcraft_engine::model::ObjRef>,
+    /// How a drag over cells draws borders, when it does.
+    pub(crate) border_tool: Option<Edge>,
     /// Those selected along with it.
     pub(crate) others: Vec<gridcraft_engine::model::ObjRef>,
     /// The person chose to leave, and nothing is left to save.
@@ -112,6 +117,7 @@ impl Book {
             under: None,
             object: None,
             others: Vec::new(),
+            border_tool: None,
             arrows: Vec::new(),
             room: (800.0, 600.0),
             file_ask: None,
@@ -324,6 +330,17 @@ impl Book {
                     "Select several objects of one kind first, the second and later with Shift."
                         .into(),
                 );
+            }
+            // A workbook's last window is the workbook itself, which may have to be saved.
+            _ if id == "window.close" && self.windows_here() < 2 => {
+                self.invoke(Invoke::new("file.close", json!({})));
+            }
+            _ if id == "view.hideWindow" && self.shown_windows().len() < 2 => {
+                self.message = Some("There is no other window to show in its place.".into());
+            }
+            _ if id == "home.drawBorder" && params.get("pick").is_some() => {
+                self.run("draw.lasso", json!({}));
+                self.border_tool = params["edge"].as_str().and_then(Edge::of);
             }
             _ if id == "pageLayout.background" && params.get("pick").is_some() => {
                 self.file_ask = Some(crate::files::FileAsk::Import { command: id });
@@ -667,6 +684,7 @@ impl Book {
     pub fn key(&self) -> SheetKey {
         self.doc().map_or_else(SheetKey::default, |d| SheetKey {
             doc: d.uid,
+            window: self.session.active_window().unwrap_or_default(),
             revision: d.revision,
             sheet: d.sheet_index(),
         })

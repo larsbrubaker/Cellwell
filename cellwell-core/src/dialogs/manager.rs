@@ -30,6 +30,8 @@ pub enum Things {
     Macros,
     /// Recorded steps, the engine's older kind of macro.
     Scripts,
+    /// Words the spelling dictionary does not have.
+    Misspelled,
     /// The cells whose values are watched.
     Watches,
     /// Custom views.
