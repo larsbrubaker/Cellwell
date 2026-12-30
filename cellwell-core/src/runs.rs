@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use agg_gui::text::measure_advance;
+use agg_gui::text::{measure_advance, shape_and_flatten_text_via_agg};
 use agg_gui::{DrawCtx, Font};
 use gridcraft_engine::model::ReadingOrder;
 use unicode_bidi::{BidiInfo, Direction, Level, get_base_direction};
@@ -145,6 +145,38 @@ impl Line {
             x += part.width;
         }
         ctx.set_font(Arc::clone(font));
+    }
+
+    /// Draws a line along the edges of its letters, in the context's stroke, from `x` on the
+    /// baseline `y`.
+    pub fn outline(&self, ctx: &mut dyn DrawCtx, font: &Arc<Font>, size: f64, x: f64, y: f64) {
+        let mut trace = |text: &str, font: &Font, x: f64| {
+            let lean = font.faux_italic_shear();
+            for letter in shape_and_flatten_text_via_agg(font, text, size, x, y) {
+                ctx.begin_path();
+                for edge in letter {
+                    for (i, [px, py]) in edge.into_iter().enumerate() {
+                        let (px, py) = (f64::from(px), f64::from(py));
+                        let px = px + (py - y) * lean;
+                        if i == 0 {
+                            ctx.move_to(px, py);
+                        } else {
+                            ctx.line_to(px, py);
+                        }
+                    }
+                    ctx.close_path();
+                }
+                ctx.stroke();
+            }
+        };
+        if self.parts.is_empty() {
+            return trace(&self.text, font, x);
+        }
+        let mut x = x;
+        for part in &self.parts {
+            trace(&part.text, &part.font, x);
+            x += part.width;
+        }
     }
 }
 

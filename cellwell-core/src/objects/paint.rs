@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use agg_gui::grid::{Area, Pane};
 use agg_gui::text::measure_advance;
-use agg_gui::{Color, DrawCtx};
+use agg_gui::{Color, DrawCtx, LineJoin};
 use gridcraft_chart::Prim;
 use gridcraft_engine::core::{CellRef, Value};
 use gridcraft_engine::model::{
@@ -521,6 +521,15 @@ fn shape_text(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, shape: &Shape, (w, h): (
         if let Some(shadow) = format.text_shadow.and_then(|c| color(c, scene.wb)) {
             ctx.set_fill_color(shadow);
             line.draw(ctx, font, x + 2.0 * zoom, y - 2.0 * zoom);
+        }
+        // Half of it lies outside the letters, and the other half under them.
+        if let Some((edge, width)) = format.text_outline
+            && let Some(edge) = color(edge, scene.wb)
+        {
+            ctx.set_stroke_color(edge);
+            ctx.set_line_width(f64::from(width).clamp(0.5, 40.0) * PX_PER_POINT * zoom);
+            ctx.set_line_join(LineJoin::Round);
+            line.outline(ctx, font, size, x, y);
         }
         ctx.set_fill_color(ink.unwrap_or(Color::black()));
         line.draw(ctx, font, x, y);

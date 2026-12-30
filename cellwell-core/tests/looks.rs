@@ -226,3 +226,24 @@ fn a_header_does_not_show_beside_its_filter_button() {
         assert_eq!(of(29.0, f64::from(dy)), of(29.0, -9.0), "{dy}");
     }
 }
+
+#[test]
+fn outlined_word_art_shows_its_outline() {
+    let mut rig = Rig::new(Book::new());
+    rig.run(
+        "insert.wordArt",
+        json!({"style": "Mint Outline", "text": "MMM", "at": "B2", "width": 180, "height": 70}),
+    );
+    rig.frame();
+    // White letters edged in green, a line too thin here to have its full colour.
+    let pixels = rig.pixels.pixels_flipped();
+    let of = |x: usize, y: usize| &pixels[(y * SIZE.width as usize + x) * 4..][..3];
+    let (left, top) = at(1.0, 1.0);
+    let area = (top as usize + MENU as usize - 10..).take(70);
+    let green = |p: &[u8]| p[1] > p[0] + 40 && p[1] > p[2];
+    let edges = area
+        .flat_map(|y| (left as usize - 32..left as usize + 148).map(move |x| (x, y)))
+        .filter(|(x, y)| green(of(*x, *y)))
+        .count();
+    assert!(edges > 100, "{edges}");
+}
