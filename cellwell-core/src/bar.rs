@@ -11,8 +11,9 @@ use std::sync::Arc;
 
 use agg_gui::text::measure_advance;
 use agg_gui::{
-    Color, CursorIcon, DrawCtx, Event, EventResult, Font, Key, MouseButton, Point, Rect, Size,
-    TextField, Widget, set_cursor_icon,
+    AccessAction, AccessActionKind, AccessExt, AccessNode, AccessRole, AccessVirtualChild, Color,
+    CursorIcon, DrawCtx, Event, EventResult, Font, Key, MouseButton, Point, Rect, Size, TextField,
+    Widget, set_cursor_icon,
 };
 
 use crate::bar_rows::Rows;
@@ -228,10 +229,54 @@ impl FormulaStrip {
             }
     }
 
+    /// The buttons and the text, for a screen reader.
+    fn tell(&self) -> AccessNode {
+        let mut node = AccessNode::new(AccessRole::Group).with_name("Formula bar");
+        let (w, h) = (self.bounds.width, self.bounds.height);
+        if h < 1.0 {
+            return node;
+        }
+        let book = self.book.borrow();
+        let editing = book.draft.is_some();
+        let fold = if self.tall {
+            "Show one line"
+        } else {
+            "Show more lines"
+        };
+        let button = |i: f64| (NAME_BOX + i * BUTTON, BUTTON);
+        let buttons = [
+            (Part::Cancel, "Cancel", button(0.0), editing),
+            (Part::Enter, "Enter", button(1.0), editing),
+            (Part::Function, "Insert Function", button(2.0), true),
+            (Part::Fold, fold, (w - FOLD, FOLD), true),
+        ];
+        for (part, name, (x, wide), on) in buttons {
+            let told = AccessNode::new(AccessRole::Button)
+                .with_name(name)
+                .with_disabled(!on)
+                .with_action(AccessActionKind::Click);
+            let at = Rect::new(x, h - HEIGHT, wide, HEIGHT);
+            node = node.with_virtual_child(AccessVirtualChild::new(part as u64, at, told));
+        }
+        // While a cell is typed in, its editor tells of the text.
+        if !editing {
+            drop(book);
+            let text = AccessNode::new(AccessRole::Label).with_name(self.shown().text);
+            let at = Rect::new(self.text_left(), 0.0, self.room(), h);
+            let key = Part::Text as u64;
+            node = node.with_virtual_child(AccessVirtualChild::new(key, at, text));
+        }
+        node
+    }
+
     fn press(&mut self, pos: Point) -> EventResult {
         let Some(part) = self.part(pos.x) else {
             return EventResult::Ignored;
         };
+        self.press_part(part, pos)
+    }
+
+    fn press_part(&mut self, part: Part, pos: Point) -> EventResult {
         let editing = self.book.borrow().draft.is_some();
         match part {
             Part::Cancel | Part::Enter if !editing => {}
@@ -376,6 +421,19 @@ fn stroke(ctx: &mut dyn DrawCtx, color: Color, points: &[(f64, f64)]) {
 impl Widget for FormulaStrip {
     parent!("FormulaStrip");
 
+    fn access_node(&self) -> Option<AccessNode> {
+        Some(self.tell())
+    }
+
+    fn perform_access_action(&mut self, action: &AccessAction, part: Option<u64>) -> bool {
+        let buttons = [Part::Cancel, Part::Enter, Part::Function, Part::Fold];
+        let part = buttons.into_iter().find(|p| Some(*p as u64) == part);
+        let Some(part) = part.filter(|_| *action == AccessAction::Click) else {
+            return false;
+        };
+        self.press_part(part, Point::default()).is_consumed()
+    }
+
     fn keeps_focus_on_press(&self) -> bool {
         true
     }
@@ -514,7 +572,8 @@ impl NameBox {
                 agg_gui::focus::request_focus(GRID_FOCUS);
                 agg_gui::animation::request_layout();
             })
-            .with_name("Name Box");
+            .with_name("Name Box")
+            .with_access_name("Name Box");
         Self {
             bounds: Rect::default(),
             children: vec![Box::new(field)],

@@ -26,6 +26,7 @@ pub(crate) mod outline;
 mod pages;
 mod paint;
 mod point;
+mod told;
 mod words;
 
 use std::sync::Arc;
@@ -402,6 +403,12 @@ impl Widget for Grid {
     }
     fn focus_id(&self) -> Option<agg_gui::focus::FocusId> {
         Some(GRID_FOCUS)
+    }
+    fn access_node(&self) -> Option<agg_gui::AccessNode> {
+        Some(self.tell())
+    }
+    fn perform_access_action(&mut self, action: &agg_gui::AccessAction, part: Option<u64>) -> bool {
+        self.do_asked(action, part)
     }
 
     fn layout(&mut self, available: Size) -> Size {

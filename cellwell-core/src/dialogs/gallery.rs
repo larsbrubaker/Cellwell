@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
+    AccessAction, AccessActionKind, AccessNode, AccessPosition, AccessRole, AccessVirtualChild,
     Color, DrawCtx, Event, EventResult, Font, HAnchor, Key, Label, MouseButton, Point, Rebuilder,
     Rect, ScrollView, Size, Widget,
 };
@@ -542,6 +543,34 @@ impl Widget for Gallery {
     }
     fn focus_id(&self) -> Option<agg_gui::focus::FocusId> {
         Some(FIRST_FIELD)
+    }
+    fn access_node(&self) -> Option<AccessNode> {
+        let mut node = AccessNode::new(AccessRole::ListBox).with_name("Styles");
+        let count = self.tiles.len();
+        for (i, tile) in self.tiles.iter().enumerate() {
+            let p = tile.place;
+            let at = Rect::new(p.x, self.bounds.height - p.y - p.height, p.width, p.height);
+            let told = AccessNode::new(AccessRole::ListBoxOption)
+                .with_name(tile.label.as_str())
+                .with_selected(self.current == Some(i))
+                .with_position(AccessPosition::new(i, count))
+                .with_action(AccessActionKind::Click)
+                .with_action(AccessActionKind::ScrollIntoView);
+            node = node.with_virtual_child(AccessVirtualChild::new(i as u64, at, told));
+        }
+        let active = self.at.get().or(self.current).map(|i| i as u64);
+        Some(node.with_active_child(active))
+    }
+    fn perform_access_action(&mut self, action: &AccessAction, part: Option<u64>) -> bool {
+        let Some(at) = part.map(|p| p as usize).filter(|p| *p < self.tiles.len()) else {
+            return false;
+        };
+        match action {
+            AccessAction::Click => (self.take)(&self.tiles[at].name),
+            AccessAction::ScrollIntoView => self.go(at),
+            _ => return false,
+        }
+        true
     }
 
     fn layout(&mut self, _available: Size) -> Size {

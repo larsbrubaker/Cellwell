@@ -62,8 +62,9 @@ was seen working in the real window.
   between runs.
 - [x] **2. The grid by hand.** Resize and AutoFit rows and columns, fill handle, dragging cells,
   context menus, hiding, inserting and deleting; all of the engine's shortcuts; sheet tabs added,
-  renamed, moved, coloured and hidden; status bar and zoom. *Left: the grid told to screen readers. agg-gui's main has the
-  roles for tables and tabs, but no release does yet.*
+  renamed, moved, coloured and hidden; status bar and zoom. *The cells in
+  view that hold something, the active cell, charts and tabs are told to screen readers, as lists.
+  Left: as a table and tabs, which agg-gui's main has roles for and no release does yet.*
 - [x] **3. Entering formulas.** Formula bar and Name Box, pointing at cells, coloured references,
   completion, argument hints, Insert Function; composed input (Japanese, Chinese) begun on a cell. *Left: composed input
   is tested without a window, and still has to be tried with a real input method.*
@@ -87,7 +88,9 @@ was seen working in the real window.
   equations, form controls, and whatever the coverage report still lists.
   *Done, with macros, scripts and Quick Analysis. The coverage report says which commands are left out, and why.*
 
-Throughout: every control has a name for screen readers and works from the keyboard. Right-to-left
+Throughout: every control has a name for screen readers and works from the keyboard; a test opens
+every dialog to check the names. The rows of the lists in dialogs (names, rules, functions) are not
+told yet: that too waits for the next agg-gui. Right-to-left
 sheets wait for bidirectional text in agg-gui, which is a project of its own.
 
 ## How we work

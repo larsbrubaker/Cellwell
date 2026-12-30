@@ -13,8 +13,8 @@ use std::sync::Arc;
 
 use agg_gui::widgets::{ButtonTheme, ComboBoxStyle};
 use agg_gui::{
-    Button, Color, ComboBox, DrawCtx, Event, EventResult, Font, MouseButton, Point, Rect, Size,
-    Tooltip, Widget,
+    AccessAction, AccessExt, AccessNode, AccessRole, Button, Color, ComboBox, DrawCtx, Event,
+    EventResult, Font, MouseButton, Point, Rect, Size, Tooltip, Widget,
 };
 use gridcraft_engine::cmd::format::format_code_for;
 use gridcraft_engine::model::{HAlign, Style, Theme, Underline, VAlign};
@@ -380,7 +380,10 @@ impl Toolbar {
                     };
                     let combo = combo(&listed, *width, &book, fonts);
                     lists.push(listed);
-                    (*name, Box::new(combo.with_name(*name)))
+                    (
+                        *name,
+                        Box::new(combo.with_name(*name).with_access_name(*name)),
+                    )
                 }
             };
             children.push(Box::new(Tooltip::new(widget, name, fonts.ui())) as Box<dyn Widget>);
@@ -454,8 +457,18 @@ impl Toolbar {
     }
 
     fn palette_event(&mut self, event: &Event) -> Option<EventResult> {
-        let (command, palette) = self.palette.as_mut()?;
-        match palette.event(event) {
+        let (_, palette) = self.palette.as_mut()?;
+        let answer = palette.event(event);
+        self.answer(answer);
+        Some(EventResult::Consumed)
+    }
+
+    /// Does what was picked in the open palette.
+    fn answer(&mut self, answer: Answer) {
+        let Some((command, _)) = &self.palette else {
+            return;
+        };
+        match answer {
             Answer::Stays => {}
             Answer::Closes => self.palette = None,
             Answer::Picks(picked) => {
@@ -488,7 +501,6 @@ impl Toolbar {
             }
         }
         agg_gui::animation::request_draw();
-        Some(EventResult::Consumed)
     }
 }
 
@@ -571,7 +583,7 @@ fn button(
         agg_gui::animation::request_layout();
         agg_gui::animation::request_draw();
     });
-    Box::new(button.with_name(tool.name))
+    Box::new(button.with_name(tool.name).with_access_name(tool.name))
 }
 
 fn combo(listed: &Listed, width: f64, book: &SharedBook, fonts: &Arc<FontBook>) -> ComboBox {
@@ -691,6 +703,24 @@ impl Widget for Toolbar {
 
     fn has_active_modal(&self) -> bool {
         self.menu.is_open() || self.palette.is_some()
+    }
+
+    fn access_node(&self) -> Option<AccessNode> {
+        let node = AccessNode::new(AccessRole::Group).with_name("Formatting");
+        Some(match &self.palette {
+            Some((_, palette)) => palette.tell(node),
+            None => self.menu.tell(node),
+        })
+    }
+
+    fn perform_access_action(&mut self, action: &AccessAction, part: Option<u64>) -> bool {
+        if let Some((_, palette)) = &mut self.palette {
+            let answer = palette.asked(action, part);
+            let done = answer.is_some();
+            self.answer(answer.unwrap_or(Answer::Stays));
+            return done;
+        }
+        self.menu.asked(action, part).unwrap_or(false)
     }
 
     fn hit_test_global_overlay(&self, _pos: Point) -> bool {

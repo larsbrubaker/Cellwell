@@ -4,8 +4,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
-    FlexColumn, Font, HAnchor, Label, Rebuilder, Table, TableColumn, TableKeyboard, TableRows,
-    VAnchor, Widget,
+    AccessExt, FlexColumn, Font, HAnchor, Label, Rebuilder, Table, TableColumn, TableKeyboard,
+    TableRows, VAnchor, Widget,
 };
 
 use super::{OpenForm, TEXT_SIZE};
@@ -66,7 +66,8 @@ pub(super) fn list(book: &SharedBook, font: &Arc<Font>, open: &OpenForm) -> Box<
                 agg_gui::widgets::table_clip_text_to_width(&*ctx, text, cell.rect.width - 12.0);
             ctx.fill_text(&text, cell.rect.x + 8.0, cell.rect.y + 6.0);
         }))
-        .build(Arc::clone(font));
+        .build(Arc::clone(font))
+        .with_access_name("Found cells");
     Box::new(
         FlexColumn::new()
             .with_gap(4.0)

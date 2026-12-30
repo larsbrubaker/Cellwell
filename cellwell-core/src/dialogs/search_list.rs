@@ -6,8 +6,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
-    Color, DrawCtx, FlexColumn, Font, HAnchor, Key, Table, TableColumn, TableKeyboard, TableRows,
-    TextField, VAnchor, Widget,
+    AccessExt, Color, DrawCtx, FlexColumn, Font, HAnchor, Key, Table, TableColumn, TableKeyboard,
+    TableRows, TextField, VAnchor, Widget,
 };
 use gridcraft_engine::cmd::data::{search_fold, search_matches, search_term};
 
@@ -124,7 +124,8 @@ impl SearchList {
                 true
             })
             .with_h_anchor(HAnchor::STRETCH)
-            .with_name("Search");
+            .with_name("Search")
+            .with_access_name("Search");
         agg_gui::focus::request_focus(FIRST_FIELD);
 
         let take = Rc::new(take);
@@ -176,7 +177,8 @@ impl SearchList {
                 let text = agg_gui::widgets::table_clip_text_to_width(&*ctx, text, room);
                 ctx.fill_text(&text, x, cell.rect.y + 7.0);
             }))
-            .build(Arc::clone(font));
+            .build(Arc::clone(font))
+            .with_access_name("Matches");
         let mut column = FlexColumn::new()
             .with_gap(6.0)
             .with_h_anchor(HAnchor::STRETCH)

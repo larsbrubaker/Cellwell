@@ -6,8 +6,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
-    Checkbox, ComboBox, DrawCtx, Event, EventResult, FlexColumn, FlexRow, Font, HAnchor, Insets,
-    Label, Rebuilder, Rect, ScrollView, Size, SizedBox, TabView, TextField, VAnchor, Widget,
+    AccessExt, Checkbox, ComboBox, DrawCtx, Event, EventResult, FlexColumn, FlexRow, Font, HAnchor,
+    Insets, Label, Rebuilder, Rect, ScrollView, Size, SizedBox, TabView, TextField, VAnchor,
+    Widget,
 };
 use gridcraft_engine::model::{Color, Theme};
 use serde_json::Value as Json;
@@ -283,7 +284,7 @@ fn control(
             if first {
                 field = field.with_focus_id(FIRST_FIELD);
             }
-            let field = Box::new(field.with_name(label));
+            let field = Box::new(field.with_name(label).with_access_name(label));
             let Kind::Usual(usual) = kind else {
                 return field;
             };
@@ -299,7 +300,8 @@ fn control(
                     usual[i].1.clone_into(&mut text.borrow_mut());
                     agg_gui::animation::request_layout();
                 })
-                .with_name(format!("Usual: {label}"));
+                .with_name(format!("Usual: {label}"))
+                .with_access_name(format!("Usual: {label}"));
             Box::new(
                 FlexRow::new()
                     .with_gap(6.0)
@@ -315,7 +317,8 @@ fn control(
                     .with_font_size(TEXT_SIZE)
                     .with_selected_cell(Rc::clone(picked))
                     .with_h_anchor(HAnchor::STRETCH)
-                    .with_name(label),
+                    .with_name(label)
+                    .with_access_name(label),
             )
         }
         _ => Box::new(SizedBox::fixed(0.0, 0.0)),
@@ -417,7 +420,8 @@ fn rows_for(
                 Checkbox::new(field.label, Arc::clone(font), on.get())
                     .with_font_size(TEXT_SIZE)
                     .with_state_cell(Rc::clone(on))
-                    .with_name(field.label),
+                    .with_name(field.label)
+                    .with_access_name(field.label),
             )));
             continue;
         }

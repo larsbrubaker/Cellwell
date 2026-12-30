@@ -5,8 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
-    FlexColumn, Font, HAnchor, Key, Label, Rebuilder, Size, SizedBox, Table, TableColumn,
-    TableKeyboard, TableRows, TextField, Widget,
+    AccessExt, FlexColumn, Font, HAnchor, Key, Label, Rebuilder, Size, SizedBox, Table,
+    TableColumn, TableKeyboard, TableRows, TextField, Widget,
 };
 
 use super::form::FIRST_FIELD;
@@ -175,7 +175,8 @@ pub(super) fn content(
                 agg_gui::widgets::table_clip_text_to_width(&*ctx, text, cell.rect.width - 12.0);
             ctx.fill_text(&text, x, y);
         }))
-        .build(Arc::clone(font));
+        .build(Arc::clone(font))
+        .with_access_name("Functions");
 
     // What the picked one takes and does.
     let (version, about) = (open.clone(), open.clone());
@@ -214,7 +215,9 @@ pub(super) fn content(
     let body = FlexColumn::new()
         .with_gap(8.0)
         .with_h_anchor(HAnchor::STRETCH)
-        .add(Box::new(field.with_name("Search")))
+        .add(Box::new(
+            field.with_name("Search").with_access_name("Search"),
+        ))
         .add_flex(Box::new(table), 1.0)
         .add(Box::new(SizedBox::fixed(0.0, 2.0)))
         .add(Box::new(about));

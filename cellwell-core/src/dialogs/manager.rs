@@ -6,8 +6,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
-    Button, FlexColumn, FlexRow, Font, HAnchor, Label, Rebuilder, Size, Table, TableColumn,
-    TableKeyboard, TableRows, Widget,
+    AccessExt, Button, FlexColumn, FlexRow, Font, HAnchor, Label, Rebuilder, Size, Table,
+    TableColumn, TableKeyboard, TableRows, Widget,
 };
 use serde_json::{Value as Json, json};
 
@@ -663,7 +663,10 @@ pub(super) fn content(
         .with_gap(8.0)
         .with_h_anchor(HAnchor::STRETCH)
         .add(Box::new(tools))
-        .add_flex(Box::new(table.with_name("List")), 1.0)
+        .add_flex(
+            Box::new(table.with_name("List").with_access_name("List")),
+            1.0,
+        )
         .add(Box::new(error));
     let mut buttons = Vec::new();
     if open.things != Things::Names {
