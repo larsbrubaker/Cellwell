@@ -15,7 +15,7 @@ use serde_json::{Value as Json, json};
 use crate::Book;
 use crate::commands::forms_lists as lists;
 use crate::dialogs::Dialog;
-use crate::plain_text::{is_plain, left_out};
+use crate::plain_text::{Form, is_plain, left_out};
 use gridcraft_engine::core::Value;
 use gridcraft_engine::io;
 use gridcraft_engine::model::{Cell, Workbook};
@@ -424,6 +424,7 @@ impl Book {
     /// Writes the workbook to `path`, which becomes its file, and goes on to what follows.
     pub fn write(&mut self, path: &str, then: Then) {
         self.store_places();
+        let form = Form::of(path);
         if self.run("file.save", json!({"path": path})).is_none() {
             // Said in the way: a failed save must not go unnoticed.
             let text = self.message.clone().unwrap_or_default();
@@ -432,6 +433,10 @@ impl Book {
                 text,
             });
             return;
+        }
+        if let Some(form) = form {
+            // Saved it is in any case.
+            let _ = form.give(path);
         }
         if let Some(uid) = self.note_file() {
             self.kept.may_replace.insert(uid);
