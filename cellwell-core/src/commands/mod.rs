@@ -53,6 +53,16 @@ impl Invoke {
         Self::new(id, json!({}))
     }
 
+    /// Justify by itself has the engine leave the row one line high and print one line, so it is
+    /// asked for with the wrapping it brings.
+    pub(crate) fn wrapping(mut self) -> Self {
+        if self.id == "home.justify" {
+            self.id = "home.formatCells".into();
+            self.params["style"] = json!({"align": {"h": "Justify", "wrap": true}});
+        }
+        self
+    }
+
     /// As one string, for a menu item's action.
     pub fn to_action(&self) -> String {
         format!("{}{BETWEEN}{}", self.id, self.params)

@@ -188,3 +188,62 @@ fn text_is_repeated_or_spread_over_its_cell() {
     assert_eq!(ink(&mut rig, "Justify", "www ww"), [true, false, false]);
     assert_eq!(ink(&mut rig, "Distributed", "www ww"), [true, false, true]);
 }
+
+#[test]
+fn a_row_makes_room_for_justified_text() {
+    let mut rig = Rig::new(Book::new());
+    rig.set(
+        "B2",
+        "words that take more than the one line there is room for",
+    );
+    let tall = |rig: &Rig| rig.book.borrow().sheet().unwrap().row_height(1);
+    let one = tall(&rig);
+    rig.run("selection.set", json!({"range": "B2"}));
+    pick(&mut rig, "home.justify", json!({}));
+    assert_eq!(
+        rig.style("B2").align.h,
+        gridcraft_engine::model::HAlign::Justify
+    );
+    assert!(tall(&rig) > one * 2.0, "{} and {one}", tall(&rig));
+}
+
+#[test]
+fn a_header_does_not_show_beside_its_filter_button() {
+    let mut rig = Rig::new(Book::new());
+    rig.set("B2", "WWWWWWWWWWWWWW");
+    rig.run("insert.table", json!({"range": "B2:B4"}));
+    rig.run("home.columnWidth", json!({"cols": "B:B", "width": 64}));
+    rig.run("selection.set", json!({"range": "D9"}));
+    rig.frame();
+    // The strip between the button and the end of the cell is all the header's own colour.
+    let (x, y) = at(1.0, 1.0);
+    let pixels = rig.pixels.pixels_flipped();
+    let of = |dx: f64, dy: f64| {
+        let i = ((y + MENU + dy) as usize * SIZE.width as usize + (x + dx) as usize) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    for dy in -7..7 {
+        assert_eq!(of(29.0, f64::from(dy)), of(29.0, -9.0), "{dy}");
+    }
+}
+
+#[test]
+fn outlined_word_art_shows_its_outline() {
+    let mut rig = Rig::new(Book::new());
+    rig.run(
+        "insert.wordArt",
+        json!({"style": "Mint Outline", "text": "MMM", "at": "B2", "width": 180, "height": 70}),
+    );
+    rig.frame();
+    // White letters edged in green, a line too thin here to have its full colour.
+    let pixels = rig.pixels.pixels_flipped();
+    let of = |x: usize, y: usize| &pixels[(y * SIZE.width as usize + x) * 4..][..3];
+    let (left, top) = at(1.0, 1.0);
+    let area = (top as usize + MENU as usize - 10..).take(70);
+    let green = |p: &[u8]| p[1] > p[0] + 40 && p[1] > p[2];
+    let edges = area
+        .flat_map(|y| (left as usize - 32..left as usize + 148).map(move |x| (x, y)))
+        .filter(|(x, y)| green(of(*x, *y)))
+        .count();
+    assert!(edges > 100, "{edges}");
+}

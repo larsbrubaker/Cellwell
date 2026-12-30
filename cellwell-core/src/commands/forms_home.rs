@@ -431,6 +431,14 @@ fn whole_format(mut p: Json) -> Json {
         let none = color == "Auto";
         style["fill"]["pattern"] = json!(if none { "None" } else { "Solid" });
     }
+    // Such text wraps by itself; the engine makes room for its lines, and prints them, only
+    // when that is said too.
+    if style
+        .pointer("/align/h")
+        .is_some_and(|h| h == "Justify" || h == "Distributed")
+    {
+        style["align"]["wrap"] = json!(true);
+    }
     if let Some(lines) = style.get_mut("borders").and_then(Json::as_object_mut)
         && let Some(color) = lines.remove("color")
     {

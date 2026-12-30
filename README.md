@@ -37,6 +37,7 @@ A file can also be dropped on the window.
 | Type, F2 or double-click | edit; Enter, Tab or a click elsewhere commits, Escape cancels |
 | Alt/Option + Enter | a line break in the cell |
 | Arrows, Page Up/Down, Home, End | move; with Shift extend, with Cmd/Ctrl jump |
+| Tab in a table's last cell | starts another row of it |
 | Alt/Option + Down | open the button of a filtered header or a cell with a list |
 | Cmd/Ctrl + O, S, N, W | open, save, new, close |
 | Cmd/Ctrl + C, X, V, Z, Y, A | copy, cut, paste, undo, redo, select all |

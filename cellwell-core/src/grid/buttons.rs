@@ -38,7 +38,7 @@ pub(crate) fn is_filtered(sheet: Option<&Sheet>, header: CellRef) -> bool {
 }
 
 /// Where a cell's button is: in its bottom right corner, or the left one on a mirrored sheet.
-fn inside(a: Area, zoom: f64, mirrored: bool) -> Area {
+pub(super) fn inside(a: Area, zoom: f64, mirrored: bool) -> Area {
     let side = (17.0 * zoom)
         .clamp(8.0, 26.0)
         .min(a.width())

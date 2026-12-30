@@ -2,12 +2,15 @@
 //! whatever the region, and the interface translates.
 
 use gridcraft_engine::calc::recalc::evaluate_expr;
-use gridcraft_engine::core::parse::canonical_typed_input;
-use gridcraft_engine::core::{CellRef, Value};
-use gridcraft_engine::display;
+use gridcraft_engine::core::parse::{canonical_typed_input, parse_input};
+use gridcraft_engine::core::{CellRef, Value, number_to_text};
+use gridcraft_engine::links::{LinkKind, classify};
+use gridcraft_engine::model::{Sheet, Workbook};
+use gridcraft_engine::{Session, display};
 use serde_json::json;
 
 use crate::Book;
+use crate::formula::is_formula;
 
 /// A value as a formula writes it. Lines of an array end in semicolons.
 fn literal(value: &Value) -> String {
@@ -24,6 +27,65 @@ fn literal(value: &Value) -> String {
             format!("{{{}}}", lines.join(";"))
         }
     }
+}
+
+/// What to open for a text that is an address of the web or of somebody's mail, and nothing else.
+fn address(text: &str) -> Option<String> {
+    let named = |host: &str| {
+        let end = host.split(['/', '?', '#', ':']).next().unwrap_or(host);
+        let (name, last) = end.rsplit_once('.')?;
+        let letters = last.len() >= 2 && last.chars().all(char::is_alphabetic);
+        (!name.is_empty() && !name.starts_with('.') && letters).then_some(())
+    };
+    if text.contains(|c: char| c.is_whitespace() || matches!(c, '"' | '<' | '>'))
+        || text.ends_with("//")
+    {
+        return None;
+    }
+    let lower = text.to_lowercase();
+    let target = if lower.starts_with("http://") || lower.starts_with("https://") {
+        text.to_string()
+    } else if let Some(host) = lower.strip_prefix("www.") {
+        named(host)?;
+        format!("https://{text}")
+    } else {
+        let (who, host) = text.split_once('@')?;
+        let plain = |c: char| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '+');
+        let whole = !who.is_empty() && who.chars().all(plain) && !host.contains(['@', '/']);
+        named(host).filter(|_| whole)?;
+        format!("mailto:{text}")
+    };
+    matches!(classify(&target), LinkKind::External(_)).then_some(target)
+}
+
+/// The value of a cell that shows a percentage, as one. A number typed in such a cell is a
+/// percentage from 1 up and a fraction below it, so 150% opened as `1.5` and changed to `1.6`
+/// would become 1.6%.
+fn percent(wb: &Workbook, sheet: &Sheet, at: CellRef) -> Option<String> {
+    let cell = sheet.cell(at)?;
+    let Value::Number(n) = cell.value else {
+        return None;
+    };
+    let format = wb.styles.get(cell.style).num_fmt.as_str();
+    // What is in quotes is text.
+    let shows = format.split('"').step_by(2).any(|part| part.contains('%'));
+    if !shows || cell.formula.is_some() || cell.py.is_some() {
+        return None;
+    }
+    let text = number_to_text(n * 100.0);
+    let plain = !text.contains('E');
+    plain.then(|| format!("{}%", text.replace('.', &wb.region.decimal.to_string())))
+}
+
+/// The number format of a cell whose column may have to widen for what it shows: a date or an
+/// amount of money would be nothing but `#`. The engine widens a column nobody sized when a
+/// format is picked, so picking the one there is again does it, by its rules.
+fn widening(wb: &Workbook, sheet: usize, cell: CellRef) -> Option<String> {
+    let sheet = wb.sheet(sheet)?;
+    let sized = sheet.cols.get(&cell.col).is_some_and(|c| c.custom);
+    let number = matches!(sheet.value_ref(cell), Some(Value::Number(_)));
+    let format = wb.styles.get(sheet.style_id(cell)).num_fmt.as_str();
+    (number && !sized && format != "General").then(|| format.to_string())
 }
 
 impl Book {
@@ -53,11 +115,58 @@ impl Book {
     /// committed after another sheet was picked.
     pub fn enter(&mut self, sheet: usize, cell: CellRef, input: &str) -> bool {
         let input = self.as_typed(sheet, cell, input);
-        self.run(
-            "cell.set",
-            json!({"cell": cell.a1(), "sheet": sheet, "input": input}),
-        )
-        .is_some()
+        let set = json!({"cell": cell.a1(), "sheet": sheet, "input": input});
+        // Only a number can be too wide to show.
+        let number = is_formula(&input)
+            || self.workbook().is_some_and(|wb| {
+                matches!(parse_input(&input, wb.date_system).value, Value::Number(_))
+            });
+        if !number {
+            let done = self.run("cell.set", set).is_some();
+            if done && let Some(target) = address(&input) {
+                self.link(sheet, cell, &target);
+            }
+            return done;
+        }
+        let widen = |session: &mut Session| {
+            let format = session
+                .doc()
+                .ok()
+                .and_then(|d| widening(&d.wb, sheet, cell));
+            if let Some(format) = format {
+                // A sheet that is protected keeps its width.
+                let given = json!({"range": cell.a1(), "sheet": sheet, "code": format});
+                let _ = session.execute("home.numberFormat", given);
+            }
+        };
+        let calculated = is_formula(&input) && self.is_calculated(sheet, cell);
+        let done = self.together("Enter Cell", "cell.set", |session| {
+            session.execute("cell.set", set)?;
+            widen(session);
+            Ok(())
+        });
+        if done.is_ok() && is_formula(&input) {
+            self.fill_column(sheet, cell, calculated);
+        }
+        self.message = done.err();
+        self.message.is_none()
+    }
+
+    /// Makes a link of the address just entered, as a step of its own: undo leaves the text.
+    fn link(&mut self, sheet: usize, cell: CellRef, target: &str) {
+        let text = self.workbook().is_some_and(|wb| {
+            wb.sheet(sheet).is_some_and(|s| {
+                let format = wb.styles.get(s.style_id(cell)).num_fmt.as_str() == "@";
+                format || s.hyperlinks.contains_key(&cell)
+            })
+        });
+        if !text {
+            let given = json!({"cell": cell.a1(), "sheet": sheet, "target": target});
+            // A sheet that is protected keeps the text.
+            let _ = self.together("Link", "insert.link", |session| {
+                session.execute("insert.link", given)
+            });
+        }
     }
 
     /// Which way Enter goes from a cell, in rows and columns; back with Shift.
@@ -76,7 +185,7 @@ impl Book {
     pub fn edit_text(&self, cell: CellRef) -> String {
         match (self.workbook(), self.sheet()) {
             (Some(wb), Some(sheet)) if !display::formula_hidden(wb, sheet, cell) => {
-                display::edit_text(wb, sheet, cell)
+                percent(wb, sheet, cell).unwrap_or_else(|| display::edit_text(wb, sheet, cell))
             }
             _ => String::new(),
         }

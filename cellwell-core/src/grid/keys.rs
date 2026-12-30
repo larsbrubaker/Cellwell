@@ -14,7 +14,7 @@ use crate::geometry::{cell_ref, pos as cell_pos};
 
 impl Grid {
     pub(super) fn key(&mut self, key: &Key, mut mods: Modifiers) -> EventResult {
-        // Windows reports AltGr, which types the symbols of many keyboards, as Ctrl and Alt.
+        // Browsers on Windows report AltGr, which types many keyboards' symbols, as Ctrl and Alt.
         let symbol = |c: char| !c.is_alphanumeric() && !matches!(c, ' ' | '=' | '+' | '-');
         if matches!(key, Key::Char(c) if symbol(*c)) && mods.ctrl && mods.alt && !mods.meta {
             (mods.ctrl, mods.alt) = (false, false);
@@ -89,7 +89,7 @@ impl Grid {
                 let (dr, dc) = self.book.borrow().enter_step(mods.shift);
                 self.step(dr, dc);
             }
-            Key::Tab => self.step(0, if mods.shift { -1 } else { 1 }),
+            Key::Tab => self.tab(mods.shift),
             Key::Char(c) if !cmd && !c.is_control() => {
                 self.begin_edit(Some(&c.to_string()));
                 self.complete("");

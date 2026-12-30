@@ -20,6 +20,7 @@
 pub mod bar;
 mod bar_rows;
 pub mod book;
+mod calculated;
 mod clipboard;
 pub mod commands;
 mod complete;

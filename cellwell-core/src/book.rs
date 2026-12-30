@@ -259,19 +259,13 @@ impl Book {
 
     /// Runs several commands as one step to undo; if one is refused none of them is kept.
     pub fn ask_together(&mut self, label: &str, steps: &[(&str, Json)]) -> Result<Json, String> {
-        let before = self.key();
-        let result = self.session.grouped(label, |session| {
+        self.together(label, steps.first().map_or("", |s| s.0), |session| {
             let mut last = Json::Null;
             for (id, params) in steps {
                 last = session.execute(id, params.clone())?;
             }
             Ok(last)
-        });
-        self.note_change(steps.first().map_or("", |s| s.0), before);
-        for request in self.session.take_ui_requests() {
-            self.answer(request);
-        }
-        result.map_err(|e| e.to_string())
+        })
     }
 
     /// The form that is open beside the grid, leaving it in use.
@@ -331,7 +325,7 @@ impl Book {
 
     /// Carries out a command a person picked. One that needs to know more opens its dialog.
     pub fn invoke(&mut self, invoke: Invoke) {
-        let Invoke { id, mut params } = invoke;
+        let Invoke { id, mut params } = invoke.wrapping();
         if let Some(spec) = gridcraft_engine::find_command(&id)
             && let Err(why) = (spec.enabled)(&self.session)
         {
@@ -639,7 +633,7 @@ impl Book {
     }
 
     /// Does what the engine asks of an interface. What cannot be done is said, never dropped.
-    fn answer(&mut self, request: UiRequest) {
+    pub(crate) fn answer(&mut self, request: UiRequest) {
         match request {
             UiRequest::Message(text) => self.show(Dialog::Notice {
                 title: "Cellwell".into(),
