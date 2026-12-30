@@ -249,3 +249,38 @@ fn a_formula_that_needs_itself_is_told_of() {
         );
     }
 }
+
+#[test]
+fn long_numbers_keep_their_digits_or_say_that_they_do_not() {
+    let mut rig = Rig::new(Book::new());
+    for (text, kept) in [
+        ("4111111111111111", true),
+        ("-9007199254740991", true),
+        ("123456789012", true),
+        ("10000000000000000000", true),
+        ("12345678901234567890", false),
+    ] {
+        rig.run("selection.set", json!({"range": "A1"}));
+        rig.type_text(text);
+        rig.key(Key::Enter, NONE);
+        let book = rig.book.borrow();
+        assert_eq!(book.message.is_none(), kept, "{text}: {:?}", book.message);
+        if kept && text.len() < 20 {
+            assert_eq!(book.edit_text(CellRef::parse("A1").unwrap()), text);
+        }
+    }
+    rig.run(
+        "home.numberFormat",
+        json!({"range": "B1", "format": "Text"}),
+    );
+    for (cell, text) in [
+        ("B1", "12345678901234567890"),
+        ("B2", "'12345678901234567890"),
+    ] {
+        rig.run("selection.set", json!({"range": cell}));
+        rig.type_text(text);
+        rig.key(Key::Enter, NONE);
+        assert!(rig.book.borrow().message.is_none());
+        assert_eq!(rig.text(cell), "12345678901234567890");
+    }
+}
