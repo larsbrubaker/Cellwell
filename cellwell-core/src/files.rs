@@ -8,6 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::Path;
+use std::sync::Arc;
 
 use gridcraft_engine::cmd::file::save_losses;
 use serde_json::{Value as Json, json};
@@ -97,6 +98,8 @@ pub(crate) struct Kept {
     may_replace: HashSet<u64>,
     /// What it was said that a file leaves out.
     told_of_losses: HashMap<u64, String>,
+    /// Workbooks as they were saved on the way out, in files that do not hold all of them.
+    agreed: HashMap<u64, Arc<Workbook>>,
     /// When each file was last changed and how long it was, as it was read or written here.
     stamps: HashMap<u64, Stamp>,
     /// Those that a password opened.
@@ -190,7 +193,7 @@ impl Book {
             doc.path = None;
             doc.title = title.to_string();
             // It differs from any file.
-            doc.saved = std::sync::Arc::new((*doc.wb).clone());
+            doc.saved = Arc::new((*doc.wb).clone());
         }
         true
     }
@@ -453,7 +456,7 @@ impl Book {
                 && let Ok(doc) = self.session.doc_mut()
             {
                 // The engine counts no text file as all of a workbook, but this one is.
-                doc.saved = std::sync::Arc::clone(&doc.wb);
+                doc.saved = Arc::clone(&doc.wb);
             }
         }
         self.note_recent();
@@ -464,7 +467,7 @@ impl Book {
     fn store_places(&mut self) {
         let doc = self.key().doc;
         let Some(wb) = self.workbook() else { return };
-        let place = |(i, sheet): (usize, &std::sync::Arc<gridcraft_engine::model::Sheet>)| {
+        let place = |(i, sheet): (usize, &Arc<gridcraft_engine::model::Sheet>)| {
             let top = self.tops.get(&(doc, sheet.uid.get()))?;
             Some((i, *top))
         };
@@ -479,8 +482,11 @@ impl Book {
             Then::Nothing => {}
             Then::Close => self.close_now(),
             Then::Quit => {
-                // A format that cannot hold the whole workbook leaves it unsaved. Ask again
-                // rather than drop what the copy left out.
+                // A format that cannot hold the whole workbook leaves it unsaved. What it leaves
+                // out was said and agreed to, so it is not asked about again unless it changes.
+                if let Some((uid, wb)) = self.doc().map(|d| (d.uid, Arc::clone(&d.wb))) {
+                    self.kept.agreed.insert(uid, wb);
+                }
                 self.ask_to_quit();
             }
         }
@@ -528,7 +534,11 @@ impl Book {
     /// Leaves the app once nothing is unsaved, asking about each workbook that is. True when the
     /// app can go now.
     pub fn ask_to_quit(&mut self) -> bool {
-        let unsaved = self.session.documents().iter().position(|d| d.is_dirty());
+        let agreed = &self.kept.agreed;
+        let unsaved = self.session.documents().iter().position(|d| {
+            let left = agreed.get(&d.uid).is_some_and(|wb| Arc::ptr_eq(wb, &d.wb));
+            d.is_dirty() && !left
+        });
         match unsaved {
             Some(index) => {
                 self.session.set_active(index);
