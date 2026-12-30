@@ -4,6 +4,7 @@
 
 use gridcraft_engine::Session;
 use gridcraft_engine::model::Workbook;
+use serde_json::Value as Json;
 
 use crate::Book;
 
@@ -37,6 +38,26 @@ impl Book {
             self.answer(request);
         }
         result.map_err(|e| e.to_string())
+    }
+
+    /// Runs several commands as one step to undo; if one is refused none of them is kept.
+    pub fn ask_together(
+        &mut self,
+        label: &str,
+        steps: &[(&'static str, Json)],
+    ) -> Result<Json, String> {
+        let given = |(id, params): &(&'static str, Json)| {
+            let params = self.for_shown(id, params.clone())?;
+            Ok::<_, String>((*id, params))
+        };
+        let steps: Vec<_> = steps.iter().map(given).collect::<Result<_, _>>()?;
+        self.together(label, steps.first().map_or("", |s| s.0), |session| {
+            let mut last = Json::Null;
+            for (id, params) in steps {
+                last = session.execute(id, params)?;
+            }
+            Ok(last)
+        })
     }
 
     /// Forgets the oldest steps when they hold too much. Not while a macro is gone through step

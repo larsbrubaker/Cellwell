@@ -5,7 +5,7 @@ use gridcraft_engine::Session;
 use gridcraft_engine::core::{CellRef, RangeRef};
 use gridcraft_engine::display::cell_text;
 use gridcraft_engine::formula::{Expr, adjust::shift_relative};
-use gridcraft_engine::model::{Sheet, Table};
+use gridcraft_engine::model::{Formula, Sheet, Table};
 use gridcraft_engine::tables::table_cell_style;
 use serde_json::{Value as Json, json};
 
@@ -13,6 +13,9 @@ use crate::Book;
 
 /// The most rows of a column that are compared with each other.
 const MOST: u32 = 100_000;
+
+/// The most rows a filter hides that are filled one by one.
+const HIDDEN: usize = 5_000;
 
 /// The widest a header makes its column, in pixels.
 const WIDEST: f64 = 300.0;
@@ -126,6 +129,29 @@ impl Book {
         {
             return;
         }
+        // The rows a filter hides get it too, which filling would pass by.
+        let filtered: Vec<u32> = on
+            .filter_row_spans()
+            .iter()
+            .flat_map(|&(from, to)| from.max(all.start.row)..=to.min(all.end.row))
+            .filter(|&row| on.is_row_hidden(row))
+            .collect();
+        if filtered.len() > HIDDEN {
+            self.message =
+                Some("The rest of the column was not filled: a filter hides much of it.".into());
+            return;
+        }
+        let Some(typed) = formula(on, cell) else {
+            return;
+        };
+        let hidden: Vec<_> = filtered
+            .into_iter()
+            .map(|row| {
+                let moved = shift_relative(typed.clone(), i64::from(row) - i64::from(cell.row), 0);
+                let text = format!("={}", Formula::from_expr(moved).text);
+                (CellRef::new(row, cell.col).a1(), text)
+            })
+            .collect();
         let below = RangeRef::new(cell, all.end).a1();
         let above = RangeRef::new(all.start, cell).a1();
         // A sheet that is protected, or cells that refuse it, stay as they are.
@@ -136,6 +162,10 @@ impl Book {
             }
             if cell.row > all.start.row {
                 session.execute("edit.fillUp", json!({"range": above, "sheet": sheet}))?;
+            }
+            for (cell, input) in hidden {
+                let set = json!({"cell": cell, "sheet": sheet, "input": input});
+                session.execute("cell.set", set)?;
             }
             Ok(())
         });

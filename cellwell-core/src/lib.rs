@@ -27,6 +27,7 @@ mod complete;
 mod context;
 pub mod dialogs;
 pub mod files;
+mod filtered;
 pub mod fonts;
 pub mod formula;
 pub mod geometry;

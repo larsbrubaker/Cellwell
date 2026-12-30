@@ -195,3 +195,116 @@ fn a_cell_with_a_list_takes_its_value_from_it() {
     rig.key(Key::Enter, NONE);
     assert_eq!(rig.text("B2"), "blue");
 }
+
+/// Only the apples are shown: rows 2 and 4 of five.
+fn apples() -> Rig {
+    let mut rig = fruit();
+    let apples = json!({"column": "A", "values": ["apple"]});
+    rig.run("data.filterBy", apples);
+    assert_eq!(hidden(&rig), [3, 5]);
+    rig
+}
+
+fn formula(rig: &Rig, cell: &str) -> String {
+    let cell = gridcraft_engine::core::CellRef::parse(cell).unwrap();
+    rig.book.borrow().edit_text(cell)
+}
+
+#[test]
+fn what_a_filter_hides_is_not_deleted_or_formatted() {
+    let mut rig = apples();
+    rig.run("selection.set", json!({"range": "A2:B5"}));
+    pick(&mut rig, "home.italic", json!({}));
+    pick(&mut rig, "home.fillColor", json!({"color": "#FF0000"}));
+    let plain = rig.style("D9").fill;
+    let red = ["B2", "B3", "B4", "B5"].map(|c| rig.style(c).fill != plain);
+    assert_eq!(red, [true, false, true, false]);
+    let italic = ["A2", "A3", "A4", "A5"].map(|c| rig.style(c).font.italic);
+    assert_eq!(italic, [true, false, true, false]);
+    // Off again, by the active cell.
+    pick(&mut rig, "home.italic", json!({}));
+    assert!(!rig.style("A4").font.italic);
+
+    // By key, whole rows, as the menu does.
+    rig.run("selection.set", json!({"range": "2:5"}));
+    pick(&mut rig, "home.deleteRows", json!({}));
+    assert_eq!(
+        ["A2", "A3", "A4"].map(|c| rig.text(c)),
+        ["pear", "plum", ""]
+    );
+    rig.run("edit.undo", json!({}));
+    assert_eq!(rig.text("A2"), "apple");
+    assert_eq!(hidden(&rig), [3, 5]);
+
+    // Rows hidden by hand go with the others.
+    let mut rig = fruit();
+    rig.run("home.hideRows", json!({"rows": "3:3"}));
+    rig.run("home.deleteRows", json!({"rows": "2:4"}));
+    assert_eq!(rig.text("A2"), "plum");
+}
+
+#[test]
+fn a_filtered_list_is_summed_as_shown() {
+    let mut rig = apples();
+    rig.run("selection.set", json!({"range": "B6"}));
+    pick(&mut rig, "formulas.autoSum", json!({}));
+    rig.key(Key::Enter, NONE);
+    assert_eq!(formula(&rig, "B6"), "=SUBTOTAL(9,B2:B5)");
+    assert_eq!(rig.text("B6"), "14");
+
+    let mut rig = apples();
+    rig.run("selection.set", json!({"range": "B2:B5"}));
+    pick(&mut rig, "formulas.autoSum", json!({"function": "AVERAGE"}));
+    assert_eq!(formula(&rig, "B6"), "=SUBTOTAL(1,B2:B5)");
+    rig.run("edit.undo", json!({}));
+    assert_eq!(rig.text("B6"), "");
+
+    // Unfiltered it stays a sum, and whole columns get theirs right below what is in them.
+    let mut rig = fruit();
+    rig.set("D3", "4");
+    rig.set("D4", "5");
+    rig.run("selection.set", json!({"range": "B:XFD"}));
+    pick(&mut rig, "formulas.autoSum", json!({}));
+    assert_eq!(formula(&rig, "B6"), "=SUM(B1:B5)");
+    assert_eq!(formula(&rig, "D5"), "=SUM(D3:D4)");
+    assert_eq!(rig.text("C6"), "");
+}
+
+#[test]
+fn a_formula_fills_the_hidden_rows_of_its_column() {
+    let mut rig = Rig::new(Book::new());
+    for (cell, text) in [
+        ("A1", "Kind"),
+        ("A2", "x"),
+        ("A3", "y"),
+        ("A4", "x"),
+        ("B1", "Twice"),
+    ] {
+        rig.set(cell, text);
+    }
+    rig.run("insert.table", json!({"range": "A1:B4", "header": true}));
+    rig.run("selection.set", json!({"range": "A2"}));
+    rig.run("data.filterBy", json!({"column": "A", "values": ["x"]}));
+    assert_eq!(hidden(&rig), [3]);
+    rig.run("selection.set", json!({"range": "B2"}));
+    rig.type_text("=A2&A2");
+    rig.key(Key::Enter, NONE);
+    assert_eq!(["B2", "B3", "B4"].map(|c| rig.text(c)), ["xx", "yy", "xx"]);
+    assert_eq!(formula(&rig, "B3"), "=A3&A3");
+}
+
+#[test]
+fn too_many_pieces_are_not_deleted_at_once() {
+    let mut rig = Rig::new(Book::large(5_000));
+    rig.run("data.filter", json!({"range": "A1:T5000"}));
+    let every_fourth = json!({"column": "D", "values": ["North"]});
+    rig.run("data.filterBy", every_fourth);
+    let first = rig.text("A5");
+    let mut book = rig.book.borrow_mut();
+    let refused = book.run("home.deleteRows", json!({"rows": "2:5000"}));
+    assert_eq!(refused, None);
+    let why = book.message.clone().unwrap_or_default();
+    drop(book);
+    assert!(why.contains("pieces"), "{why}");
+    assert_eq!(rig.text("A5"), first);
+}
