@@ -11,7 +11,7 @@ use gridcraft_engine::cmd::print::{
 };
 use gridcraft_engine::model::{Sheet, SheetViewMode, Workbook};
 
-use super::paint::Painter;
+use super::paint::{Painter, WIDEST, skip_to_window};
 use crate::book::SheetKey;
 use crate::fonts::FontBook;
 use crate::geometry::{View, block};
@@ -200,6 +200,9 @@ fn name(p: &mut Painter<'_>, page: Area, number: usize, fonts: &FontBook) {
     p.text(&text, x, (page.top + page.bottom) / 2.0 + size * 0.36);
 }
 
+/// A whole number of either kind of dash.
+const DASHES: f64 = 99.0;
+
 /// A break made by hand is solid; one that only follows from the paper is dashed.
 fn page_line(p: &mut Painter<'_>, from: (f64, f64), to: (f64, f64), by_hand: bool) {
     if by_hand {
@@ -217,8 +220,18 @@ fn dashed(p: &mut Painter<'_>, from: (f64, f64), to: (f64, f64), color: Color) {
     p.ctx.set_line_dash(&[], 0.0);
 }
 
+/// A line down or across. A sheet is millions of pixels tall, and a dashed line has to be cut to
+/// the window before it is drawn: each of its dashes takes time also where nobody sees it.
 fn stroke(p: &mut Painter<'_>, from: (f64, f64), to: (f64, f64), color: Color, width: f64) {
     let height = p.height;
+    let from = (
+        skip_to_window(from.0, DASHES),
+        skip_to_window(from.1, DASHES),
+    );
+    let to = (to.0.min(WIDEST), to.1.min(height + 20.0));
+    if from.0 > to.0 || from.1 > to.1 {
+        return;
+    }
     let ctx: &mut dyn DrawCtx = p.ctx;
     ctx.set_stroke_color(color);
     ctx.set_line_width(width);

@@ -151,3 +151,24 @@ fn a_header_can_be_taken_away_and_the_rest_stays() {
     assert_eq!((print.header.as_str(), print.footer.as_str()), ("", "&C&P"));
     assert_eq!(print.first_header, "Cover");
 }
+
+/// A sheet is millions of pixels tall, and what is far from the window must cost nothing.
+#[test]
+fn pages_and_dotted_borders_of_a_whole_sheet_are_drawn_at_once() {
+    let mut rig = Rig::new(Book::new());
+    rig.set("A1", "1");
+    rig.set("BZ1048576", "2");
+    rig.run("home.mergeCells", json!({"range": "F1:F1048576"}));
+    let dotted = json!({"range": "F1:F1048576", "preset": "outside", "style": "dotted"});
+    rig.run("home.borders", dotted);
+    for view in ["view.pageBreakPreview", "view.normal"] {
+        rig.run(view, json!({}));
+        rig.frame();
+        let start = std::time::Instant::now();
+        for _ in 0..5 {
+            rig.frame();
+        }
+        let took = start.elapsed().as_millis();
+        assert!(took < 1500, "{view}: five frames took {took} ms");
+    }
+}
