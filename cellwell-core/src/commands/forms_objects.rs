@@ -16,6 +16,17 @@ fn chart(book: &Book) -> Option<&gridcraft_engine::model::Chart> {
     book.sheet()?.charts.iter().find(|c| c.id == id)
 }
 
+/// The cells a chart's series are read from, and whether each is a row. A chart that came in a
+/// file knows only its series.
+fn charted(book: &Book, chart: &gridcraft_engine::model::Chart) -> Option<(String, bool)> {
+    let wb = book.workbook()?;
+    let data = gridcraft_engine::chart_data::chart_data(wb, book.key().sheet, chart)?;
+    let beside = [data.categories, data.names].into_iter().flatten();
+    let all = beside.fold(data.values, |all, part| all.union(&part));
+    let sheet = gridcraft_engine::core::quote_sheet(&wb.sheets[data.sheet].name);
+    Some((format!("{sheet}!{}", all.a1()), data.by_rows))
+}
+
 pub static CHART: Form = Form {
     title: "Chart",
     command: "chart.set",
@@ -95,7 +106,14 @@ pub static CHART_DATA: Form = Form {
         let Some(chart) = chart(book) else {
             return Json::Null;
         };
-        json!({"chart": chart.id, "range": chart.source, "byRows": chart.by_rows})
+        let (range, by_rows) = match &chart.source {
+            Some(source) => (Some(source.clone()), chart.by_rows),
+            None => match charted(book, chart) {
+                Some((range, by_rows)) => (Some(range), by_rows),
+                None => (None, chart.by_rows),
+            },
+        };
+        json!({"chart": chart.id, "range": range, "byRows": by_rows})
     },
     ..PLAIN
 };
