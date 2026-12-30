@@ -145,6 +145,9 @@ Found while building; the fixes belong in agg-gui.
 - **Smaller scroll bar issues.** `ScrollbarAxis::page_at` checks only the position along the track,
   so a caller that does not also check `pos_in_hover` pages on any click. Offsets are rounded to
   whole pixels.
+- **System windows that block.** On macOS a window that blocks the event loop from
+  `ShellHost::on_idle`, as `rfd::FileDialog` does, keeps winit's timer going off and a processor core
+  busy. Cellwell uses rfd's async windows there; agg-gui-shell's guide should say so.
 - **Sheet tabs.** `DocumentTabs` is made for documents: it always has a close button, and has no
   tab colours. The tabs here are Cellwell's own.
 - **Scroll bars over a light page in a dark interface.** Their colours come only from the theme, so
