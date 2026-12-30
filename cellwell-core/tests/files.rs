@@ -307,3 +307,28 @@ fn a_text_file_keeps_its_separator_line_ends_and_mark() {
     assert_eq!(saved, "\u{feff}a,\u{fc}\n1,2\n");
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn quitting_does_not_ask_again_for_what_was_agreed_to() {
+    let path = std::env::temp_dir().join(format!("cellwell-quit-{}.csv", std::process::id()));
+    std::fs::write(&path, "1,2\n").unwrap();
+    let mut book = Book::new();
+    assert!(book.open(&path));
+    assert!(book.enter(0, CellRef::parse("C1").unwrap(), "=A1+B1"));
+    assert!(!book.ask_to_quit());
+    assert!(matches!(book.dialog, Some(Dialog::SaveChanges { .. })));
+    book.close_dialog();
+    book.save(Then::Quit);
+    assert!(
+        matches!(book.dialog, Some(Dialog::Replace { .. })),
+        "says what is lost"
+    );
+    book.close_dialog();
+    book.write(&path.to_string_lossy(), Then::Quit);
+    assert!(book.dialog.is_none() && book.ask_to_quit());
+    // Something new is asked about.
+    assert!(book.enter(0, CellRef::parse("C2").unwrap(), "=A1"));
+    book.quit = false;
+    assert!(!book.ask_to_quit());
+    std::fs::remove_file(&path).unwrap();
+}
