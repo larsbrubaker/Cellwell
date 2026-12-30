@@ -74,6 +74,8 @@ pub struct Field {
 #[derive(Clone, Copy)]
 pub enum Kind {
     Text,
+    /// Text that can be taken away: sent also when it is empty.
+    Line,
     /// Text that hides what is typed.
     Password,
     Number,
@@ -323,8 +325,8 @@ impl Form {
                     }
                     Json::String(text.into())
                 }
-                (_, Entry::Text(text)) => {
-                    if text.is_empty() {
+                (kind, Entry::Text(text)) => {
+                    if text.is_empty() && !matches!(kind, Kind::Line) {
                         continue;
                     }
                     Json::String(text.clone())

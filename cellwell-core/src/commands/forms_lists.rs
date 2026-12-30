@@ -140,7 +140,7 @@ pub static DEFAULT_ZOOM: Form = Form {
     title: "Zoom of New Workbooks",
     command: "view.defaultZoom",
     fields: &[field("percent", "Percent", NUMBER)],
-    initial: |_| json!({"percent": 100}),
+    initial: |book| json!({"percent": book.session.prefs.default_zoom}),
     ..PLAIN
 };
 
@@ -148,7 +148,10 @@ pub static COLUMN_WIDTH: Form = Form {
     title: "Column Width of New Workbooks",
     command: "options.newWorkbookColumnWidth",
     fields: &[field("width", "Pixels", NUMBER)],
-    initial: |_| json!({"width": 64}),
+    initial: |book| {
+        let px = f64::from(book.session.prefs.default_column_width);
+        json!({"width": px.round() as i64})
+    },
     ..PLAIN
 };
 

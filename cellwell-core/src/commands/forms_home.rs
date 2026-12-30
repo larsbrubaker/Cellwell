@@ -66,7 +66,10 @@ pub static DEFAULT_WIDTH: Form = Form {
     command: "home.defaultWidth",
     note: "Applies to every column whose width was not set.",
     fields: &[field("width", "Width in pixels", NUMBER)],
-    initial: |_| json!({"width": 64}),
+    initial: |book| {
+        let px = book.sheet().map_or(64.0, |s| s.default_col_width);
+        json!({"width": f64::from(px).round() as i64})
+    },
     ..PLAIN
 };
 

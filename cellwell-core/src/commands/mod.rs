@@ -18,6 +18,7 @@ pub mod forms_filter;
 mod forms_home;
 pub(crate) mod forms_lists;
 pub(crate) mod forms_objects;
+mod forms_page;
 pub(crate) mod forms_pivot;
 pub mod forms_rules;
 pub mod shortcuts;

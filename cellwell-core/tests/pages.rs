@@ -2,6 +2,7 @@
 
 mod rig;
 
+use agg_gui::Key;
 use cellwell_core::Book;
 use cellwell_core::commands::Invoke;
 use rig::*;
@@ -68,4 +69,85 @@ fn printing_makes_a_pdf_for_the_systems_viewer() {
     assert!(bytes.starts_with(b"%PDF"));
     let _ = std::fs::remove_file(&files[0]);
     let _ = files[0].parent().map(std::fs::remove_dir);
+}
+
+/// Nothing in this workbook is as a new one has it.
+fn set_up() -> Rig {
+    let mut rig = filled();
+    for (id, params) in [
+        (
+            "pageLayout.pageSetup",
+            json!({"orientation": "landscape", "paper": "B5", "margins": {"left": 0.3, "top": 1.25},
+                "titleRows": "1:2", "titleCols": "A:B", "centerH": true, "gridlines": true}),
+        ),
+        ("pageLayout.scaleToFit", json!({"width": 2, "height": 0})),
+        (
+            "pageLayout.headerFooter",
+            json!({"header": "&LLeft", "footer": "&C&P", "differentFirst": true,
+                "firstHeader": "Cover", "scaleWithDoc": false}),
+        ),
+        (
+            "formulas.calculationOptions",
+            json!({"mode": "manual", "iterative": true, "maxIterations": 7, "maxChange": 0.5}),
+        ),
+        (
+            "data.outlineSettings",
+            json!({"summaryBelow": false, "summaryRight": false}),
+        ),
+        (
+            "file.properties",
+            json!({"title": "Report", "author": "Someone"}),
+        ),
+        ("home.defaultWidth", json!({"width": 80})),
+    ] {
+        rig.run(id, params);
+    }
+    rig
+}
+
+const SETTINGS: [&str; 8] = [
+    "pageLayout.pageSetup",
+    "pageLayout.scaleToFit",
+    "pageLayout.headerFooter",
+    "pageLayout.printTitles",
+    "formulas.calculationOptions",
+    "data.outlineSettings",
+    "file.properties",
+    "home.defaultWidth",
+];
+
+/// The settings a dialog shows are the workbook's own, so that OK alone changes nothing.
+#[test]
+fn a_settings_dialog_opened_and_closed_with_ok_changes_nothing() {
+    for id in SETTINGS {
+        let mut rig = set_up();
+        let now = |rig: &Rig| {
+            let book = rig.book.borrow();
+            serde_json::to_value(book.workbook().expect("a workbook")).expect("as JSON")
+        };
+        let before = now(&rig);
+        pick(&mut rig, id, json!({}));
+        press_button(&mut rig, "OK");
+        assert!(rig.book.borrow().dialog.is_none(), "{id} is done");
+        let after = now(&rig);
+        let parts = before.as_object().expect("an object").iter();
+        for (part, was) in parts {
+            assert!(after[part] == *was, "{id} changed {part}");
+        }
+    }
+}
+
+#[test]
+fn a_header_can_be_taken_away_and_the_rest_stays() {
+    let mut rig = set_up();
+    pick(&mut rig, "pageLayout.headerFooter", json!({}));
+    let field = named(&mut rig, "Header").expect("a field");
+    press_at(&mut rig, field.x + 5.0, field.y + field.height / 2.0);
+    rig.key(Key::Char('a'), CTRL);
+    rig.key(Key::Delete, NONE);
+    press_button(&mut rig, "OK");
+    let book = rig.book.borrow();
+    let print = &book.sheet().expect("a sheet").print;
+    assert_eq!((print.header.as_str(), print.footer.as_str()), ("", "&C&P"));
+    assert_eq!(print.first_header, "Cover");
 }

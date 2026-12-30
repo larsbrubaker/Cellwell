@@ -4,7 +4,7 @@
 use super::Reach::{self, Ask, Choices, Direct, Run, Show};
 use super::{
     forms_analysis as analysis, forms_data as form, forms_home as home, forms_lists as lists,
-    forms_objects as objects, forms_pivot as pivot,
+    forms_objects as objects, forms_page as page, forms_pivot as pivot,
 };
 use crate::dialogs::manager::Things;
 
@@ -736,7 +736,7 @@ pub fn reach(id: &str) -> Option<Reach> {
         // Page layout: kept in the file and used by the PDF export.
         "pageLayout.printGridlines" | "pageLayout.printHeadings" | "pageLayout.printArea" => Run,
         "view.normal" | "view.pageBreakPreview" | "view.showPageBreaks" => Run,
-        "pageLayout.pageSetup" => Ask(&form::PAGE_SETUP),
+        "pageLayout.pageSetup" => Ask(&page::PAGE_SETUP),
         "pageLayout.orientation" => Choices(&[
             ("Portrait", r#"{"orientation":"portrait"}"#),
             ("Landscape", r#"{"orientation":"landscape"}"#),
@@ -769,9 +769,9 @@ pub fn reach(id: &str) -> Option<Reach> {
             ("Graphite", r#"{"name":"Graphite"}"#),
         ]),
         "pageLayout.themeFonts" => Ask(&form::THEME_FONTS),
-        "pageLayout.scaleToFit" => Ask(&form::SCALE_TO_FIT),
-        "pageLayout.headerFooter" => Ask(&form::HEADER_FOOTER),
-        "pageLayout.printTitles" => Ask(&form::PRINT_TITLES),
+        "pageLayout.scaleToFit" => Ask(&page::SCALE_TO_FIT),
+        "pageLayout.headerFooter" => Ask(&page::HEADER_FOOTER),
+        "pageLayout.printTitles" => Ask(&page::PRINT_TITLES),
         "pageLayout.theme" => Choices(&[
             ("Craft", r#"{"name":"Craft"}"#),
             ("Slate", r#"{"name":"Slate"}"#),

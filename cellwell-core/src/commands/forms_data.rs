@@ -1,12 +1,13 @@
 //! The dialogs of the other menus: data, formulas, review, pages, tables.
 
-use gridcraft_engine::model::{CfOperator, ErrorStyle, Validation, ValidationKind};
+use gridcraft_engine::model::{CalcMode, CfOperator, ErrorStyle, Validation, ValidationKind};
 use serde_json::{Value as Json, json};
 
 use super::forms::{Field, Form, Kind, PLAIN, field, when};
 use super::forms_home::{CHECK, NUMBER, RANGE, TEXT, absolute, active, selected};
 
 const LIST: Kind = Kind::List;
+const LINE: Kind = Kind::Line;
 
 /// Removes entries of `keys` that were given no column.
 fn drop_empty_keys(mut params: Json) -> Json {
@@ -378,7 +379,13 @@ pub static OUTLINE: Form = Form {
         field("summaryBelow", "Summary rows below detail", CHECK),
         field("summaryRight", "Summary columns to right of detail", CHECK),
     ],
-    initial: |_| json!({"summaryBelow": true, "summaryRight": true}),
+    initial: |book| {
+        let sheet = book.sheet();
+        json!({
+            "summaryBelow": sheet.is_none_or(|s| s.summary_below),
+            "summaryRight": sheet.is_none_or(|s| s.summary_right),
+        })
+    },
     ..PLAIN
 };
 
@@ -439,7 +446,19 @@ pub static CALCULATION: Form = Form {
         field("maxIterations", "Maximum iterations", NUMBER),
         field("maxChange", "Maximum change", NUMBER),
     ],
-    initial: |_| json!({"mode": "automatic", "maxIterations": 100, "maxChange": 0.001}),
+    initial: |book| {
+        let calc = book.workbook().map(|w| w.calc.clone()).unwrap_or_default();
+        json!({
+            "mode": match calc.mode {
+                CalcMode::Automatic => "automatic",
+                CalcMode::AutomaticExceptTables => "automaticExceptTables",
+                CalcMode::Manual => "manual",
+            },
+            "iterative": calc.iterative,
+            "maxIterations": calc.max_iterations,
+            "maxChange": calc.max_change,
+        })
+    },
     ..PLAIN
 };
 
@@ -530,13 +549,23 @@ pub static PROPERTIES: Form = Form {
     title: "Properties",
     command: "file.properties",
     fields: &[
-        field("title", "Title", TEXT),
-        field("subject", "Subject", TEXT),
-        field("author", "Author", TEXT),
-        field("company", "Company", TEXT),
-        field("keywords", "Keywords", TEXT),
-        field("description", "Description", TEXT),
+        field("title", "Title", LINE),
+        field("subject", "Subject", LINE),
+        field("author", "Author", LINE),
+        field("company", "Company", LINE),
+        field("keywords", "Keywords", LINE),
+        field("description", "Description", LINE),
     ],
+    initial: |book| {
+        let Some(props) = book.workbook().map(|w| &w.props) else {
+            return Json::Null;
+        };
+        json!({
+            "title": props.title, "subject": props.subject, "author": props.author,
+            "company": props.company, "keywords": props.keywords,
+            "description": props.description,
+        })
+    },
     ..PLAIN
 };
 
@@ -551,78 +580,16 @@ pub static ZOOM: Form = Form {
     ..PLAIN
 };
 
-pub static PAGE_SETUP: Form = Form {
-    title: "Page Setup",
-    command: "pageLayout.pageSetup",
-    fields: &[
-        field(
-            "orientation",
-            "Orientation",
-            Kind::Choice(&[("Portrait", "portrait"), ("Landscape", "landscape")]),
-        ),
-        field(
-            "paper",
-            "Paper size",
-            Kind::Choice(&[
-                ("Letter", "Letter"),
-                ("Legal", "Legal"),
-                ("Tabloid", "Tabloid"),
-                ("A3", "A3"),
-                ("A4", "A4"),
-                ("A5", "A5"),
-            ]),
-        ),
-        field("scale", "Scale, percent", NUMBER),
-        field("header", "Header", TEXT),
-        field("footer", "Footer", TEXT),
-        field("titleRows", "Rows to repeat at top, as 1:2", TEXT),
-        field("titleCols", "Columns to repeat at left, as A:A", TEXT),
-        field("centerH", "Center horizontally", CHECK),
-        field("centerV", "Center vertically", CHECK),
-        field("gridlines", "Print gridlines", CHECK),
-        field("headings", "Print headings", CHECK),
-    ],
-    initial: |_| json!({"scale": 100}),
-    ..PLAIN
-};
-
-pub static SCALE_TO_FIT: Form = Form {
-    title: "Scale to Fit",
-    command: "pageLayout.scaleToFit",
-    fields: &[
-        field("width", "Pages wide", NUMBER),
-        field("height", "Pages tall", NUMBER),
-        field("scale", "Scale, percent", NUMBER),
-    ],
-    ..PLAIN
-};
-
-pub static HEADER_FOOTER: Form = Form {
-    title: "Header & Footer",
-    command: "pageLayout.headerFooter",
-    note: "&L, &C and &R begin the left, center and right parts. &P is the page, &N the number \
-           of pages, &D the date, &F the file and &A the sheet.",
-    fields: &[
-        field("header", "Header", TEXT),
-        field("footer", "Footer", TEXT),
-    ],
-    ..PLAIN
-};
-
-pub static PRINT_TITLES: Form = Form {
-    title: "Print Titles",
-    command: "pageLayout.printTitles",
-    fields: &[
-        field("rows", "Rows to repeat at top, as 1:2", TEXT),
-        field("cols", "Columns to repeat at left, as A:A", TEXT),
-    ],
-    ..PLAIN
-};
-
 pub static TABLE_NAME: Form = Form {
     title: "Table Name",
     command: "table.rename",
     fields: &[field("name", "Name", TEXT)],
+    initial: |book| {
+        let cell = active(book);
+        let mut tables = book.sheet().into_iter().flat_map(|s| &s.tables);
+        let table = tables.find(|t| t.range.contains(cell));
+        json!({"name": table.map(|t| &t.name)})
+    },
     ..PLAIN
 };
 
