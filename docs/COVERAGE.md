@@ -2,7 +2,7 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**225 of the 295 commands that have a place in the menus can be reached in Cellwell (76%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**231 of the 295 commands that have a place in the menus can be reached in Cellwell (78%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
@@ -10,8 +10,8 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Window | 0 | 3 |
 | Edit | 3 | 3 |
 | Home | 85 | 89 |
-| Insert | 12 | 21 |
-| Table | 9 | 10 |
+| Insert | 17 | 21 |
+| Table | 10 | 10 |
 | Chart Design | 8 | 8 |
 | Review | 15 | 17 |
 | Data | 27 | 30 |
@@ -24,7 +24,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Draw | 0 | 4 |
 | PivotTable Analyze | 0 | 9 |
 | PivotTable Design | 0 | 5 |
-| Not in a menu | 42 | 103 |
+| Not in a menu | 49 | 103 |
 
 ## File
 
@@ -168,17 +168,17 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Text Box | `insert.textBox` | menu |
 | Link | `insert.link` | menu, dialog, Ctrl+K |
 | Symbol | `insert.symbol` | menu, dialog |
-| Button | `insert.button` | **not yet** |
-| Slider | `insert.slider` | **not yet** |
-| Spin Button | `insert.spinButton` | **not yet** |
-| Equation | `insert.equation` | **not yet** |
+| Button | `insert.button` | menu, dialog |
+| Slider | `insert.slider` | menu, dialog |
+| Spin Button | `insert.spinButton` | menu, dialog |
+| Equation | `insert.equation` | menu, dialog |
 | Header & Footer | `pageLayout.headerFooter` | menu, dialog |
 | Checkbox | `insert.checkbox` | menu |
 | WordArt | `insert.wordArt` | menu, choices |
 | PivotTable | `insert.pivotTable` | **not yet** |
 | Recommended PivotTables | `insert.recommendedPivotTables` | **not yet** |
 | PivotChart | `insert.pivotChart` | **not yet** |
-| Slicer | `insert.slicer` | **not yet** |
+| Slicer | `insert.slicer` | menu, dialog |
 
 ## Table
 
@@ -193,7 +193,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Table Styles | `table.style` | menu, choices |
 | Table Name | `table.rename` | menu, dialog |
 | Convert to Range | `table.convertToRange` | menu |
-| Insert Slicer | `table.insertSlicer` | **not yet** |
+| Insert Slicer | `table.insertSlicer` | menu, dialog |
 
 ## Chart Design
 
@@ -446,12 +446,12 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Open Hyperlink | `link.open` |  |
 | Reply | `review.replyComment` | dialog |
 | Resolve Thread | `review.resolveComment` | choices |
-| Format Control | `control.format` | **not yet** |
-| Assign Action | `control.assign` | **not yet** |
-| Change Control Value | `control.setValue` | **not yet** |
-| Press Button | `control.press` | **not yet** |
+| Format Control | `control.format` | dialog |
+| Assign Action | `control.assign` | dialog |
+| Change Control Value | `control.setValue` | pressing it on the sheet |
+| Press Button | `control.press` | pressing it on the sheet |
 | Form Controls | `control.list` | **not yet** |
-| Edit Equation | `equation.edit` | **not yet** |
+| Edit Equation | `equation.edit` | dialog |
 | Filter Column | `data.filterBy` | dialog |
 | Check Value Against Validation | `data.validate` | **not yet** |
 | Validation List Items | `data.validationList` | the button beside a cell with a list |
@@ -508,9 +508,9 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Show Details | `pivot.showDetails` | **not yet** |
 | Set Python Code | `python.set` | **not yet** |
 | Python Output | `python.output` | **not yet** |
-| Toggle Slicer Value | `slicer.toggle` | **not yet** |
+| Toggle Slicer Value | `slicer.toggle` | pressing its values |
 | Clear Slicer Filter | `slicer.selectAll` | **not yet** |
-| Clear Slicer Filter | `slicer.clear` | **not yet** |
+| Clear Slicer Filter | `slicer.clear` |  |
 | Delete Slicer | `slicer.delete` | **not yet** |
 | Add Scenario | `data.scenarioAdd` | dialog |
 | Show Scenario | `data.scenarioShow` | dialog |

@@ -155,6 +155,11 @@ impl Grid {
                 sheet,
                 key: book.key(),
                 fonts: &self.fonts,
+                working: match self.drag {
+                    Some(Drag::Work(working)) => Some(working),
+                    _ => None,
+                },
+                slicers: &self.slicer_rows,
             };
             for pane in view.panes() {
                 p.clipped(pane.clip, |p| {

@@ -76,6 +76,19 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    pub fn area(&self) -> Area {
+        self.area
+    }
+
+    pub fn zoom(&self) -> f64 {
+        self.origin.zoom
+    }
+
+    /// Whether it is held by a handle.
+    pub fn is_side(&self) -> bool {
+        self.side != WHOLE
+    }
+
     pub fn cursor(&self) -> CursorIcon {
         self.side.cursor()
     }
@@ -85,6 +98,9 @@ impl Held {
         match self.object.kind {
             ObjKind::Chart => crate::context::CHART,
             ObjKind::Image => crate::context::PICTURE,
+            ObjKind::Slicer => crate::context::SLICER,
+            ObjKind::Control => crate::context::CONTROL,
+            ObjKind::Equation => crate::context::EQUATION,
             _ => crate::context::SHAPE,
         }
     }
@@ -195,6 +211,8 @@ impl Grid {
         } else {
             match book.object().map(|o| o.kind) {
                 Some(ObjKind::Chart) => "chart.set",
+                Some(ObjKind::Equation) => "equation.edit",
+                Some(ObjKind::Control) => "control.format",
                 _ => return,
             }
         };

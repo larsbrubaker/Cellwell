@@ -205,6 +205,9 @@ impl OpenForm {
                 self.refuse(why);
             }
             Ok(result) => {
+                if self.form.command.starts_with("insert.") {
+                    book.select_made(&result);
+                }
                 // Finding nothing is an answer, not an error, so the engine reports it as one.
                 if self.form.stays {
                     let missed = result.get("found") == Some(&Json::Bool(false))

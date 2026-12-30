@@ -21,6 +21,7 @@ agg-gui = "0.10.0"
 agg-gui-shell = "0.12.0"
 # GridCraft's engine at a fixed revision: its crates are not on crates.io and change daily.
 gridcraft-chart = { git = "https://github.com/storytold/gridcraft", rev = "04a1d839658321eb0aececfcdccc437fe0491cec" }
+gridcraft-math = { git = "https://github.com/storytold/gridcraft", rev = "04a1d839658321eb0aececfcdccc437fe0491cec" }
 gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "04a1d839658321eb0aececfcdccc437fe0491cec" }
 serde_json = "1"
 

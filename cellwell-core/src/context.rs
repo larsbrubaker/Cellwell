@@ -107,6 +107,30 @@ pub(crate) const SHAPE: &[&str] = &[
     "object.delete",
 ];
 
+pub(crate) const SLICER: &[&str] = &[
+    "slicer.clear",
+    "object.setAnchorMode",
+    LINE,
+    "object.delete",
+];
+
+pub(crate) const CONTROL: &[&str] = &[
+    "control.format",
+    "control.assign",
+    "object.setAnchorMode",
+    LINE,
+    "object.delete",
+];
+
+pub(crate) const EQUATION: &[&str] = &[
+    "equation.edit",
+    "arrange.bringForward",
+    "arrange.sendBackward",
+    "object.setAnchorMode",
+    LINE,
+    "object.delete",
+];
+
 pub(crate) const SHEETS: &[&str] = &[
     "home.insertSheet",
     "home.deleteSheet",

@@ -22,6 +22,8 @@ pub struct FontBook {
     /// The first family is the default.
     families: Vec<Family>,
     ui: Arc<Font>,
+    /// One with the signs of mathematics, where the system has it.
+    maths: Option<Arc<Font>>,
 }
 
 /// Families looked for on the system: the names that ask for one, then its files.
@@ -73,6 +75,8 @@ const SYSTEM: &[(&[&str], [&str; 4])] = &[
     ),
 ];
 
+const MATHS: &[&str] = &["STIXTwoMath.otf", "seguisym.ttf", "Symbola.ttf"];
+
 fn system_folders() -> Vec<PathBuf> {
     [
         "/System/Library/Fonts/Supplemental",
@@ -101,6 +105,7 @@ impl FontBook {
                 faces,
             }],
             ui: Arc::new(regular),
+            maths: None,
         }
     }
 
@@ -130,9 +135,23 @@ impl FontBook {
                 ],
             });
         }
+        book.maths = MATHS.iter().find_map(|file| {
+            let bytes = folders
+                .iter()
+                .find_map(|f| std::fs::read(f.join(file)).ok())?;
+            Font::from_bytes(bytes).ok().map(Arc::new)
+        });
         found.append(&mut book.families);
         book.families = found;
         book
+    }
+
+    /// The face that has a mathematical sign: the one asked for, if it does.
+    pub fn with_sign<'a>(&'a self, face: &'a Arc<Font>, sign: char) -> Option<&'a Arc<Font>> {
+        [Some(face), self.maths.as_ref(), Some(&self.ui)]
+            .into_iter()
+            .flatten()
+            .find(|f| f.has_glyph(sign))
     }
 
     /// The face for the interface itself (headers, strips).

@@ -4,11 +4,15 @@
 //! - this file: where they are on screen, and the one that is selected.
 //! - [`prims`]: draws what the engine made of a chart.
 //! - [`paint`]: draws the objects themselves.
+//! - [`equation`]: draws equations.
+//! - [`widgets`]: slicers, buttons, sliders and spin buttons, which a press works.
 //! - [`hand`]: selecting, moving and resizing them.
 
+mod equation;
 pub(crate) mod hand;
 pub(crate) mod paint;
 mod prims;
+pub(crate) mod widgets;
 
 use agg_gui::grid::{Area, LineSizes, Pane};
 use gridcraft_engine::model::{Anchor, ObjKind, ObjRef, ShapeKind, Sheet};
@@ -88,15 +92,23 @@ pub(crate) fn all(sheet: &Sheet) -> Vec<(ObjRef, Anchor)> {
         .images
         .iter()
         .map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor));
-    let shapes = sheet
-        .shapes
-        .iter()
-        .map(|o| (ObjRef::new(ObjKind::Shape, o.id), o.anchor));
+    let shapes = sheet.shapes.iter().map(|o| {
+        // Kept among the shapes, but a kind of its own to the commands.
+        let kind = match o.kind {
+            ShapeKind::Equation => ObjKind::Equation,
+            _ => ObjKind::Shape,
+        };
+        (ObjRef::new(kind, o.id), o.anchor)
+    });
     let charts = sheet
         .charts
         .iter()
         .map(|o| (ObjRef::new(ObjKind::Chart, o.id), o.anchor));
-    images.chain(shapes).chain(charts).collect()
+    images
+        .chain(shapes)
+        .chain(charts)
+        .chain(widgets::all(sheet))
+        .collect()
 }
 
 impl Book {
@@ -134,7 +146,13 @@ impl Book {
         }
         let shape = matches!(id, "chart.shapeFill" | "chart.shapeOutline");
         if let Some(o) = self.object()
+            && let own = match o.kind {
+                ObjKind::Control => "control.",
+                ObjKind::Equation => "equation.",
+                _ => "object.",
+            }
             && (id.starts_with("object.")
+                || id.starts_with(own)
                 || id.starts_with("arrange.")
                 || id == "shape.setText"
                 || shape && o.kind != ObjKind::Chart)
@@ -143,6 +161,12 @@ impl Book {
                 params["kind"] = json!(o.kind.name());
                 params["id"] = json!(o.id);
             }
+        } else if let Some(o) = self.object()
+            && o.kind == ObjKind::Slicer
+            && id.starts_with("slicer.")
+            && params.get("slicer").is_none()
+        {
+            params["slicer"] = json!(o.id);
         } else if id.starts_with("chart.")
             && params.get("chart").is_none()
             && let Some(chart) = self.chart()
@@ -158,6 +182,9 @@ impl Book {
             ("image", ObjKind::Image),
             ("picture", ObjKind::Image),
             ("shape", ObjKind::Shape),
+            ("equation", ObjKind::Equation),
+            ("slicer", ObjKind::Slicer),
+            ("control", ObjKind::Control),
         ];
         let object = kinds.into_iter().find_map(|(key, kind)| {
             let id = u32::try_from(made[key].as_u64()?).ok()?;

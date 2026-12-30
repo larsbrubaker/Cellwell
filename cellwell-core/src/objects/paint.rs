@@ -13,7 +13,8 @@ use gridcraft_engine::model::{
 };
 
 use super::prims::{self, ChartText};
-use super::{Origin, all};
+use super::widgets::{self, Working};
+use super::{Origin, all, equation};
 use crate::book::SheetKey;
 use crate::fonts::{FontBook, PX_PER_POINT};
 use crate::geometry::{View, pos};
@@ -96,6 +97,10 @@ pub(crate) struct Scene<'a> {
     pub sheet: &'a Sheet,
     pub key: SheetKey,
     pub fonts: &'a FontBook,
+    /// The control being pressed.
+    pub working: Option<Working>,
+    /// The rows of tiles scrolled past in each slicer.
+    pub slicers: &'a HashMap<u32, usize>,
 }
 
 /// Draws the sparklines of the cells in a pane, under the grid's other marks.
@@ -144,7 +149,7 @@ pub(crate) fn sparklines(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, drawn: &mut D
 /// Draws the objects that reach into a pane.
 pub(crate) fn objects(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, drawn: &mut Drawn, pane: &Pane) {
     let (view, sheet) = (scene.view, scene.sheet);
-    if sheet.images.is_empty() && sheet.shapes.is_empty() && sheet.charts.is_empty() {
+    if sheet.object_anchors().next().is_none() {
         return;
     }
     drawn.sync(scene.key, view.zoom);
@@ -201,7 +206,22 @@ pub(crate) fn objects(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, drawn: &mut Draw
                     }
                 }
             }
-            _ => {
+            ObjKind::Slicer => {
+                if let Some(slicer) = sheet.slicers.iter().find(|s| s.id == object.id) {
+                    widgets::paint_slicer(ctx, scene, slicer, a);
+                }
+            }
+            ObjKind::Control => {
+                if let Some(control) = sheet.controls.iter().find(|c| c.id == object.id) {
+                    widgets::paint_control(ctx, scene, control, a);
+                }
+            }
+            ObjKind::Equation => {
+                if let Some(shape) = sheet.shapes.iter().find(|s| s.id == object.id) {
+                    equation::paint(ctx, scene, shape, a);
+                }
+            }
+            ObjKind::Shape => {
                 if let Some(shape) = sheet.shapes.iter().find(|s| s.id == object.id) {
                     paint_shape(ctx, scene, shape, a);
                 }

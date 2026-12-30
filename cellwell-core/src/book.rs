@@ -270,6 +270,10 @@ impl Book {
         self.about_object(&id, &mut params);
         match reach(&id) {
             Some(Reach::Ask(form)) if nothing_given => {
+                let form = match id.as_str() {
+                    "control.format" => crate::commands::forms_objects::format_control(self),
+                    _ => form,
+                };
                 let initial = (form.initial)(self);
                 self.show(Dialog::Form(OpenForm::new(form, &initial)));
             }
@@ -296,6 +300,7 @@ impl Book {
                 self.show(Dialog::Form(OpenForm::new(form, &initial)));
             }
             _ if id == "link.open" => self.open_link(params),
+            _ if id == "control.press" => self.press_control(params),
             _ if id.starts_with("formulas.trace") || id == "formulas.removeArrows" => {
                 self.trace(&id, params);
             }
@@ -349,6 +354,25 @@ impl Book {
             }
             Err(e) => self.message = Some(e.to_string()),
             Ok(_) => self.message = None,
+        }
+    }
+
+    /// Runs what a button on the sheet does. One that came in a file may have to be allowed first.
+    fn press_control(&mut self, mut params: Json) {
+        match self.session.execute("control.press", params.clone()) {
+            Err(EngineError::Approve(text)) => {
+                params["approve"] = json!(true);
+                self.show(Dialog::Confirm {
+                    text,
+                    yes: "Run",
+                    then: Invoke::new("control.press", params),
+                });
+            }
+            Err(e) => self.message = Some(e.to_string()),
+            Ok(_) => self.message = None,
+        }
+        for request in self.session.take_ui_requests() {
+            self.answer(request);
         }
     }
 

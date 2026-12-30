@@ -63,6 +63,10 @@ pub struct Grid {
     v_bar: ScrollbarAxis,
     h_bar: ScrollbarAxis,
     drag: Option<input::Drag>,
+    /// The rows of tiles scrolled past in each slicer.
+    pub(crate) slicer_rows: std::collections::HashMap<u32, usize>,
+    /// Where the pointer was last, for the wheel.
+    pointer: Point,
     /// The cell under the pointer, when it has a note, a comment or a link.
     hovered: Option<gridcraft_engine::core::CellRef>,
     edit: Option<editor::Edit>,
@@ -96,6 +100,8 @@ impl Grid {
             v_bar: bar(),
             h_bar: bar(),
             drag: None,
+            slicer_rows: std::collections::HashMap::new(),
+            pointer: Point::default(),
             hovered: None,
             edit: None,
         }

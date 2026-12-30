@@ -11,5 +11,6 @@ description = "Spreadsheet grid on agg-gui over GridCraft's engine."
 [dependencies]
 agg-gui = { workspace = true }
 gridcraft-chart = { workspace = true }
+gridcraft-math = { workspace = true }
 gridcraft-engine = { workspace = true }
 serde_json = { workspace = true }

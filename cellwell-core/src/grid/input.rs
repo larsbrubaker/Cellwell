@@ -15,6 +15,7 @@ use crate::commands::{Invoke, shortcuts};
 use crate::context;
 use crate::geometry::{cell_ref, pos as cell_pos};
 use crate::objects::hand::Held;
+use crate::objects::widgets::{Press, Working};
 
 /// What a held left button is doing.
 #[derive(Clone, Copy, Debug)]
@@ -32,6 +33,8 @@ pub(super) enum Drag {
     HBar,
     /// A chart, picture or shape.
     Object(Held),
+    /// A button or slider on the sheet.
+    Work(Working),
     /// A row's or column's far edge: from `start` to `end`, once it has `moved`.
     Size {
         rows: bool,
@@ -65,7 +68,7 @@ impl Drag {
             | Drag::Cols { pos }
             | Drag::Fill { pos, .. }
             | Drag::Move { pos, .. } => Some(pos),
-            Drag::VBar | Drag::HBar | Drag::Size { .. } | Drag::Object(_) => None,
+            Drag::VBar | Drag::HBar | Drag::Size { .. } | Drag::Object(_) | Drag::Work(_) => None,
         }
     }
 }
@@ -121,6 +124,9 @@ impl Grid {
                 } else {
                     (*delta_x, *delta_y)
                 };
+                if dx == 0.0 && self.scroll_slicer(self.pointer, dy) {
+                    return EventResult::Consumed;
+                }
                 let step = agg_gui::wheel::PIXELS_PER_NOTCH;
                 self.scroll_by(-dx * step, -dy * step);
                 EventResult::Consumed
@@ -148,6 +154,11 @@ impl Grid {
                 );
                 if let Some(Drag::Object(held)) = self.drag {
                     self.drop_object(held);
+                }
+                if let Some(Drag::Work(working)) = self.drag {
+                    self.drag = None;
+                    self.finish_work(working);
+                    return EventResult::Consumed;
                 }
                 self.let_go(*modifiers);
                 if chose && self.edit.is_none() && !self.book.borrow().picks() {
@@ -330,7 +341,22 @@ impl Grid {
             return EventResult::Consumed;
         }
         if !picks && let Some(held) = self.object_at(pos) {
-            self.drag = self.take_object(held).map(Drag::Object);
+            match self.press_on(held, pos, command(mods)) {
+                Press::Hold(held) => self.drag = self.take_object(held).map(Drag::Object),
+                other => {
+                    self.book.borrow_mut().select_object(None);
+                    match other {
+                        Press::Work(working) => self.drag = Some(Drag::Work(working)),
+                        Press::Run(invoke) => {
+                            self.book.borrow_mut().queue(invoke);
+                            self.run_pending();
+                            return EventResult::Consumed;
+                        }
+                        _ => {}
+                    }
+                    agg_gui::animation::request_draw();
+                }
+            }
             self.book.borrow_mut().message = None;
             return EventResult::Consumed;
         }
@@ -418,6 +444,7 @@ impl Grid {
         let style = Self::bar_style();
         let bars = self.bars();
         let down = y_down(pos, self.bounds.height);
+        self.pointer = down;
         match (&mut self.drag, bars) {
             (Some(Drag::VBar), Some([(vh, v), _])) => {
                 self.v_bar.drag_to(pos, vh, style, v);
@@ -430,6 +457,11 @@ impl Grid {
             (Some(Drag::Cells { pos } | Drag::Rows { pos } | Drag::Cols { pos }), _) => {
                 *pos = down;
                 self.drag_selection();
+            }
+            (Some(Drag::Work(working)), _) => {
+                let working = *working;
+                self.drag = Some(Drag::Work(self.work(working, down)));
+                agg_gui::animation::request_draw();
             }
             (Some(Drag::Object(held)), _) => {
                 held.to = down;
@@ -471,7 +503,12 @@ impl Grid {
                 self.hover((!on_bar).then_some(down));
                 let object = self.object_at(down).filter(|_| !on_bar);
                 if let Some(held) = object {
-                    set_cursor_icon(held.cursor());
+                    let hold = matches!(self.press_on(held, down, false), Press::Hold(_));
+                    set_cursor_icon(if hold {
+                        held.cursor()
+                    } else {
+                        CursorIcon::PointingHand
+                    });
                     return EventResult::Ignored;
                 }
                 let button = !on_bar && self.button_at(down).is_some();

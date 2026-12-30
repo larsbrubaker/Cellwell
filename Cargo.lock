@@ -921,6 +921,7 @@ dependencies = [
  "agg-gui",
  "gridcraft-chart",
  "gridcraft-engine",
+ "gridcraft-math",
  "serde_json",
 ]
 

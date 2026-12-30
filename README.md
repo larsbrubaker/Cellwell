@@ -49,6 +49,8 @@ A file can also be dropped on the window.
 | Click or drag a chart, picture or shape | select or move it; its handles resize it, a double-click opens its dialog |
 | Rest the pointer on a cell with a marked corner or a link | read the note or comment, or see where the link goes |
 | Cmd/Ctrl + click a link | follow it; one that leaves the workbook shows its address and asks first |
+| Click a slicer's values, with Cmd/Ctrl for several | filter its table; the header moves it, its cross shows all |
+| Click or drag a button, slider or spin button | work it; a right click or Cmd/Ctrl + click takes hold of it instead |
 | Cmd/Ctrl + wheel | zoom |
 
 | In a formula | |
@@ -82,8 +84,7 @@ many frames and prints their times. `cargo test --release` drives the whole app 
 
 ## Not drawn yet
 
-Hatched fills (shown as a blend), stacked text, slicers, form controls, equations and
-right-to-left sheets. Only one table or list on a sheet can be filtered at a time, which is the
+Hatched fills (shown as a blend), stacked text and right-to-left sheets. Only one table or list on a sheet can be filtered at a time, which is the
 engine's limit.
 
 ## What agg-gui lacks for this
