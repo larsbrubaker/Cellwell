@@ -604,8 +604,14 @@ impl Grid {
         loop {
             let next = self.book.borrow_mut().pending.pop_front();
             let Some(invoke) = next else { break };
+            if let Some(view) = self.view() {
+                let area = view.cells();
+                self.book.borrow_mut().room = (area.width(), area.height());
+            }
             // A formula that is refused stays open, and the command does not run on the old one.
-            if !self.commit_edit(After::Stay) {
+            // One that adds to the formula leaves it open.
+            let adds = self.book.borrow().adds_to_formula(&invoke.id);
+            if !adds && !self.commit_edit(After::Stay) {
                 self.book.borrow_mut().pending.clear();
                 break;
             }

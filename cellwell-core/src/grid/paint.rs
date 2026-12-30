@@ -182,6 +182,9 @@ impl Grid {
             self.paint_buttons(&mut p, &view, sheet);
             freeze_lines(&mut p, &view);
             self.paint_references(&mut p);
+            if !book.arrows.is_empty() {
+                p.clipped(view.cells(), |p| crate::trace::paint(p.ctx, &view, &book));
+            }
             if let Some(edit) = &self.edit
                 && book.key().sheet == edit.sheet
             {

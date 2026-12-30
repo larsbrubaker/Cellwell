@@ -213,6 +213,9 @@ pub fn at(col: f64, row: f64) -> (f64, f64) {
 /// Every widget with this name, and where it is in the window (Y down).
 pub fn named(rig: &mut Rig, name: &str) -> Option<Rect> {
     fn search(widget: &dyn Widget, name: &str, x: f64, y: f64) -> Option<Rect> {
+        if !widget.is_visible() {
+            return None;
+        }
         let b = widget.bounds();
         let (x, y) = (x + b.x, y + b.y);
         if widget.id() == Some(name) || widget.type_name() == name {

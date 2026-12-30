@@ -12,9 +12,11 @@
 
 pub mod coverage;
 pub mod forms;
+mod forms_analysis;
 mod forms_data;
 pub mod forms_filter;
 mod forms_home;
+pub mod forms_rules;
 pub mod shortcuts;
 mod table;
 
@@ -68,6 +70,10 @@ pub enum Reach {
     Choices(&'static [(&'static str, &'static str)]),
     /// Asks for its parameters in a dialog.
     Ask(&'static Form),
+    /// Opens the list of the workbook's names, or of the sheet's formatting rules.
+    Manage(crate::dialogs::manager::Things),
+    /// Opens Insert Function on one kind of function; all of them for an empty name.
+    Functions(&'static str),
     /// Runs it and shows what it found, under this title.
     Show(&'static str),
     /// Reached by working in the window rather than from a menu; says how.

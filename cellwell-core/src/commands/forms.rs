@@ -67,6 +67,8 @@ pub struct Field {
     pub key: &'static str,
     pub label: &'static str,
     pub kind: Kind,
+    /// Only there while the choice at this key is one of these values.
+    pub when: Option<(&'static str, &'static [&'static str])>,
 }
 
 #[derive(Clone, Copy)]
@@ -86,6 +88,8 @@ pub enum Kind {
     Usual(&'static [(&'static str, &'static str)]),
     /// A colour, and what having none is called.
     Color(&'static str),
+    /// Not on the dialog: sent back as it was given.
+    Given,
     /// Not for filling in: something worked out from the parameters as they stand.
     Shown(fn(&Book, &Json) -> String),
     /// A label and the value it stands for. An empty value sends nothing.
@@ -93,7 +97,18 @@ pub enum Kind {
 }
 
 pub const fn field(key: &'static str, label: &'static str, kind: Kind) -> Field {
-    Field { key, label, kind }
+    Field {
+        key,
+        label,
+        kind,
+        when: None,
+    }
+}
+
+/// A field for only some values of the choice at `key`.
+pub const fn when(key: &'static str, values: &'static [&'static str], mut field: Field) -> Field {
+    field.when = Some((key, values));
+    field
 }
 
 /// What a field holds while its dialog is open.
@@ -103,6 +118,7 @@ pub enum Entry {
     Check(bool),
     Pick(usize),
     Color(Color),
+    Given(Json),
     Nothing,
 }
 
@@ -166,6 +182,51 @@ impl Form {
         self.stays || self.takes_cells()
     }
 
+    /// Whether a field is there, with the fields as they stand.
+    pub fn is_there(&self, index: usize, picked: impl Fn(usize) -> Option<usize>) -> bool {
+        let Some((key, values)) = self.fields[index].when else {
+            return true;
+        };
+        let Some(choice) = self.fields.iter().position(|f| f.key == key) else {
+            return true;
+        };
+        let Kind::Choice(options) = self.fields[choice].kind else {
+            return true;
+        };
+        self.is_there(choice, &picked as &dyn Fn(usize) -> Option<usize>)
+            && picked(choice)
+                .and_then(|i| options.get(i))
+                .is_some_and(|(_, value)| values.contains(value))
+    }
+
+    /// The most fields that are ever there together.
+    pub fn most_fields(&self) -> usize {
+        let always = |f: &&Field| f.when.is_none() && !matches!(f.kind, Kind::Given);
+        let always = self.fields.iter().filter(always).count();
+        // One choice decides at a time in the forms there are, or two that do not meet.
+        let mut most: Vec<(&str, usize)> = Vec::new();
+        for field in self.fields {
+            let Some((key, _)) = field.when else { continue };
+            if most.iter().any(|(k, _)| *k == key) {
+                continue;
+            }
+            let options = self.fields.iter().find(|f| f.key == key).map(|f| f.kind);
+            let Some(Kind::Choice(options)) = options else {
+                continue;
+            };
+            let count = |value: &str| {
+                let there =
+                    |f: &&Field| f.when.is_some_and(|(k, v)| k == key && v.contains(&value));
+                self.fields.iter().filter(there).count()
+            };
+            most.push((
+                key,
+                options.iter().map(|(_, v)| count(v)).max().unwrap_or(0),
+            ));
+        }
+        always + most.iter().map(|m| m.1).sum::<usize>()
+    }
+
     /// The fields filled in from parameters, those it says nothing about left empty.
     pub fn entries(&self, params: &Json) -> Vec<Entry> {
         self.fields
@@ -174,6 +235,7 @@ impl Form {
                 let value = at(params, field.key);
                 match field.kind {
                     Kind::Shown(_) => Entry::Nothing,
+                    Kind::Given => value.map_or(Entry::Nothing, |v| Entry::Given(v.clone())),
                     Kind::Color(_) => Entry::Color(
                         value
                             .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -208,12 +270,18 @@ impl Form {
     /// the fields held when the dialog opened.
     pub fn params(&self, entries: &[Entry], initial: &[Entry]) -> Result<Json, String> {
         let mut params = Json::Object(Map::new());
-        for ((field, entry), before) in self.fields.iter().zip(entries).zip(initial) {
-            if self.changed_only && entry == before {
+        let picked = |index: usize| match entries.get(index) {
+            Some(Entry::Pick(i)) => Some(*i),
+            _ => None,
+        };
+        for (index, field) in self.fields.iter().enumerate() {
+            let (entry, before) = (&entries[index], &initial[index]);
+            if self.changed_only && entry == before || !self.is_there(index, picked) {
                 continue;
             }
             let value = match (field.kind, entry) {
                 (_, Entry::Nothing) => continue,
+                (_, Entry::Given(value)) => value.clone(),
                 (_, Entry::Color(color)) => serde_json::to_value(color).unwrap_or(Json::Null),
                 (_, Entry::Check(on)) => Json::Bool(*on),
                 (Kind::Choice(options), Entry::Pick(i)) => match options.get(*i) {
@@ -302,6 +370,29 @@ mod tests {
         assert_eq!(entries[1], Entry::Pick(1));
         assert_eq!(entries[4], Entry::Text("A, C".into()));
         assert_eq!(FORM.params(&entries, &entries), Ok(params));
+    }
+
+    #[test]
+    fn a_field_for_another_choice_is_not_sent() {
+        const FORM: Form = Form {
+            fields: &[
+                field(
+                    "type",
+                    "Type",
+                    Kind::Choice(&[("A", "a"), ("B", "b"), ("C", "c")]),
+                ),
+                when("type", &["a"], field("one", "One", Kind::Text)),
+                when("type", &["b", "c"], field("two", "Two", Kind::Text)),
+                when("type", &["c"], field("three", "Three", Kind::Text)),
+                field("index", "", Kind::Given),
+            ],
+            ..PLAIN
+        };
+        let given = json!({"type": "b", "one": "1", "two": "2", "three": "3", "index": 4});
+        let entries = FORM.entries(&given);
+        let sent = FORM.params(&entries, &entries);
+        assert_eq!(sent, Ok(json!({"type": "b", "two": "2", "index": 4})));
+        assert_eq!(FORM.most_fields(), 3);
     }
 
     #[test]

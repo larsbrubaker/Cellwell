@@ -290,9 +290,9 @@ pub static DEFINE_NAME: Form = Form {
     ],
     initial: |book| {
         let sheet = book.sheet().map_or("", |s| s.name.as_str());
-        let quoted = sheet.replace('\'', "''");
+        let quoted = gridcraft_engine::core::quote_sheet(sheet);
         let range = book.selection().current().a1();
-        json!({"refersTo": format!("='{quoted}'!{}", absolute(&range))})
+        json!({"refersTo": format!("={quoted}!{}", absolute(&range))})
     },
     ..PLAIN
 };
@@ -520,6 +520,53 @@ pub static TABLE_NAME: Form = Form {
     title: "Table Name",
     command: "table.rename",
     fields: &[field("name", "Name", TEXT)],
+    ..PLAIN
+};
+
+pub static TOTAL: Form = Form {
+    title: "Totals Function",
+    command: "table.totalFunction",
+    note: "What the total row says under a column of the table.",
+    fields: &[
+        field("column", "Column", TEXT),
+        field(
+            "function",
+            "Function",
+            Kind::Choice(&[
+                ("Sum", "sum"),
+                ("Average", "average"),
+                ("Count", "count"),
+                ("Count numbers", "countNums"),
+                ("Max", "max"),
+                ("Min", "min"),
+                ("Standard deviation", "stdDev"),
+                ("Variance", "var"),
+                ("None", "none"),
+            ]),
+        ),
+    ],
+    initial: |book| {
+        let cell = active(book);
+        let table = book
+            .sheet()
+            .and_then(|s| s.tables.iter().find(|t| t.range.contains(cell)));
+        let column = table.and_then(|t| t.columns.get((cell.col - t.range.start.col) as usize));
+        json!({"column": column.map(|c| c.name.clone())})
+    },
+    ..PLAIN
+};
+
+pub static THEME_FONTS: Form = Form {
+    title: "Theme Fonts",
+    command: "pageLayout.themeFonts",
+    fields: &[
+        field("major", "Headings", TEXT),
+        field("minor", "Everything else", TEXT),
+    ],
+    initial: |book| {
+        let theme = book.workbook().map(|w| &w.theme);
+        json!({"major": theme.map(|t| &t.major_font), "minor": theme.map(|t| &t.minor_font)})
+    },
     ..PLAIN
 };
 

@@ -15,7 +15,7 @@ use gridcraft_engine::{DocState, EngineError, Selection, Session, UiRequest, dis
 use serde_json::{Value as Json, json};
 
 use crate::commands::{Invoke, Reach, reach};
-use crate::dialogs::{Dialog, OpenForm, OpenFunctions};
+use crate::dialogs::{Dialog, OpenForm, OpenFunctions, OpenManager};
 use crate::files::FileAsk;
 
 pub type SharedBook = Rc<RefCell<Book>>;
@@ -57,6 +57,12 @@ pub struct Book {
     pub file_ask: Option<FileAsk>,
     /// Web addresses the desktop shell is asked to open.
     pub open_urls: Vec<String>,
+    /// The list to go back to when the open dialog closes.
+    pub(crate) under: Option<OpenManager>,
+    /// The arrows of traced formulas.
+    pub arrows: Vec<crate::trace::Arrow>,
+    /// The room the grid has for cells.
+    pub(crate) room: (f64, f64),
     /// The person chose to leave, and nothing is left to save.
     pub quit: bool,
     /// Workbooks whose file may be replaced: Cellwell wrote it, or the person agreed.
@@ -91,6 +97,9 @@ impl Book {
             reveal: false,
             dialog: None,
             dialog_version: 0,
+            under: None,
+            arrows: Vec::new(),
+            room: (800.0, 600.0),
             file_ask: None,
             open_urls: Vec::new(),
             quit: false,
@@ -260,6 +269,31 @@ impl Book {
                 let initial = (form.initial)(self);
                 self.show(Dialog::Form(OpenForm::new(form, &initial)));
             }
+            Some(Reach::Manage(things)) if nothing_given => {
+                self.show(Dialog::Manager(OpenManager::new(things)));
+            }
+            Some(Reach::Functions(category)) => {
+                let recent = (category == crate::dialogs::functions::RECENT)
+                    .then(|| self.run(&id, json!({})))
+                    .flatten();
+                let names = recent.as_ref().and_then(Json::as_array);
+                let name = |n: &Json| n.as_str().or(n["name"].as_str()).map(str::to_string);
+                let recent = names.into_iter().flatten().filter_map(name).collect();
+                self.show(Dialog::Functions(OpenFunctions::of(category, recent)));
+            }
+            _ if id == "home.conditionalFormat" && params.get("new").is_some() => {
+                let form = &crate::commands::forms_rules::NEW;
+                let initial = (form.initial)(self);
+                self.show(Dialog::Form(OpenForm::new(form, &initial)));
+            }
+            _ if id.starts_with("formulas.trace") || id == "formulas.removeArrows" => {
+                self.trace(&id, params);
+            }
+            _ if id == "view.zoomToSelection" => {
+                let (w, h) = self.room;
+                self.run(&id, json!({"viewWidth": w, "viewHeight": h}));
+                self.reveal = true;
+            }
             Some(Reach::Show(title)) => {
                 if let Some(result) = self.run(&id, params) {
                     self.show(Dialog::Notice {
@@ -317,6 +351,10 @@ impl Book {
     pub fn close_dialog(&mut self) {
         self.go_home();
         self.dialog = None;
+        // A list whose entry was being changed comes back.
+        if let Some(list) = self.under.take() {
+            return self.show(Dialog::Manager(list));
+        }
         self.dialog_version += 1;
         // A dialog can have been open over a cell being typed in.
         agg_gui::focus::request_focus(match self.draft {
@@ -330,7 +368,7 @@ impl Book {
     /// Whether the cell editor stays open without the keyboard: the dialog that is open is about
     /// the formula in it.
     pub fn editor_waits(&self) -> bool {
-        matches!(self.dialog, Some(Dialog::Functions(_)))
+        matches!(self.dialog, Some(Dialog::Functions(_) | Dialog::Manager(_)))
     }
 
     /// Whether a formula is being typed.
@@ -340,9 +378,25 @@ impl Book {
             .is_some_and(|d| crate::formula::is_formula(&d.borrow().text))
     }
 
+    /// Whether a command is for the formula being typed.
+    pub(crate) fn adds_to_formula(&self, id: &str) -> bool {
+        self.typing_formula()
+            && (id == "formulas.insertFunction"
+                || matches!(
+                    reach(id),
+                    Some(
+                        Reach::Functions(_) | Reach::Manage(crate::dialogs::manager::Things::Names)
+                    )
+                ))
+    }
+
     /// Puts a function in the formula being typed, or starts one with it in the active cell.
     pub fn insert_function(&mut self, name: &str) {
-        let call = format!("{name}(");
+        self.insert_text(&format!("{name}("));
+    }
+
+    /// Puts text in the formula being typed, or starts one with it in the active cell.
+    pub fn insert_text(&mut self, call: &str) {
         if self.typing_formula()
             && let Some(draft) = &self.draft
         {
@@ -350,7 +404,7 @@ impl Book {
             let at = state
                 .selection_range()
                 .unwrap_or((state.cursor, state.cursor));
-            state.text.replace_range(at.0..at.1, &call);
+            state.text.replace_range(at.0..at.1, call);
             let end = at.0 + call.len();
             (state.cursor, state.anchor) = (end, end);
             state.note_text_change();
@@ -430,6 +484,10 @@ impl Book {
                 }
                 if name == "insertFunction" {
                     return self.show(Dialog::Functions(OpenFunctions::default()));
+                }
+                if name == "newFormattingRule" {
+                    return self
+                        .invoke(Invoke::new("home.conditionalFormat", json!({"new": true})));
                 }
                 let command = match name.as_str() {
                     "sort" => "data.sort",

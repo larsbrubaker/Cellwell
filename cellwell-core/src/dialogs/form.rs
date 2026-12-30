@@ -31,6 +31,7 @@ enum Slot {
     Check(Rc<Cell<bool>>),
     Pick(Rc<Cell<usize>>),
     Color(Rc<Cell<Color>>),
+    Given(Json),
     Nothing,
 }
 
@@ -65,6 +66,7 @@ impl OpenForm {
                 Entry::Check(on) => Slot::Check(Rc::new(Cell::new(*on))),
                 Entry::Pick(i) => Slot::Pick(Rc::new(Cell::new(*i))),
                 Entry::Color(color) => Slot::Color(Rc::new(Cell::new(*color))),
+                Entry::Given(value) => Slot::Given(value.clone()),
                 Entry::Nothing => Slot::Nothing,
             })
             .collect();
@@ -82,9 +84,22 @@ impl OpenForm {
         }
     }
 
+    /// Why the last OK was refused; empty when it was not.
+    pub fn refusal(&self) -> String {
+        self.error.borrow().clone()
+    }
+
     /// The parameters it would send now, or what is wrong with a field.
     pub fn params(&self) -> Result<Json, String> {
         self.form.params(&self.entries(), &self.initial)
+    }
+
+    /// Whether a field is there, with what is picked in the others.
+    fn is_there(&self, index: usize) -> bool {
+        self.form.is_there(index, |i| match &self.slots[i] {
+            Slot::Pick(picked) => Some(picked.get()),
+            _ => None,
+        })
     }
 
     fn entries(&self) -> Vec<Entry> {
@@ -95,6 +110,7 @@ impl OpenForm {
                 Slot::Check(on) => Entry::Check(on.get()),
                 Slot::Pick(i) => Entry::Pick(i.get()),
                 Slot::Color(color) => Entry::Color(color.get()),
+                Slot::Given(value) => Entry::Given(value.clone()),
                 Slot::Nothing => Entry::Nothing,
             })
             .collect()
@@ -103,7 +119,10 @@ impl OpenForm {
     /// Puts an address in the field that takes cells. `there` is its sheet, said when the cells
     /// are `elsewhere` or the field takes ranges from several.
     pub fn put_cells(&self, address: &str, there: &str, elsewhere: bool, begins: bool) {
-        let Some(index) = self.target.get() else {
+        // The field that had the keyboard last can be gone, with another choice made.
+        let usable = |i: &usize| self.form.fields[*i].takes_cells() && self.is_there(*i);
+        let last = self.target.get().filter(usable);
+        let Some(index) = last.or_else(|| (0..self.slots.len()).find(usable)) else {
             return;
         };
         let (field, Slot::Text(text)) = (&self.form.fields[index], &self.slots[index]) else {
@@ -342,17 +361,32 @@ fn rows_for(
     let form = open.form;
     for index in fields {
         let (field, slot) = (&form.fields[index], &open.slots[index]);
+        let sometimes = |row: Box<dyn Widget>| -> Box<dyn Widget> {
+            if field.when.is_none() {
+                return row;
+            }
+            Box::new(Sometimes {
+                bounds: Rect::default(),
+                children: vec![row],
+                open: open.clone(),
+                index,
+            })
+        };
+        if matches!(field.kind, Kind::Given) {
+            continue;
+        }
         if let Slot::Check(on) = slot {
-            rows = rows.add(Box::new(
+            rows = rows.add(sometimes(Box::new(
                 Checkbox::new(field.label, Arc::clone(font), on.get())
                     .with_font_size(TEXT_SIZE)
                     .with_state_cell(Rc::clone(on))
                     .with_name(field.label),
-            ));
+            )));
             continue;
         }
         if let Kind::Shown(shown) = field.kind {
-            rows = rows.add(row(font, field, worked_out(book, font, open, shown)));
+            let shown = worked_out(book, font, open, shown);
+            rows = rows.add(sometimes(row(font, field, shown)));
             continue;
         }
         let takes_keys = *first && matches!(slot, Slot::Text(_));
@@ -365,7 +399,7 @@ fn rows_for(
             index: field.takes_cells().then_some(index),
             target: Rc::clone(&open.target),
         };
-        rows = rows.add(row(font, field, Box::new(watch)));
+        rows = rows.add(sometimes(row(font, field, Box::new(watch))));
     }
     rows
 }
@@ -380,7 +414,7 @@ pub(super) fn content(
     // On tabs, the tallest one's.
     let most = form.pages.iter().map(|p| p.1).max();
     let tabs = if most.is_some() { 44.0 } else { 0.0 };
-    let mut height = most.unwrap_or(form.fields.len()) as f64 * ROW + 150.0 + tabs;
+    let mut height = most.unwrap_or_else(|| form.most_fields()) as f64 * ROW + 150.0 + tabs;
     let theme = book
         .try_borrow()
         .ok()
@@ -478,6 +512,50 @@ pub(super) fn content(
         frame(font, title, Box::new(body), buttons),
         Size::new(wide, height.min(620.0)),
     )
+}
+
+/// A row that is only there for some of another field's choices.
+struct Sometimes {
+    bounds: Rect,
+    children: Vec<Box<dyn Widget>>,
+    open: OpenForm,
+    index: usize,
+}
+
+impl Widget for Sometimes {
+    fn type_name(&self) -> &'static str {
+        "Sometimes"
+    }
+    fn bounds(&self) -> Rect {
+        self.bounds
+    }
+    fn set_bounds(&mut self, bounds: Rect) {
+        self.bounds = bounds;
+    }
+    fn children(&self) -> &[Box<dyn Widget>] {
+        &self.children
+    }
+    fn children_mut(&mut self) -> &mut Vec<Box<dyn Widget>> {
+        &mut self.children
+    }
+    fn h_anchor(&self) -> HAnchor {
+        HAnchor::STRETCH
+    }
+    fn is_visible(&self) -> bool {
+        self.open.is_there(self.index)
+    }
+    fn layout(&mut self, available: Size) -> Size {
+        if !self.is_visible() {
+            return Size::new(0.0, 0.0);
+        }
+        let size = self.children[0].layout(available);
+        self.children[0].set_bounds(Rect::new(0.0, 0.0, size.width, size.height));
+        size
+    }
+    fn paint(&mut self, _ctx: &mut dyn DrawCtx) {}
+    fn on_event(&mut self, _event: &Event) -> EventResult {
+        EventResult::Ignored
+    }
 }
 
 /// Around a field, noticing that it got the keyboard.

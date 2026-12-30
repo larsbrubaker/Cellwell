@@ -34,6 +34,7 @@ pub mod settings;
 mod strips;
 pub mod tabs;
 pub mod toolbar;
+pub mod trace;
 
 use std::cell::RefCell;
 use std::rc::Rc;

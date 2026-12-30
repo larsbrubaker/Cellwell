@@ -7,12 +7,14 @@
 //! - [`popover`]: what those are on.
 //! - [`search_list`]: what those are made of.
 //! - [`functions`]: Insert Function.
+//! - [`manager`]: the lists of names and of formatting rules.
 //! - [`places`]: the list of what was found.
 
 mod color_field;
 pub mod filter;
 pub mod form;
 pub mod functions;
+pub mod manager;
 mod places;
 mod popover;
 mod search_list;
@@ -34,6 +36,7 @@ use crate::files::{FileAsk, Then};
 pub use filter::{OpenFilter, OpenList};
 pub use form::OpenForm;
 pub use functions::OpenFunctions;
+pub use manager::OpenManager;
 
 const TITLE_SIZE: f64 = 16.0;
 const TEXT_SIZE: f64 = 13.0;
@@ -64,6 +67,7 @@ pub enum Dialog {
     },
     Form(OpenForm),
     Functions(OpenFunctions),
+    Manager(OpenManager),
     Filter(OpenFilter),
     List(OpenList),
     /// Any colour, for a command that takes one.
@@ -197,6 +201,7 @@ fn sheet(book: &SharedBook, font: &Arc<Font>) -> Option<Box<dyn Widget>> {
         Some(Dialog::Replace { text, path, then }) => replace(book, font, text, path, *then),
         Some(Dialog::Confirm { text, yes, then }) => confirm(book, font, text, yes, then),
         Some(Dialog::Form(open)) => form::content(book, font, open),
+        Some(Dialog::Manager(open)) => manager::content(book, font, open),
         Some(Dialog::Functions(open)) => functions::content(book, font, open),
         Some(Dialog::Color { command, from }) => color(book, font, command, *from),
     };

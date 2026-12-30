@@ -2,29 +2,29 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**177 of the 295 commands that have a place in the menus can be reached in Cellwell (60%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**200 of the 295 commands that have a place in the menus can be reached in Cellwell (67%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
 | File | 9 | 13 |
 | Window | 0 | 3 |
 | Edit | 3 | 3 |
-| Home | 84 | 89 |
+| Home | 85 | 89 |
 | Insert | 5 | 21 |
 | Table | 9 | 10 |
 | Chart Design | 0 | 8 |
 | Review | 12 | 17 |
-| Data | 22 | 30 |
-| Formulas | 13 | 28 |
-| View | 7 | 23 |
-| Page Layout | 11 | 22 |
+| Data | 26 | 30 |
+| Formulas | 27 | 28 |
+| View | 9 | 23 |
+| Page Layout | 13 | 22 |
 | Format | 0 | 3 |
 | Table Design | 2 | 3 |
 | Automate | 0 | 4 |
 | Draw | 0 | 4 |
 | PivotTable Analyze | 0 | 9 |
 | PivotTable Design | 0 | 5 |
-| Not in a menu | 30 | 103 |
+| Not in a menu | 34 | 103 |
 
 ## File
 
@@ -149,7 +149,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Format as Table | `home.formatAsTable` | menu, choices |
 | Conditional Formatting | `home.conditionalFormat` | menu, choices |
 | Clear Rules | `home.clearRules` | menu, choices |
-| Manage Rules… | `home.manageRules` | **not yet** |
+| Manage Rules… | `home.manageRules` | menu |
 | Draw Border | `home.drawBorder` | **not yet** |
 | New Cell Style… | `home.newCellStyle` | menu, dialog |
 | Add-ins | `home.addIns` | **not yet** |
@@ -253,17 +253,17 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Flash Fill | `data.flashFill` | menu |
 | From Text/CSV | `data.fromTextCsv` | **not yet** |
 | Get Data | `data.getData` | **not yet** |
-| From Table/Range | `data.fromTableRange` | **not yet** |
+| From Table/Range | `data.fromTableRange` | menu |
 | Queries & Connections | `data.queriesConnections` | **not yet** |
-| Solver… | `data.solver` | **not yet** |
+| Solver… | `data.solver` | menu, dialog |
 | Refresh All | `data.refreshAll` | **not yet** |
 | Goal Seek… | `data.goalSeek` | menu, dialog |
 | Scenario Manager… | `data.scenarioManager` | menu, shows the result |
 | Data Table… | `data.dataTable` | menu, dialog |
 | Advanced… | `data.advancedFilter` | menu, dialog |
 | Consolidate… | `data.consolidate` | menu, dialog |
-| Forecast Sheet | `data.forecastSheet` | **not yet** |
-| Data Analysis… | `data.analysisToolPak` | **not yet** |
+| Forecast Sheet | `data.forecastSheet` | menu, dialog |
+| Data Analysis… | `data.analysisToolPak` | menu, dialog |
 
 ## Formulas
 
@@ -272,30 +272,30 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | AutoSum | `formulas.autoSum` | menu, choices, Ctrl+Shift+T |
 | Insert Function… | `formulas.insertFunction` | menu, Shift+F3 |
 | Define Name… | `formulas.defineName` | menu, dialog |
-| Name Manager | `formulas.nameManager` | menu, shows the result, Ctrl+F3 |
+| Name Manager | `formulas.nameManager` | menu, Ctrl+F3 |
 | Create from Selection | `formulas.createFromSelection` | menu, dialog, Ctrl+Shift+F3 |
-| Paste Names… | `formulas.pasteName` | **not yet** |
-| Trace Precedents | `formulas.tracePrecedents` | **not yet** |
-| Trace Dependents | `formulas.traceDependents` | **not yet** |
-| Trace Error | `formulas.traceError` | **not yet** |
+| Paste Names… | `formulas.pasteName` | menu, F3 |
+| Trace Precedents | `formulas.tracePrecedents` | menu |
+| Trace Dependents | `formulas.traceDependents` | menu |
+| Trace Error | `formulas.traceError` | menu |
 | Select Precedents | `formulas.selectPrecedents` | menu, Ctrl+[ |
 | Select Dependents | `formulas.selectDependents` | menu, Ctrl+] |
-| Remove Arrows | `formulas.removeArrows` | **not yet** |
+| Remove Arrows | `formulas.removeArrows` | menu |
 | Show Formulas | `formulas.showFormulas` | menu, Ctrl+` |
 | Error Checking | `formulas.errorChecking` | menu, shows the result |
 | Evaluate Formula | `formulas.evaluateFormula` | menu, shows the result |
 | Calculate Now | `formulas.calculateNow` | menu, F9 |
 | Calculate Sheet | `formulas.calculateSheet` | menu, Shift+F9 |
 | Calculation Options | `formulas.calculationOptions` | menu, dialog |
-| Recently Used | `formulas.recentlyUsed` | **not yet** |
-| Financial | `formulas.financial` | **not yet** |
-| Logical | `formulas.logical` | **not yet** |
-| Text | `formulas.text` | **not yet** |
-| Date & Time | `formulas.dateTime` | **not yet** |
-| Lookup & Reference | `formulas.lookupReference` | **not yet** |
-| Math & Trig | `formulas.mathTrig` | **not yet** |
-| More Functions | `formulas.moreFunctions` | **not yet** |
-| Use in Formula | `formulas.useInFormula` | **not yet** |
+| Recently Used | `formulas.recentlyUsed` | menu |
+| Financial | `formulas.financial` | menu |
+| Logical | `formulas.logical` | menu |
+| Text | `formulas.text` | menu |
+| Date & Time | `formulas.dateTime` | menu |
+| Lookup & Reference | `formulas.lookupReference` | menu |
+| Math & Trig | `formulas.mathTrig` | menu |
+| More Functions | `formulas.moreFunctions` | menu |
+| Use in Formula | `formulas.useInFormula` | menu |
 | Watch Window | `formulas.watchWindow` | **not yet** |
 
 ## View
@@ -307,11 +307,11 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Freeze First Column | `view.freezeFirstColumn` | menu |
 | Unfreeze Panes | `view.unfreezePanes` | menu |
 | Gridlines | `view.gridlines` | menu |
-| Headings | `view.headings` | **not yet** |
+| Headings | `view.headings` | menu |
 | Zoom | `view.zoom` | menu, dialog |
 | 100% | `view.zoom100` | menu |
 | Formula Bar | `view.formulaBar` | **not yet** |
-| Zoom to Selection | `view.zoomToSelection` | **not yet** |
+| Zoom to Selection | `view.zoomToSelection` | menu |
 | Normal | `view.normal` | **not yet** |
 | Page Layout | `view.pageLayout` | **not yet** |
 | Page Break Preview | `view.pageBreakPreview` | **not yet** |
@@ -347,8 +347,8 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Align | `arrange.align` | **not yet** |
 | Group | `arrange.group` | **not yet** |
 | Rotate | `arrange.rotate` | **not yet** |
-| Colors | `pageLayout.themeColors` | **not yet** |
-| Fonts | `pageLayout.themeFonts` | **not yet** |
+| Colors | `pageLayout.themeColors` | menu, choices |
+| Fonts | `pageLayout.themeFonts` | menu, dialog |
 | Effects | `pageLayout.themeEffects` | **not yet** |
 | Background | `pageLayout.background` | **not yet** |
 | Page Setup… | `pageLayout.pageSetup` | menu, dialog |
@@ -436,7 +436,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Activate Sheet | `sheet.activate` | the sheet tabs |
 | Next Sheet | `sheet.next` | Ctrl+PageDown |
 | Previous Sheet | `sheet.previous` | Ctrl+PageUp |
-| Totals Function | `table.totalFunction` | **not yet** |
+| Totals Function | `table.totalFunction` | dialog |
 | Chart Recommendations | `insert.chartRecommendations` | **not yet** |
 | Delete Chart | `chart.delete` | **not yet** |
 | Edit Text Box | `shape.setText` | **not yet** |
@@ -456,13 +456,13 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Check Value Against Validation | `data.validate` | **not yet** |
 | Validation List Items | `data.validationList` | the button beside a cell with a list |
 | Show Outline Levels | `data.showLevels` | the numbered buttons beside the headers |
-| List Functions | `formulas.functions` | **not yet** |
+| List Functions | `formulas.functions` | Insert Function |
 | Delete Name | `formulas.deleteName` | dialog |
 | Convert to Number | `formulas.convertToNumber` |  |
 | Evaluate | `formulas.evaluate` | **not yet** |
 | Show Zeros | `view.showZeros` |  |
 | Show Page Breaks | `view.showPageBreaks` | **not yet** |
-| Show Outline Symbols | `view.showOutlineSymbols` | **not yet** |
+| Show Outline Symbols | `view.showOutlineSymbols` | Ctrl+8 |
 | Show Objects | `view.showObjects` | **not yet** |
 | Show Sheet Tabs | `view.showSheetTabs` | **not yet** |
 | Show Horizontal Scroll Bar | `view.showHorizontalScrollBar` | **not yet** |
@@ -497,7 +497,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Solver Reports | `data.solverReport` | **not yet** |
 | Save Model | `data.solverSaveModel` | **not yet** |
 | Load Model | `data.solverLoadModel` | **not yet** |
-| Reset All | `data.solverReset` | **not yet** |
+| Reset All | `data.solverReset` |  |
 | PivotTable Fields | `pivot.fields` | **not yet** |
 | PivotTables | `pivot.list` | **not yet** |
 | Add Field | `pivot.addField` | **not yet** |

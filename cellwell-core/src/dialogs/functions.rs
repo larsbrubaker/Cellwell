@@ -17,10 +17,17 @@ use crate::strips::{DIM, TEXT};
 
 const ROW: f64 = 24.0;
 
+/// Stands for the functions used last, among the kinds of function.
+pub const RECENT: &str = "Recently Used";
+
 /// What is searched for, and which of the functions found is picked.
 #[derive(Clone, Default)]
 pub struct OpenFunctions {
     pub search: Rc<RefCell<String>>,
+    /// Only this kind of function; every kind when empty.
+    pub category: &'static str,
+    /// The names entered last, for the kind [`RECENT`].
+    pub recent: Rc<Vec<String>>,
     picked: Rc<Cell<usize>>,
     /// Asks the list to scroll to the picked one.
     reveal: Rc<Cell<bool>>,
@@ -50,8 +57,25 @@ pub fn search(text: &str) -> Vec<&'static Function> {
 }
 
 impl OpenFunctions {
+    /// One kind of function; `recent` names those entered last.
+    pub fn of(category: &'static str, recent: Vec<String>) -> Self {
+        Self {
+            category,
+            recent: Rc::new(recent),
+            ..Self::default()
+        }
+    }
+
     fn found(&self) -> Vec<&'static Function> {
-        search(&self.search.borrow())
+        let mut found = search(&self.search.borrow());
+        if self.category == RECENT {
+            let place = |f: &Function| self.recent.iter().position(|r| *r == f.name);
+            found.retain(|f| place(f).is_some());
+            found.sort_by_key(|f| place(f));
+        } else if !self.category.is_empty() {
+            found.retain(|f| f.category == self.category);
+        }
+        found
     }
 
     pub fn picked(&self) -> Option<&'static Function> {
@@ -188,12 +212,16 @@ pub(super) fn content(
         .add(Box::new(SizedBox::fixed(0.0, 2.0)))
         .add(Box::new(about));
     let (insert, to) = (open.clone(), Rc::clone(book));
+    let title = match open.category {
+        "" => "Insert Function".into(),
+        category => format!("Insert Function: {category}"),
+    };
     let buttons = vec![
         main_button(font, "Insert", move || insert.accept(&to)),
         cancel_button(book, font, "Cancel"),
     ];
     (
-        frame(font, "Insert Function", Box::new(body), buttons),
+        frame(font, &title, Box::new(body), buttons),
         Size::new(560.0, 520.0),
     )
 }

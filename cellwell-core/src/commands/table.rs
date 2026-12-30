@@ -2,7 +2,8 @@
 //! report says so.
 
 use super::Reach::{self, Ask, Choices, Direct, Run, Show};
-use super::{forms_data as form, forms_home as home};
+use super::{forms_analysis as analysis, forms_data as form, forms_home as home};
+use crate::dialogs::manager::Things;
 
 /// Text and fill colours offered until the ribbon has its palette.
 macro_rules! colors {
@@ -66,6 +67,7 @@ const CELL_STYLES: Reach = Choices(&[
 ]);
 
 const CONDITIONAL: Reach = Choices(&[
+    ("New Rule\u{2026}", r#"{"new":true}"#),
     (
         "Duplicate Values",
         r#"{"rule":{"type":"duplicate","preset":"lightRedFillDarkRedText"}}"#,
@@ -251,6 +253,7 @@ pub fn reach(id: &str) -> Option<Reach> {
         | "table.removeDuplicates" => Run,
         "table.style" => TABLE_STYLES,
         "table.rename" => Ask(&form::TABLE_NAME),
+        "table.totalFunction" => Ask(&form::TOTAL),
         "table.resize" => Ask(&form::TABLE_RANGE),
 
         // Data.
@@ -270,6 +273,11 @@ pub fn reach(id: &str) -> Option<Reach> {
         "data.circleInvalid" => Show("Invalid Data"),
         "data.outlineSettings" => Ask(&form::OUTLINE),
         "data.subtotal" => Ask(&form::SUBTOTAL),
+        "data.fromTableRange" => Run,
+        "data.solver" => Ask(&analysis::SOLVER),
+        "data.solverReset" => Run,
+        "data.forecastSheet" => Ask(&analysis::FORECAST),
+        "data.analysisToolPak" => Ask(&analysis::TOOLS),
         "data.consolidate" => Ask(&form::CONSOLIDATE),
         "data.advancedFilter" => Ask(&form::ADVANCED_FILTER),
         "data.goalSeek" => Ask(&form::GOAL_SEEK),
@@ -292,7 +300,23 @@ pub fn reach(id: &str) -> Option<Reach> {
         "formulas.autoSum" => AUTO_SUM,
         "formulas.defineName" => Ask(&form::DEFINE_NAME),
         "formulas.deleteName" => Ask(&form::DELETE_NAME),
-        "formulas.nameManager" => Show("Names"),
+        "formulas.nameManager" | "formulas.pasteName" | "formulas.useInFormula" => {
+            Reach::Manage(Things::Names)
+        }
+        "home.manageRules" => Reach::Manage(Things::Rules),
+        "formulas.recentlyUsed" => Reach::Functions(crate::dialogs::functions::RECENT),
+        "formulas.financial" => Reach::Functions("Financial"),
+        "formulas.logical" => Reach::Functions("Logical"),
+        "formulas.text" => Reach::Functions("Text"),
+        "formulas.dateTime" => Reach::Functions("Date & Time"),
+        "formulas.lookupReference" => Reach::Functions("Lookup & Reference"),
+        "formulas.mathTrig" => Reach::Functions("Math & Trig"),
+        "formulas.moreFunctions" => Reach::Functions(""),
+        "formulas.functions" => Direct("Insert Function"),
+        "formulas.tracePrecedents"
+        | "formulas.traceDependents"
+        | "formulas.traceError"
+        | "formulas.removeArrows" => Run,
         "formulas.createFromSelection" => Ask(&form::NAMES_FROM_SELECTION),
         "formulas.errorChecking" => Show("Error Checking"),
         "formulas.evaluateFormula" => Show("Evaluate Formula"),
@@ -319,6 +343,9 @@ pub fn reach(id: &str) -> Option<Reach> {
         | "view.freezeFirstColumn"
         | "view.unfreezePanes"
         | "view.gridlines"
+        | "view.headings"
+        | "view.showOutlineSymbols"
+        | "view.zoomToSelection"
         | "view.showZeros"
         | "view.zoom100" => Run,
         "view.zoom" => Ask(&form::ZOOM),
@@ -348,6 +375,16 @@ pub fn reach(id: &str) -> Option<Reach> {
             ("Remove Page Break", r#"{"remove":true}"#),
             ("Reset All Page Breaks", r#"{"reset":true}"#),
         ]),
+        "pageLayout.themeColors" => Choices(&[
+            ("Craft", r#"{"name":"Craft"}"#),
+            ("Slate", r#"{"name":"Slate"}"#),
+            ("Meadow", r#"{"name":"Meadow"}"#),
+            ("Ember", r#"{"name":"Ember"}"#),
+            ("Ocean", r#"{"name":"Ocean"}"#),
+            ("Orchid", r#"{"name":"Orchid"}"#),
+            ("Graphite", r#"{"name":"Graphite"}"#),
+        ]),
+        "pageLayout.themeFonts" => Ask(&form::THEME_FONTS),
         "pageLayout.scaleToFit" => Ask(&form::SCALE_TO_FIT),
         "pageLayout.headerFooter" => Ask(&form::HEADER_FOOTER),
         "pageLayout.printTitles" => Ask(&form::PRINT_TITLES),
