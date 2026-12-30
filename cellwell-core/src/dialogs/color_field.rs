@@ -57,6 +57,21 @@ impl ColorField {
         agg_gui::animation::request_draw();
     }
 
+    /// Does what was picked in the open palette.
+    fn answer(&mut self, answer: Answer) {
+        match answer {
+            Answer::Stays => {}
+            Answer::Closes => self.palette = None,
+            Answer::Picks(picked) => {
+                self.palette = None;
+                if let Picked::Color(color) = picked {
+                    self.color.set(color);
+                }
+            }
+        }
+        agg_gui::animation::request_draw();
+    }
+
     fn says(&self) -> String {
         match self.color.get() {
             CellColor::Auto => self.none.into(),
@@ -88,13 +103,21 @@ impl Widget for ColorField {
         true
     }
     fn access_node(&self) -> Option<AccessNode> {
-        Some(
-            AccessNode::new(AccessRole::Button)
-                .with_name(format!("{}: {}", self.label, self.says()))
-                .with_action(AccessActionKind::Click),
-        )
+        let node = AccessNode::new(AccessRole::Button)
+            .with_name(format!("{}: {}", self.label, self.says()))
+            .with_action(AccessActionKind::Click);
+        Some(match &self.palette {
+            Some(palette) => palette.tell(node),
+            None => node,
+        })
     }
-    fn perform_access_action(&mut self, action: &AccessAction, _child: Option<u64>) -> bool {
+    fn perform_access_action(&mut self, action: &AccessAction, part: Option<u64>) -> bool {
+        if let Some(palette) = &mut self.palette {
+            let answer = palette.asked(action, part);
+            let done = answer.is_some();
+            self.answer(answer.unwrap_or(Answer::Stays));
+            return done;
+        }
         let click = *action == AccessAction::Click;
         if click {
             self.open();
@@ -151,17 +174,8 @@ impl Widget for ColorField {
 
     fn on_event(&mut self, event: &Event) -> EventResult {
         if let Some(palette) = &mut self.palette {
-            match palette.event(event) {
-                Answer::Stays => {}
-                Answer::Closes => self.palette = None,
-                Answer::Picks(picked) => {
-                    self.palette = None;
-                    if let Picked::Color(color) = picked {
-                        self.color.set(color);
-                    }
-                }
-            }
-            agg_gui::animation::request_draw();
+            let answer = palette.event(event);
+            self.answer(answer);
             return EventResult::Consumed;
         }
         match event {

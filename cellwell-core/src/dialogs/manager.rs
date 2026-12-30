@@ -6,8 +6,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
-    Button, FlexColumn, FlexRow, Font, HAnchor, Label, Rebuilder, Size, Table, TableColumn,
-    TableKeyboard, TableRows, Widget,
+    AccessExt, Button, FlexColumn, FlexRow, Font, HAnchor, Label, Rebuilder, Size, Table,
+    TableColumn, TableKeyboard, TableRows, Widget,
 };
 use serde_json::{Value as Json, json};
 
@@ -567,6 +567,7 @@ pub(super) fn content(
         last,
     } = open.things.style();
     let header_font = Arc::clone(font);
+    let said = Rc::clone(&open.rows);
     let table = Table::builder()
         .columns(vec![
             TableColumn::exact(first),
@@ -613,6 +614,12 @@ pub(super) fn content(
             let text = agg_gui::widgets::table_clip_text_to_width(&*ctx, text, room);
             ctx.fill_text(&text, cell.rect.x + 8.0, cell.rect.y + 7.5);
         }))
+        .cell_text(move |row, col| {
+            let rows = said.borrow();
+            let text = rows.get(row).and_then(|r| r.get(col));
+            text.map(ToString::to_string).unwrap_or_default()
+        })
+        .header_text(move |col| headers[col.min(2)].to_string())
         .build(Arc::clone(font));
 
     let press = |label: &str, act: Act| -> Button {
@@ -663,7 +670,10 @@ pub(super) fn content(
         .with_gap(8.0)
         .with_h_anchor(HAnchor::STRETCH)
         .add(Box::new(tools))
-        .add_flex(Box::new(table.with_name("List")), 1.0)
+        .add_flex(
+            Box::new(table.with_name("List").with_access_name("List")),
+            1.0,
+        )
         .add(Box::new(error));
     let mut buttons = Vec::new();
     if open.things != Things::Names {

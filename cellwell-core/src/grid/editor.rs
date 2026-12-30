@@ -12,7 +12,9 @@ use agg_gui::text::{TextMetrics, measure_advance, measure_text_metrics};
 use agg_gui::widgets::{
     TextArea, TextFieldTheme, TextSuggestion, TextSuggestionController, TextSuggestionList,
 };
-use agg_gui::{Color, Event, EventResult, Font, Key, Modifiers, Rect, Size, TextEditState, Widget};
+use agg_gui::{
+    AccessExt, Color, Event, EventResult, Font, Key, Modifiers, Rect, Size, TextEditState, Widget,
+};
 use gridcraft_engine::Selection;
 use gridcraft_engine::core::{CellRef, RangeRef};
 use gridcraft_engine::model::ErrorStyle;
@@ -216,7 +218,8 @@ impl Grid {
                 text_color_focused: Some(Color::black()),
                 cursor_color: Some(Color::black()),
                 ..TextFieldTheme::default()
-            });
+            })
+            .with_access_name(format!("Editing {}", cell.a1()));
         self.book.borrow_mut().draft = Some(Rc::clone(&state));
         self.book.borrow_mut().draft_cell = Some((sheet, cell));
         self.book.borrow_mut().message = None;

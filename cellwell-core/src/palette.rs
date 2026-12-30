@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use agg_gui::widget::current_viewport;
+use agg_gui::{AccessAction, AccessActionKind, AccessNode, AccessRole, AccessVirtualChild};
 use agg_gui::{Color, DrawCtx, Event, Font, Key, MouseButton, Point, Rect};
 use gridcraft_engine::model::{Color as CellColor, Theme};
 use serde_json::{Value as Json, json};
@@ -23,6 +24,34 @@ const STANDARD: [u32; COLS] = [
     0xC00000, 0xFF0000, 0xFFC000, 0xFFFF00, 0x92D050, 0x00B050, 0x00B0F0, 0x0070C0, 0x002060,
     0x7030A0,
 ];
+
+/// What the theme's colours and the standard ones are called, in the order they are shown.
+const THEME_NAMES: [&str; COLS] = [
+    "Background 1",
+    "Text 1",
+    "Background 2",
+    "Text 2",
+    "Accent 1",
+    "Accent 2",
+    "Accent 3",
+    "Accent 4",
+    "Accent 5",
+    "Accent 6",
+];
+const STANDARD_NAMES: [&str; COLS] = [
+    "Dark red",
+    "Red",
+    "Orange",
+    "Yellow",
+    "Light green",
+    "Green",
+    "Light blue",
+    "Blue",
+    "Dark blue",
+    "Purple",
+];
+/// The key of the palette itself, for a screen reader, and of its first colour.
+const LIST: u64 = 1 << 50;
 
 /// What was picked.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,6 +74,10 @@ pub(crate) fn as_param(color: CellColor, none: &str) -> Json {
 pub(crate) fn on_screen(color: CellColor, theme: &Theme) -> Option<Color> {
     let [r, g, b] = color.resolve(theme)?;
     Some(Color::from_rgb8(r, g, b))
+}
+
+fn key(row: usize, col: usize) -> u64 {
+    LIST + 1 + (row * COLS + col) as u64
 }
 
 /// One thing to pick, and where it is from the palette's top left.
@@ -183,6 +216,44 @@ impl Palette {
         }
         agg_gui::animation::request_draw();
         Answer::Stays
+    }
+
+    /// Adds the palette to what its holder tells a screen reader.
+    pub fn tell(&self, node: AccessNode) -> AccessNode {
+        let b = self.bounds();
+        let mut list = AccessNode::new(AccessRole::ListBox).with_name("Colors");
+        for (r, row) in self.rows().iter().enumerate() {
+            for (c, item) in row.iter().enumerate() {
+                let name = match item.pick {
+                    Picked::More => "More colors".to_string(),
+                    Picked::Color(CellColor::Auto) => self.none.into(),
+                    Picked::Color(CellColor::Rgb(_)) => STANDARD_NAMES[c].into(),
+                    Picked::Color(CellColor::Theme(_, 0)) => THEME_NAMES[c].into(),
+                    Picked::Color(CellColor::Theme(_, tint)) => {
+                        let way = if tint > 0 { "lighter" } else { "darker" };
+                        format!("{}, {}% {way}", THEME_NAMES[c], tint.abs() / 10)
+                    }
+                };
+                let told = AccessNode::new(AccessRole::ListBoxOption)
+                    .with_name(name)
+                    .with_action(AccessActionKind::Click);
+                let top = b.y + b.height - item.y - item.h;
+                let at = Rect::new(b.x + item.x, top, item.w, item.h);
+                list = list.with_virtual_child(AccessVirtualChild::new(key(r, c), at, told));
+            }
+        }
+        let active = self.lit.map_or(LIST, |(r, c)| key(r, c));
+        node.with_virtual_child(AccessVirtualChild::new(LIST, b, list))
+            .with_active_child(Some(active))
+    }
+
+    /// Picks the colour a screen reader asks for.
+    pub fn asked(&mut self, action: &AccessAction, part: Option<u64>) -> Option<Answer> {
+        let part = part.filter(|_| *action == AccessAction::Click)?;
+        let rows = self.rows();
+        let mut all = (0..rows.len()).flat_map(|r| (0..rows[r].len()).map(move |c| (r, c)));
+        self.lit = Some(all.find(|(r, c)| key(*r, *c) == part)?);
+        Some(self.picked())
     }
 
     fn picked(&self) -> Answer {

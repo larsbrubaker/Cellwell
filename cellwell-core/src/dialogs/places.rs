@@ -4,8 +4,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
-    FlexColumn, Font, HAnchor, Label, Rebuilder, Table, TableColumn, TableKeyboard, TableRows,
-    VAnchor, Widget,
+    AccessExt, FlexColumn, Font, HAnchor, Label, Rebuilder, Table, TableColumn, TableKeyboard,
+    TableRows, VAnchor, Widget,
 };
 
 use super::{OpenForm, TEXT_SIZE};
@@ -33,6 +33,7 @@ pub(super) fn list(book: &SharedBook, font: &Arc<Font>, open: &OpenForm) -> Box<
     let (shown, current) = (Rc::clone(&open.place), Rc::clone(&open.place));
     let (clicked, moved) = (open.clone(), open.clone());
     let (to, onto) = (Rc::clone(book), Rc::clone(book));
+    let said = Rc::clone(&open.found);
     let table = Table::builder()
         .columns(vec![TableColumn::exact(130.0), TableColumn::remainder()])
         .header_height(0.0)
@@ -66,7 +67,15 @@ pub(super) fn list(book: &SharedBook, font: &Arc<Font>, open: &OpenForm) -> Box<
                 agg_gui::widgets::table_clip_text_to_width(&*ctx, text, cell.rect.width - 12.0);
             ctx.fill_text(&text, cell.rect.x + 8.0, cell.rect.y + 6.0);
         }))
-        .build(Arc::clone(font));
+        .cell_text(move |row, col| {
+            let found = said.borrow();
+            let place = found.places.get(row);
+            place.map_or_else(String::new, |(at, text)| {
+                if col == 0 { at.clone() } else { text.clone() }
+            })
+        })
+        .build(Arc::clone(font))
+        .with_access_name("Found cells");
     Box::new(
         FlexColumn::new()
             .with_gap(4.0)

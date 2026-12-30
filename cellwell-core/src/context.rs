@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use agg_gui::widget::current_viewport;
 use agg_gui::widgets::menu::{MenuEntry, MenuItem, MenuResponse, MenuWidth};
-use agg_gui::{DrawCtx, Event, EventResult, Font, Point, PopupMenu};
+use agg_gui::{AccessAction, AccessNode, DrawCtx, Event, EventResult, Font, Point, PopupMenu};
 
 use gridcraft_engine::core::{MAX_COLS, MAX_ROWS, RangeRef};
 
@@ -257,6 +257,38 @@ impl ContextMenu {
         self.menu.is_open()
     }
 
+    /// Adds the open menu to what its holder tells a screen reader.
+    pub fn tell(&self, node: AccessNode) -> AccessNode {
+        match self.menu.access_menu(None, current_viewport()) {
+            Some(menu) => node
+                .with_virtual_child(menu)
+                .with_active_child(self.menu.access_active_part()),
+            None => node,
+        }
+    }
+
+    /// Does what a screen reader asks of the menu; `None` when it is not about the menu.
+    pub fn asked(&mut self, action: &AccessAction, part: Option<u64>) -> Option<bool> {
+        if !self.menu.is_open() {
+            return None;
+        }
+        let view = current_viewport();
+        let response = self.menu.perform_access_action(action, part, view)?;
+        self.answer(response);
+        Some(true)
+    }
+
+    /// Runs what was chosen. Says whether something was.
+    fn answer(&mut self, response: MenuResponse) -> bool {
+        let MenuResponse::Action(action) = response else {
+            return false;
+        };
+        self.menu.close();
+        self.book.borrow_mut().queue(Invoke::from_action(&action));
+        agg_gui::animation::request_draw();
+        true
+    }
+
     /// Passes on an event that belongs to the menu; `None` when it does not.
     pub fn event(&mut self, event: &Event) -> Option<EventResult> {
         // The release of the press that opened or closed it.
@@ -267,10 +299,7 @@ impl ContextMenu {
             return None;
         }
         let (result, response) = self.menu.handle_local_event(event, current_viewport());
-        if let MenuResponse::Action(action) = response {
-            self.menu.close();
-            self.book.borrow_mut().queue(Invoke::from_action(&action));
-            agg_gui::animation::request_draw();
+        if self.answer(response) {
             return Some(EventResult::Consumed);
         }
         Some(result)

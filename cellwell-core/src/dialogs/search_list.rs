@@ -6,8 +6,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::{
-    Color, DrawCtx, FlexColumn, Font, HAnchor, Key, Table, TableColumn, TableKeyboard, TableRows,
-    TextField, VAnchor, Widget,
+    AccessExt, Color, DrawCtx, FlexColumn, Font, HAnchor, Key, Table, TableColumn, TableKeyboard,
+    TableRows, TextField, VAnchor, Widget,
 };
 use gridcraft_engine::cmd::data::{search_fold, search_matches, search_term};
 
@@ -124,7 +124,8 @@ impl SearchList {
                 true
             })
             .with_h_anchor(HAnchor::STRETCH)
-            .with_name("Search");
+            .with_name("Search")
+            .with_access_name("Search");
         agg_gui::focus::request_focus(FIRST_FIELD);
 
         let take = Rc::new(take);
@@ -132,6 +133,7 @@ impl SearchList {
         let (clicked, current, moved, pressed) =
             (self.clone(), self.clone(), self.clone(), self.clone());
         let on_press = Rc::clone(&take);
+        let said = self.clone();
         let table = Table::builder()
             .columns(vec![TableColumn::remainder()])
             .header_height(0.0)
@@ -176,7 +178,17 @@ impl SearchList {
                 let text = agg_gui::widgets::table_clip_text_to_width(&*ctx, text, room);
                 ctx.fill_text(&text, x, cell.rect.y + 7.0);
             }))
-            .build(Arc::clone(font));
+            .cell_text(move |row, _| {
+                let (items, shown) = (said.items.borrow(), said.shown.borrow());
+                let item = shown.get(row).and_then(|i| items.get(*i));
+                item.map_or_else(String::new, |(text, on)| match (ticks, on) {
+                    (false, _) => text.clone(),
+                    (true, true) => format!("{text}, checked"),
+                    (true, false) => format!("{text}, not checked"),
+                })
+            })
+            .build(Arc::clone(font))
+            .with_access_name("Matches");
         let mut column = FlexColumn::new()
             .with_gap(6.0)
             .with_h_anchor(HAnchor::STRETCH)

@@ -9,7 +9,11 @@ use std::sync::Arc;
 
 use agg_gui::text::measure_advance;
 use agg_gui::widgets::menu::{MenuEntry, MenuItem};
-use agg_gui::{Color, DrawCtx, Event, EventResult, Font, MouseButton, Point, Rect, Size, Widget};
+use agg_gui::{AccessAction, AccessActionKind, AccessNode, AccessPosition, AccessRole};
+use agg_gui::{
+    AccessVirtualChild, Color, DrawCtx, Event, EventResult, Font, MouseButton, Point, Rect, Size,
+    Widget,
+};
 use gridcraft_engine::display;
 use gridcraft_engine::model::Visibility;
 use serde_json::{Value as Json, json};
@@ -48,7 +52,7 @@ struct Lifted {
 }
 
 /// What a press on the strip lands on.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Part {
     /// An arrow; `true` goes on to the later sheets.
     Arrow(bool),
@@ -58,6 +62,9 @@ enum Part {
     Zoom,
     ZoomIn,
 }
+
+/// The buttons that are always there, in the order they are told of.
+const BUTTONS: [Part; 4] = [Part::Add, Part::ZoomOut, Part::Zoom, Part::ZoomIn];
 
 pub struct TabStrip {
     bounds: Rect,
@@ -287,6 +294,57 @@ impl TabStrip {
         self.tabs.iter().map(row).collect()
     }
 
+    /// The tabs, the buttons and the sums, for a screen reader.
+    fn tell(&self) -> AccessNode {
+        let mut node = AccessNode::new(AccessRole::Group).with_name("Sheets");
+        let mut list = AccessNode::new(AccessRole::TabList).with_name("Sheets");
+        let h = self.bounds.height;
+        let active = self.book.borrow().key().sheet;
+        let count = self.tabs.len();
+        let place = |key: u64, (from, to): (f64, f64), told: AccessNode| {
+            let at = Rect::new(from, 0.0, to - from, h);
+            AccessVirtualChild::new(key, at, told)
+        };
+        for (i, tab) in self.tabs.iter().enumerate() {
+            let told = AccessNode::new(AccessRole::Tab)
+                .with_name(tab.name.as_str())
+                .with_selected(tab.sheet == active)
+                .with_position(AccessPosition::new(i, count))
+                .with_action(AccessActionKind::Click);
+            let key = BUTTONS.len() as u64 + tab.sheet as u64;
+            list = list.with_virtual_child(place(key, (tab.left, tab.right), told));
+        }
+        let whole = (MARGIN, self.add_left());
+        node = node.with_virtual_child(place(u64::MAX - 1, whole, list));
+        let zoom = self.zoom_left();
+        let plus = zoom + ZOOM_BUTTON + ZOOM_TEXT;
+        let places = [
+            (self.add_left(), self.add_left() + ADD),
+            (zoom, zoom + ZOOM_BUTTON),
+            (zoom + ZOOM_BUTTON, plus),
+            (plus, plus + ZOOM_BUTTON),
+        ];
+        let percent = self.book.borrow().sheet().map_or(100, |s| s.zoom);
+        for (i, (part, at)) in BUTTONS.iter().zip(places).enumerate() {
+            let name = match part {
+                Part::Add => "New sheet".to_string(),
+                Part::ZoomOut => "Zoom out".into(),
+                Part::ZoomIn => "Zoom in".into(),
+                _ => format!("Zoom, {percent}%"),
+            };
+            let told = AccessNode::new(AccessRole::Button)
+                .with_name(name)
+                .with_action(AccessActionKind::Click);
+            node = node.with_virtual_child(place(i as u64, at, told));
+        }
+        if let Some((_, _, sums)) = self.sums.as_ref().filter(|s| !s.2.is_empty()) {
+            let told = AccessNode::new(AccessRole::Label).with_name(sums.as_str());
+            let wide = measure_advance(&self.font, sums, FONT_SIZE);
+            node = node.with_virtual_child(place(u64::MAX, (zoom - wide - 12.0, zoom), told));
+        }
+        self.menu.tell(node)
+    }
+
     fn part(&mut self, x: f64) -> Option<Part> {
         let zoom = self.zoom_left();
         if x >= zoom {
@@ -329,6 +387,10 @@ impl TabStrip {
         let Some(part) = self.part(pos.x) else {
             return EventResult::Ignored;
         };
+        self.press_part(part, pos)
+    }
+
+    fn press_part(&mut self, part: Part, pos: Point) -> EventResult {
         // Taking the keyboard back to the grid commits an open editor, to its own sheet. A
         // formula stays open over the switch, to point at the other sheet's cells.
         let looking =
@@ -402,6 +464,33 @@ impl TabStrip {
 
 impl Widget for TabStrip {
     leaf!("TabStrip");
+
+    fn access_node(&self) -> Option<AccessNode> {
+        Some(self.tell())
+    }
+
+    fn perform_access_action(&mut self, action: &AccessAction, part: Option<u64>) -> bool {
+        if let Some(done) = self.menu.asked(action, part) {
+            return done;
+        }
+        let Some(key) = part.filter(|_| *action == AccessAction::Click) else {
+            return false;
+        };
+        let part = match BUTTONS.get(key as usize) {
+            Some(button) => *button,
+            None => {
+                let sheet = key as usize - BUTTONS.len();
+                if !self.tabs.iter().any(|t| t.sheet == sheet) {
+                    return false;
+                }
+                Part::Tab(sheet)
+            }
+        };
+        let done = self.press_part(part, Point::default()).is_consumed();
+        // Pressed, not held.
+        self.lifted = None;
+        done
+    }
 
     fn paint(&mut self, ctx: &mut dyn DrawCtx) {
         self.menu.sync(ctx);
