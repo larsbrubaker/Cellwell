@@ -4,17 +4,10 @@ mod rig;
 
 use agg_gui::Key;
 use cellwell_core::Book;
-use cellwell_core::commands::Invoke;
 use cellwell_core::dialogs::Dialog;
 use gridcraft_engine::model::ObjKind;
 use rig::*;
 use serde_json::{Value as Json, json};
-
-fn pick(rig: &mut Rig, id: &str, params: Json) {
-    rig.book.borrow_mut().queue(Invoke::new(id, params));
-    rig.frame();
-    rig.frame();
-}
 
 /// The top left corner of a cell.
 fn corner(col: f64, row: f64) -> (f64, f64) {

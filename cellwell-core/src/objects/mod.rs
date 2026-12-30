@@ -184,6 +184,15 @@ impl Book {
         }
     }
 
+    /// Whether the selected object is WordArt.
+    pub(crate) fn in_word_art(&self) -> bool {
+        let shape = self.object().filter(|o| o.kind == ObjKind::Shape);
+        shape.zip(self.sheet()).is_some_and(|(o, sheet)| {
+            let kind = sheet.shapes.iter().find(|s| s.id == o.id).map(|s| s.kind);
+            kind == Some(gridcraft_engine::model::ShapeKind::WordArt)
+        })
+    }
+
     /// Fills in which object a command is about. Commands about charts and objects name theirs.
     pub(crate) fn about_object(&self, id: &str, params: &mut Json) {
         if !params.is_object() {
@@ -209,7 +218,7 @@ impl Book {
             && (id.starts_with("object.")
                 || id.starts_with(own)
                 || id.starts_with("arrange.")
-                || id == "shape.setText"
+                || matches!(id, "shape.setText" | "wordArt.set")
                 || shape && o.kind != ObjKind::Chart)
         {
             if params.get("id").is_none() && params.get("ids").is_none() {

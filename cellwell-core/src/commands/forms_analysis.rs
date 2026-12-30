@@ -100,6 +100,44 @@ pub static SOLVER: Form = Form {
     ..PLAIN
 };
 
+pub static SOLVER_REPORT: Form = Form {
+    title: "Solver Reports",
+    command: "data.solverReport",
+    note: "Reports on the values the cells hold now, on new sheets.",
+    fields: &[field(
+        "reports",
+        "Report",
+        Kind::Choice(&[
+            ("Answer", r#"["answer"]"#),
+            ("Sensitivity", r#"["sensitivity"]"#),
+            ("Limits", r#"["limits"]"#),
+            ("All three", r#"["answer","sensitivity","limits"]"#),
+        ]),
+    )],
+    ..PLAIN
+};
+
+pub static SOLVER_SAVE: Form = Form {
+    title: "Save Solver Model",
+    command: "data.solverSaveModel",
+    note: "Writes the sheet's Solver model down a column as formulas, to be loaded again later.",
+    fields: &[
+        field("to", "First cell", RANGE),
+        field("overwrite", "Replace what is there", CHECK),
+    ],
+    initial: |book| json!({"to": active(book).a1()}),
+    ..PLAIN
+};
+
+pub static SOLVER_LOAD: Form = Form {
+    title: "Load Solver Model",
+    command: "data.solverLoadModel",
+    note: "Makes a model saved in cells the sheet's Solver model.",
+    fields: &[field("from", "Its cells, or the first of them", RANGE)],
+    initial: |book| json!({"from": active(book).a1()}),
+    ..PLAIN
+};
+
 pub static FORECAST: Form = Form {
     title: "Forecast Sheet",
     command: "data.forecastSheet",

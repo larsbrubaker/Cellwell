@@ -4,27 +4,9 @@ mod rig;
 
 use agg_gui::{Key, Modifiers};
 use cellwell_core::Book;
-use cellwell_core::commands::Invoke;
 use cellwell_core::dialogs::Dialog;
 use rig::*;
-use serde_json::{Value as Json, json};
-
-fn pick(rig: &mut Rig, id: &str, params: Json) {
-    rig.book.borrow_mut().queue(Invoke::new(id, params));
-    rig.frame();
-    rig.frame();
-}
-
-fn press_button(rig: &mut Rig, label: &str) {
-    rig.frame();
-    let found = button(rig, label).unwrap_or_else(|| panic!("no button {label:?}"));
-    press_at(
-        rig,
-        found.x + found.width / 2.0,
-        found.y + found.height / 2.0,
-    );
-    rig.frame();
-}
+use serde_json::json;
 
 fn listed(rig: &Rig) -> Vec<[String; 3]> {
     match &rig.book.borrow().dialog {

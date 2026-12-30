@@ -94,12 +94,18 @@ impl Rig {
 
     /// Presses at one place and lets go at another, passing between them.
     pub fn drag(&mut self, from: (f64, f64), to: (f64, f64)) {
+        self.drag_with(from, to, NONE);
+    }
+
+    /// The same, with keys held when it is let go.
+    pub fn drag_with(&mut self, from: (f64, f64), to: (f64, f64), mods: Modifiers) {
         self.press(from.0, from.1, NONE);
         self.move_to((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
         self.frame();
         self.move_to(to.0, to.1);
         self.frame();
-        self.release(to.0, to.1);
+        self.app
+            .on_mouse_up(to.0, to.1 + MENU, MouseButton::Left, mods);
         self.frame();
     }
 
@@ -271,6 +277,22 @@ pub fn press_at(rig: &mut Rig, x: f64, y: f64) {
     rig.app.on_mouse_move(x, y);
     rig.app.on_mouse_down(x, y, MouseButton::Left, NONE);
     rig.app.on_mouse_up(x, y, MouseButton::Left, NONE);
+    rig.frame();
+    rig.frame();
+}
+
+/// Presses the button with this label.
+pub fn press_button(rig: &mut Rig, label: &str) {
+    rig.frame();
+    let b = button(rig, label).unwrap_or_else(|| panic!("no button says {label:?}"));
+    press_at(rig, b.x + b.width / 2.0, b.y + b.height / 2.0);
+    rig.frame();
+}
+
+/// Picks a command as a menu does, and lets the grid carry it out.
+pub fn pick(rig: &mut Rig, id: &str, params: serde_json::Value) {
+    let invoke = cellwell_core::commands::Invoke::new(id, params);
+    rig.book.borrow_mut().queue(invoke);
     rig.frame();
     rig.frame();
 }

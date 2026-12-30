@@ -28,6 +28,8 @@ pub enum Things {
     /// The open workbooks.
     Books,
     Macros,
+    /// Recorded steps, the engine's older kind of macro.
+    Scripts,
     /// The cells whose values are watched.
     Watches,
     /// Custom views.

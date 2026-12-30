@@ -285,6 +285,20 @@ impl Grid {
                     book.select(gridcraft_engine::Selection::at(cell));
                 }
             }
+            // Whole columns dropped with Shift go in between the others.
+            (Drag::Move { source, .. }, Some(target))
+                if target != source && mods.shift && source.is_full_cols() =>
+            {
+                let (from, to) = (source.start.col, target.start.col);
+                let wide = source.end.col - from + 1;
+                let before = if to > from { to + wide } else { to };
+                let mut book = self.book.borrow_mut();
+                let params = json!({"cols": source.a1(), "before": before});
+                let done = book.run("sheet.moveColumns", params);
+                if done.is_some() {
+                    book.select(gridcraft_engine::Selection::range(target));
+                }
+            }
             (Drag::Move { source, .. }, Some(target)) if target != source => {
                 self.book.borrow_mut().invoke(Invoke::new(
                     "range.move",

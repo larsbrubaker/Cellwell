@@ -6,6 +6,41 @@ use std::fmt::Write as _;
 
 use super::{Reach, reach, shortcuts};
 
+/// Commands that are not offered, and why.
+const LEFT_OUT: &[(&str, &str)] = &[
+    (
+        "review.thesaurus",
+        "the engine lists words that begin alike, not words that mean the same",
+    ),
+    (
+        "home.addIns",
+        "the engine has none, and answers with an empty list",
+    ),
+    (
+        "arrange.group",
+        "the engine only lines the objects up on the left; Align does that",
+    ),
+    (
+        "pageLayout.themeEffects",
+        "it changes nothing in the engine",
+    ),
+    (
+        "automate.newScript",
+        "for programs: it takes the steps as text; Record Actions makes one",
+    ),
+    ("file.saveBytes", FOR_PROGRAMS),
+    ("control.list", FOR_PROGRAMS),
+    ("data.validate", FOR_PROGRAMS),
+    ("formulas.evaluate", FOR_PROGRAMS),
+    ("document.inspect", FOR_PROGRAMS),
+    ("sheet.read", FOR_PROGRAMS),
+    ("cell.get", FOR_PROGRAMS),
+    ("history.list", FOR_PROGRAMS),
+    ("pivot.list", FOR_PROGRAMS),
+    ("macro.save", FOR_PROGRAMS),
+];
+const FOR_PROGRAMS: &str = "for programs, not people";
+
 /// The whole report as Markdown.
 pub fn report() -> String {
     let specs = gridcraft_engine::command_specs();
@@ -36,7 +71,10 @@ pub fn report() -> String {
         );
         for spec in all {
             let how = match reach(spec.id) {
-                None => "**not yet**".to_string(),
+                None => match LEFT_OUT.iter().find(|(id, _)| *id == spec.id) {
+                    Some((_, why)) => format!("left out: {why}"),
+                    None => "**not yet**".to_string(),
+                },
                 Some(Reach::Direct(how)) => how.to_string(),
                 Some(kind) => {
                     let place = if spec.menu.is_empty() {

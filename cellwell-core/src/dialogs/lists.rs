@@ -143,6 +143,49 @@ fn run_macro(_: &OpenManager, book: &mut Book, key: &Json) {
     leave(book, key, "macro.run", json!({"name": key}));
 }
 
+const SCRIPTS: Listing = Listing {
+    style: Style {
+        title: "Scripts",
+        headers: ["Name", "Steps", "May run"],
+        first: 260.0,
+        last: 110.0,
+    },
+    command: "automate.allScripts",
+    entry: |s| Entry {
+        row: [
+            text(&s["name"]),
+            text(&s["steps"]),
+            match (s["kind"] == "vba", s["trusted"] == true) {
+                (true, _) => "Never here",
+                (_, true) => "Yes",
+                _ => "Not trusted",
+            }
+            .into(),
+        ],
+        key: s["name"].clone(),
+    },
+    buttons: &[
+        ("Run", run_script),
+        ("Trust This Workbook", |open, book, key| {
+            change(open, book, key, "automate.trustScripts", json!({}));
+        }),
+        ("Delete", |open, book, key| {
+            change(
+                open,
+                book,
+                key,
+                "automate.deleteScript",
+                json!({"name": key}),
+            );
+        }),
+    ],
+    open: run_script,
+};
+
+fn run_script(_: &OpenManager, book: &mut Book, key: &Json) {
+    leave(book, key, "automate.runScript", json!({"name": key}));
+}
+
 const WATCHES: Listing = Listing {
     style: Style {
         title: "Watched Cells",
@@ -356,6 +399,7 @@ impl Things {
         Some(match self {
             Things::Books => &BOOKS,
             Things::Macros => &MACROS,
+            Things::Scripts => &SCRIPTS,
             Things::Watches => &WATCHES,
             Things::Views => &VIEWS,
             Things::EditRanges => &EDIT_RANGES,

@@ -83,6 +83,9 @@ Page Break Preview shows on the grid where the pages divide.
 A PivotTable sums up a list by its columns. Its field list puts them in rows, columns, values and
 filters, and its own menus appear while the active cell is in it.
 
+Data > Quick Analysis adds totals or sparklines beside the selected block. Whole columns dragged by
+their border and dropped with Shift go in between the others.
+
 Insert > Draw has a pen and an eraser; Escape puts them down. Page Layout > Background lays a picture
 under the cells.
 

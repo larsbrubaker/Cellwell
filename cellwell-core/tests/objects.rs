@@ -10,12 +10,6 @@ use gridcraft_engine::model::{Anchor, ObjKind};
 use rig::*;
 use serde_json::{Value as Json, json};
 
-fn pick(rig: &mut Rig, id: &str, params: Json) {
-    rig.book.borrow_mut().queue(Invoke::new(id, params));
-    rig.frame();
-    rig.frame();
-}
-
 /// A few numbers with names, and a chart of them made from the menu, at D2.
 fn charted() -> Rig {
     let mut rig = Rig::new(Book::new());

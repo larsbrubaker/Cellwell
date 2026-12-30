@@ -2,7 +2,7 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**277 of the 295 commands that have a place in the menus can be reached in Cellwell (93%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**280 of the 295 commands that have a place in the menus can be reached in Cellwell (94%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
@@ -20,11 +20,11 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Page Layout | 19 | 22 |
 | Format | 3 | 3 |
 | Table Design | 3 | 3 |
-| Automate | 0 | 4 |
+| Automate | 3 | 4 |
 | Draw | 4 | 4 |
 | PivotTable Analyze | 9 | 9 |
 | PivotTable Design | 5 | 5 |
-| Not in a menu | 72 | 103 |
+| Not in a menu | 85 | 103 |
 
 ## File
 
@@ -152,7 +152,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Manage Rules… | `home.manageRules` | menu |
 | Draw Border | `home.drawBorder` | **not yet** |
 | New Cell Style… | `home.newCellStyle` | menu, dialog |
-| Add-ins | `home.addIns` | **not yet** |
+| Add-ins | `home.addIns` | left out: the engine has none, and answers with an empty list |
 
 ## Insert
 
@@ -228,7 +228,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Show All Notes | `review.showAllNotes` | menu |
 | Convert to Comments | `review.convertToComments` | menu |
 | Spelling | `review.spelling` | menu, shows the result, F7 |
-| Thesaurus | `review.thesaurus` | **not yet** |
+| Thesaurus | `review.thesaurus` | left out: the engine lists words that begin alike, not words that mean the same |
 
 ## Data
 
@@ -345,11 +345,11 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Send Backward | `arrange.sendBackward` | menu, choices |
 | Selection Pane | `arrange.selectionPane` | menu |
 | Align | `arrange.align` | menu, choices |
-| Group | `arrange.group` | **not yet** |
+| Group | `arrange.group` | left out: the engine only lines the objects up on the left; Align does that |
 | Rotate | `arrange.rotate` | menu |
 | Colors | `pageLayout.themeColors` | menu, choices |
 | Fonts | `pageLayout.themeFonts` | menu, dialog |
-| Effects | `pageLayout.themeEffects` | **not yet** |
+| Effects | `pageLayout.themeEffects` | left out: it changes nothing in the engine |
 | Background | `pageLayout.background` | menu, choices |
 | Page Setup… | `pageLayout.pageSetup` | menu, dialog |
 
@@ -373,10 +373,10 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 
 | Command | Id | How |
 | --- | --- | --- |
-| Record Actions | `automate.recordActions` | **not yet** |
-| New Script | `automate.newScript` | **not yet** |
-| All Scripts | `automate.allScripts` | **not yet** |
-| Trust Scripts | `automate.trustScripts` | **not yet** |
+| Record Actions | `automate.recordActions` | menu |
+| New Script | `automate.newScript` | left out: for programs: it takes the steps as text; Record Actions makes one |
+| All Scripts | `automate.allScripts` | menu |
+| Trust Scripts | `automate.trustScripts` | the list of scripts |
 
 ## Draw
 
@@ -415,7 +415,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 
 | Command | Id | How |
 | --- | --- | --- |
-| Encode Workbook | `file.saveBytes` | **not yet** |
+| Encode Workbook | `file.saveBytes` | left out: for programs, not people |
 | Default Column Width for New Workbooks | `options.newWorkbookColumnWidth` | dialog |
 | Enter Cell | `cell.set` | typing in a cell |
 | Set Values | `range.setValues` | typing in a cell |
@@ -432,7 +432,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | AutoFill | `edit.autoFill` | dragging the fill handle |
 | Edit Cell | `edit.beginEdit` | F2 |
 | Shrink to Fit | `home.shrinkToFit` |  |
-| Move Columns | `sheet.moveColumns` | **not yet** |
+| Move Columns | `sheet.moveColumns` | dragging the border of whole columns with Shift |
 | Activate Sheet | `sheet.activate` | the sheet tabs |
 | Next Sheet | `sheet.next` | Ctrl+PageDown |
 | Previous Sheet | `sheet.previous` | Ctrl+PageUp |
@@ -450,16 +450,16 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Assign Action | `control.assign` | dialog |
 | Change Control Value | `control.setValue` | pressing it on the sheet |
 | Press Button | `control.press` | pressing it on the sheet |
-| Form Controls | `control.list` | **not yet** |
+| Form Controls | `control.list` | left out: for programs, not people |
 | Edit Equation | `equation.edit` | dialog |
 | Filter Column | `data.filterBy` | dialog |
-| Check Value Against Validation | `data.validate` | **not yet** |
+| Check Value Against Validation | `data.validate` | left out: for programs, not people |
 | Validation List Items | `data.validationList` | the button beside a cell with a list |
 | Show Outline Levels | `data.showLevels` | the numbered buttons beside the headers |
 | List Functions | `formulas.functions` | Insert Function |
 | Delete Name | `formulas.deleteName` | dialog |
 | Convert to Number | `formulas.convertToNumber` |  |
-| Evaluate | `formulas.evaluate` | **not yet** |
+| Evaluate | `formulas.evaluate` | left out: for programs, not people |
 | Show Zeros | `view.showZeros` |  |
 | Show Page Breaks | `view.showPageBreaks` |  |
 | Show Outline Symbols | `view.showOutlineSymbols` | Ctrl+8 |
@@ -470,36 +470,36 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Default Accounting Currency | `options.defaultAccounting` | dialog |
 | Region | `app.region` | dialog |
 | Customize Status Bar | `view.statusBar` | dialog |
-| Inspect Workbook | `document.inspect` | **not yet** |
-| Read Range | `sheet.read` | **not yet** |
-| Get Cell | `cell.get` | **not yet** |
+| Inspect Workbook | `document.inspect` | left out: for programs, not people |
+| Read Range | `sheet.read` | left out: for programs, not people |
+| Get Cell | `cell.get` | left out: for programs, not people |
 | Selection Statistics | `selection.stats` | the status bar |
-| Undo History | `history.list` | **not yet** |
+| Undo History | `history.list` | left out: for programs, not people |
 | List Commands | `app.commands` | the menus |
-| Set Scatter Series X Range | `chart.setScatterSeriesX` | **not yet** |
-| Resize Chart Data | `chart.setValuesRange` | **not yet** |
-| Run Script | `automate.runScript` | **not yet** |
-| Delete Script | `automate.deleteScript` | **not yet** |
+| Set Scatter Series X Range | `chart.setScatterSeriesX` | Select Data |
+| Resize Chart Data | `chart.setValuesRange` | Select Data |
+| Run Script | `automate.runScript` | the list of scripts |
+| Delete Script | `automate.deleteScript` | the list of scripts |
 | Stop Action | `automate.stopAction` | **not yet** |
 | Toggle Checkbox | `cell.toggleCheckbox` | Space, or a press on the box |
 | List Macros | `macro.list` | the list of macros |
 | Get Macro | `macro.get` | the list of macros |
-| Save Macro | `macro.save` | **not yet** |
+| Save Macro | `macro.save` | left out: for programs, not people |
 | Delete Macro | `macro.delete` | the list of macros |
 | Rename Macro | `macro.rename` | the list of macros |
 | Run Macro | `macro.run` | the list of macros |
 | Check Macro | `macro.check` | **not yet** |
 | Step Into | `macro.debug` | **not yet** |
 | Ink Stroke | `draw.stroke` | the pen |
-| Format WordArt | `wordArt.set` | **not yet** |
+| Format WordArt | `wordArt.set` | choices |
 | Add to Dictionary | `review.addToDictionary` | **not yet** |
 | Change | `review.changeSpelling` | **not yet** |
-| Solver Reports | `data.solverReport` | **not yet** |
-| Save Model | `data.solverSaveModel` | **not yet** |
-| Load Model | `data.solverLoadModel` | **not yet** |
+| Solver Reports | `data.solverReport` | dialog |
+| Save Model | `data.solverSaveModel` | dialog |
+| Load Model | `data.solverLoadModel` | dialog |
 | Reset All | `data.solverReset` |  |
 | PivotTable Fields | `pivot.fields` | **not yet** |
-| PivotTables | `pivot.list` | **not yet** |
+| PivotTables | `pivot.list` | left out: for programs, not people |
 | Add Field | `pivot.addField` | the PivotTable's field list |
 | Remove Field | `pivot.removeField` | the PivotTable's field list |
 | Move Field | `pivot.moveField` | the PivotTable's field list |
@@ -509,12 +509,12 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Set Python Code | `python.set` | **not yet** |
 | Python Output | `python.output` | **not yet** |
 | Toggle Slicer Value | `slicer.toggle` | pressing its values |
-| Clear Slicer Filter | `slicer.selectAll` | **not yet** |
+| Clear Slicer Filter | `slicer.selectAll` | Clear Slicer Filter, which is the same |
 | Clear Slicer Filter | `slicer.clear` |  |
-| Delete Slicer | `slicer.delete` | **not yet** |
+| Delete Slicer | `slicer.delete` | the Delete key, as for any object |
 | Add Scenario | `data.scenarioAdd` | dialog |
 | Show Scenario | `data.scenarioShow` | dialog |
 | Delete Scenario | `data.scenarioDelete` | dialog |
 | Scenario Summary | `data.scenarioSummary` | dialog |
-| Add Totals | `analysis.addTotal` | **not yet** |
-| Add Sparklines | `analysis.addSparklines` | **not yet** |
+| Add Totals | `analysis.addTotal` | choices |
+| Add Sparklines | `analysis.addSparklines` | choices |

@@ -83,6 +83,8 @@ was seen working in the real window.
   system's viewer, which knows the printers.*
 - [ ] **8. Analysis and the rest.** Pivot tables, Goal Seek, Solver, scenarios, protection, spelling,
   equations, form controls, and whatever the coverage report still lists.
+  *Done, with macros, scripts and Quick Analysis. Left: several windows on one workbook, and editing
+  a macro's steps. The coverage report says which commands are left out, and why.*
 
 Throughout: every control has a name for screen readers and works from the keyboard. Right-to-left
 sheets wait for bidirectional text in agg-gui, which is a project of its own.

@@ -4,15 +4,9 @@ mod rig;
 
 use agg_gui::Key;
 use cellwell_core::Book;
-use cellwell_core::commands::{Invoke, Reach, reach};
+use cellwell_core::commands::{Reach, reach};
 use rig::*;
-use serde_json::{Value as Json, json};
-
-fn pick(rig: &mut Rig, id: &str, params: Json) {
-    rig.book.borrow_mut().queue(Invoke::new(id, params));
-    rig.frame();
-    rig.frame();
-}
+use serde_json::json;
 
 /// Where the shapes start, in the sheet's units.
 fn lefts(rig: &Rig) -> Vec<f64> {

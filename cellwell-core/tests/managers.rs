@@ -16,12 +16,6 @@ fn pick(rig: &mut Rig, id: &str) {
     rig.frame();
 }
 
-fn press_button(rig: &mut Rig, label: &str) {
-    let r = button(rig, label).unwrap_or_else(|| panic!("a button says {label}"));
-    press_at(rig, r.x + r.width / 2.0, r.y + r.height / 2.0);
-    rig.frame();
-}
-
 /// Picks one of a field's choices by going down to it from the first.
 fn choose(rig: &mut Rig, field: &str, down: usize) {
     let r = named(rig, field).unwrap_or_else(|| panic!("a field called {field}"));

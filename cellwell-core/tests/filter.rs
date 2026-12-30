@@ -45,11 +45,6 @@ fn hidden(rig: &Rig) -> Vec<u32> {
         .collect()
 }
 
-fn press_button(rig: &mut Rig, label: &str) {
-    let r = button(rig, label).unwrap_or_else(|| panic!("a button says {label}"));
-    press_at(rig, r.x + r.width / 2.0, r.y + r.height / 2.0);
-}
-
 fn labels(rig: &Rig) -> Vec<(String, bool)> {
     match &rig.book.borrow().dialog {
         Some(Dialog::Filter(open)) => open.list.items.borrow().clone(),

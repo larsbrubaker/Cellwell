@@ -163,6 +163,7 @@ pub fn reach(id: &str) -> Option<Reach> {
         "selection.next" => Direct("Enter and Tab in a selection"),
         "edit.autoFill" => Direct("dragging the fill handle"),
         "range.move" => Direct("dragging the selection's border"),
+        "sheet.moveColumns" => Direct("dragging the border of whole columns with Shift"),
         "sheet.activate" => Direct("the sheet tabs"),
         "selection.stats" => Direct("the status bar"),
         "app.commands" => Direct("the menus"),
@@ -315,6 +316,9 @@ pub fn reach(id: &str) -> Option<Reach> {
         "data.fromTableRange" => Run,
         "data.solver" => Ask(&analysis::SOLVER),
         "data.solverReset" => Run,
+        "data.solverReport" => Ask(&analysis::SOLVER_REPORT),
+        "data.solverSaveModel" => Ask(&analysis::SOLVER_SAVE),
+        "data.solverLoadModel" => Ask(&analysis::SOLVER_LOAD),
         "data.forecastSheet" => Ask(&analysis::FORECAST),
         "data.analysisToolPak" => Ask(&analysis::TOOLS),
         "data.consolidate" => Ask(&form::CONSOLIDATE),
@@ -407,6 +411,82 @@ pub fn reach(id: &str) -> Option<Reach> {
         "insert.picture" | "data.fromTextCsv" => Run,
         "insert.slicer" | "table.insertSlicer" => Ask(&objects::SLICER),
         "slicer.clear" => Run,
+        "slicer.selectAll" => Direct("Clear Slicer Filter, which is the same"),
+        "slicer.delete" => Direct("the Delete key, as for any object"),
+        "wordArt.set" => Choices(&[
+            ("Classic", r##"{"style":"Classic"}"##),
+            ("Midnight", r##"{"style":"Midnight"}"##),
+            ("Sunrise", r##"{"style":"Sunrise"}"##),
+            ("Lagoon", r##"{"style":"Lagoon"}"##),
+            ("Ember", r##"{"style":"Ember"}"##),
+            ("Mint Outline", r##"{"style":"Mint Outline"}"##),
+            ("Ink Stamp", r##"{"style":"Ink Stamp"}"##),
+            ("Orchid", r##"{"style":"Orchid"}"##),
+            ("Graphite", r##"{"style":"Graphite"}"##),
+            ("Lime Pop", r##"{"style":"Lime Pop"}"##),
+        ]),
+        "analysis.addTotal" => Choices(&[
+            ("Sum Below", r##"{"function":"sum","direction":"columns"}"##),
+            (
+                "Average Below",
+                r##"{"function":"average","direction":"columns"}"##,
+            ),
+            (
+                "Count Below",
+                r##"{"function":"count","direction":"columns"}"##,
+            ),
+            (
+                "Share of Total, at the Right",
+                r##"{"function":"percentTotal","direction":"columns"}"##,
+            ),
+            (
+                "Running Total, at the Right",
+                r##"{"function":"runningTotal","direction":"columns"}"##,
+            ),
+            (
+                "Sum at the Right",
+                r##"{"function":"sum","direction":"rows"}"##,
+            ),
+            (
+                "Average at the Right",
+                r##"{"function":"average","direction":"rows"}"##,
+            ),
+            (
+                "Count at the Right",
+                r##"{"function":"count","direction":"rows"}"##,
+            ),
+            (
+                "Share of Total Below",
+                r##"{"function":"percentTotal","direction":"rows"}"##,
+            ),
+            (
+                "Running Total Below",
+                r##"{"function":"runningTotal","direction":"rows"}"##,
+            ),
+        ]),
+        "analysis.addSparklines" => Choices(&[
+            (
+                "Lines at the Right",
+                r##"{"type":"line","direction":"rows"}"##,
+            ),
+            (
+                "Columns at the Right",
+                r##"{"type":"column","direction":"rows"}"##,
+            ),
+            (
+                "Wins and Losses at the Right",
+                r##"{"type":"winLoss","direction":"rows"}"##,
+            ),
+            ("Lines Below", r##"{"type":"line","direction":"columns"}"##),
+            (
+                "Columns Below",
+                r##"{"type":"column","direction":"columns"}"##,
+            ),
+            (
+                "Wins and Losses Below",
+                r##"{"type":"winLoss","direction":"columns"}"##,
+            ),
+        ]),
         "insert.button" => Ask(&objects::BUTTON),
         "insert.slider" => Ask(&objects::SLIDER),
         "insert.spinButton" => Ask(&objects::SPIN),
@@ -442,6 +522,7 @@ pub fn reach(id: &str) -> Option<Reach> {
         ]),
         "chart.set" => Ask(&objects::CHART),
         "chart.selectData" => Ask(&objects::CHART_DATA),
+        "chart.setValuesRange" | "chart.setScatterSeriesX" => Direct("Select Data"),
         "chart.move" => Ask(&objects::CHART_MOVE),
         "chart.formatSelection" => Ask(&objects::SERIES_COLOR),
         "chart.quickLayout" => Choices(&[
@@ -499,6 +580,11 @@ pub fn reach(id: &str) -> Option<Reach> {
         "view.switchWindows" => Reach::Manage(Things::Books),
         "view.macros" => Reach::Manage(Things::Macros),
         "macro.record" => Ask(&lists::RECORD),
+        "automate.allScripts" => Reach::Manage(Things::Scripts),
+        "automate.recordActions" => Run,
+        "automate.runScript" | "automate.deleteScript" | "automate.trustScripts" => {
+            Direct("the list of scripts")
+        }
         "macro.run" | "macro.rename" | "macro.delete" | "macro.list" | "macro.get" => {
             Direct("the list of macros")
         }

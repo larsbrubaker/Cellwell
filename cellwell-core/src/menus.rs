@@ -38,6 +38,14 @@ const PLACED: &[(&str, &[&str], &str)] = &[
     ),
     ("File", &["Options", "General"], "options.defaultAccounting"),
     ("File", &["Options", "General"], "app.region"),
+    ("Data", &["Quick Analysis"], "analysis.addTotal"),
+    ("Data", &["Quick Analysis"], "analysis.addSparklines"),
+    ("Data", &["Solver Model"], "data.solverReport"),
+    ("Data", &["Solver Model"], "data.solverSaveModel"),
+    ("Data", &["Solver Model"], "data.solverLoadModel"),
+    ("Format", &[], "wordArt.set"),
+    ("View", &["Macros"], "automate.allScripts"),
+    ("View", &["Macros"], "automate.recordActions"),
 ];
 
 /// The menus always in the bar, in order. The rest appear for what is selected.
@@ -147,6 +155,7 @@ fn entries(book: &Book, name: &str) -> Vec<MenuEntry> {
     }
     for (menu, path, id) in PLACED {
         if *menu == name
+            && (*id != "wordArt.set" || book.in_word_art())
             && let Some(row) = row(book, id)
         {
             place(&mut out, path, row);
