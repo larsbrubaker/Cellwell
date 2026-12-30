@@ -11,11 +11,16 @@ use agg_gui::{
 };
 use serde_json::{Value as Json, json};
 
+use super::areas::Areas;
 use super::{Dialog, OpenForm, TEXT_SIZE, cancel_button, frame, main_button, plain_button};
 use crate::Book;
 use crate::book::SharedBook;
 use crate::commands::{Form, Reach, forms_pivot, forms_rules, reach};
 use crate::strips::{DIM, ERROR, TEXT};
+
+/// The heights of the list's header and rows.
+pub(super) const HEADER: f64 = 24.0;
+pub(super) const ROW: f64 = 24.0;
 
 /// What is listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,7 +188,7 @@ impl OpenManager {
         }
     }
 
-    fn edit(&self, book: &mut Book) {
+    pub(super) fn edit(&self, book: &mut Book) {
         if let Some(listing) = self.things.listing() {
             let key = self.key(book);
             return (listing.open)(self, book, &key);
@@ -277,42 +282,8 @@ impl OpenManager {
     }
 
     /// The picked field of the PivotTable.
-    fn field(&self, book: &Book) -> Option<String> {
+    pub(super) fn field(&self, book: &Book) -> Option<String> {
         book.pivot_fields.get(self.picked.get()).cloned()
-    }
-
-    /// Puts the picked field in an area. It leaves the one it was in, unless it is summed up
-    /// there or will be here: a field can be both a heading and a value.
-    fn put(&self, book: &mut Book, area: &str) {
-        let (Some(field), Some(pivot)) = (self.field(book), book.pivot()) else {
-            return;
-        };
-        let id = pivot.id;
-        let mut steps = Vec::new();
-        if area != "values" {
-            let on = |fields: &[gridcraft_engine::model::PivotField]| {
-                fields.iter().any(|f| same(&f.source_col, &field))
-            };
-            let filters = pivot.filters.iter().any(|f| same(&f.source_col, &field));
-            for (name, there) in [
-                ("rows", on(&pivot.rows)),
-                ("columns", on(&pivot.columns)),
-                ("filters", filters),
-            ] {
-                if there && name == area {
-                    return;
-                }
-                if there {
-                    let params = json!({"pivot": id, "field": field, "area": name});
-                    steps.push(("pivot.removeField", params));
-                }
-            }
-        }
-        let params = json!({"pivot": id, "field": field, "area": area});
-        steps.push(("pivot.addField", params));
-        let done = book.ask_together("Move Field", &steps);
-        self.say(done.err().unwrap_or_default());
-        self.read(book);
     }
 
     /// Moves the picked field before or after the next one in its area.
@@ -406,7 +377,7 @@ fn form_of(id: &str) -> Option<&'static Form> {
     }
 }
 
-fn same(a: &str, b: &str) -> bool {
+pub(super) fn same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 
@@ -573,13 +544,15 @@ pub(super) fn content(
     } = open.things.style();
     let header_font = Arc::clone(font);
     let said = Rc::clone(&open.rows);
+    let offset = Rc::new(Cell::new(0.0));
     let table = Table::builder()
         .columns(vec![
             TableColumn::exact(first),
             TableColumn::remainder(),
             TableColumn::exact(last),
         ])
-        .header_height(24.0)
+        .scroll_offset_cell(Rc::clone(&offset))
+        .header_height(HEADER)
         .header_painter(Box::new(move |cell, ctx| {
             ctx.set_font(Arc::clone(&header_font));
             ctx.set_font_size(TEXT_SIZE);
@@ -592,7 +565,7 @@ pub(super) fn content(
         }))
         .rows_provider(Box::new(move || TableRows::Homogeneous {
             count: count.borrow().len(),
-            height: 24.0,
+            height: ROW,
         }))
         .selection_pred(Box::new(move |row| shown.get() == row))
         .sense_click(true)
@@ -671,14 +644,15 @@ pub(super) fn content(
     )
     .with_h_anchor(HAnchor::STRETCH);
 
+    let mut list: Box<dyn Widget> = Box::new(table.with_name("List").with_access_name("List"));
+    if open.things == Things::Fields {
+        list = Box::new(Areas::new(list, book, open, font, offset));
+    }
     let body = FlexColumn::new()
         .with_gap(8.0)
         .with_h_anchor(HAnchor::STRETCH)
         .add(Box::new(tools))
-        .add_flex(
-            Box::new(table.with_name("List").with_access_name("List")),
-            1.0,
-        )
+        .add_flex(list, 1.0)
         .add(Box::new(error));
     let mut buttons = Vec::new();
     if open.things != Things::Names {
@@ -702,7 +676,11 @@ pub(super) fn content(
             } else {
                 620.0
             },
-            420.0,
+            if open.things == Things::Fields {
+                520.0
+            } else {
+                420.0
+            },
         ),
     )
 }

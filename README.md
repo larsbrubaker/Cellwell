@@ -48,11 +48,13 @@ A file can also be dropped on the window.
 | Drag or double-click a header's edge | resize, or fit to the content |
 | Drag or double-click the square at a selection's corner | continue a series, or fill beside the data |
 | Drag a selection's border | move the cells |
+| Drag the line after frozen rows or columns | freeze more or fewer; at the start of the sheet, none |
 | Right-click cells, headers or tabs | the commands for them |
 | Drag, double-click a sheet tab | reorder, rename |
 | The button in a filtered header, or beside a cell with a list | choose the values to show, or the value |
 | The boxes beside the headers of grouped rows or columns | hide or show a group, or all of a level |
 | Click or drag a chart, picture or shape | select or move it; its handles resize it, a double-click opens its dialog |
+| Drag a field in the PivotTable Fields dialog | from the list or another area to where it belongs, or out of them all |
 | Rest the pointer on a cell with a marked corner or a link | read the note or comment, or see where the link goes |
 | Cmd/Ctrl + click a link | follow it; one that leaves the workbook shows its address and asks first |
 | Click a slicer's values, with Cmd/Ctrl for several | filter its table; the header moves it, its cross shows all |

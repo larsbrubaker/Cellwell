@@ -201,3 +201,110 @@ fn a_double_click_on_a_value_lists_its_records() {
     );
     assert_eq!((rig.text("C2"), rig.text("C3")), ("5".into(), "8".into()));
 }
+
+/// Where the areas are in the window, and the names in them, by the engine's order.
+fn arranged(rig: &Rig) -> [Vec<String>; 4] {
+    let book = rig.book.borrow();
+    let pivot = &book.sheet().unwrap().pivots[0];
+    let axis = |f: &[gridcraft_engine::model::PivotField]| {
+        f.iter().map(|f| f.source_col.clone()).collect::<Vec<_>>()
+    };
+    [
+        pivot.filters.iter().map(|f| f.source_col.clone()).collect(),
+        axis(&pivot.columns),
+        axis(&pivot.rows),
+        pivot.values.iter().map(|v| v.name.clone()).collect(),
+    ]
+}
+
+/// The middle of the `row`th name of an area, or the `row`th field of the list for area 9.
+fn spot(rig: &mut Rig, area: usize, row: f64) -> (f64, f64) {
+    let b = named(rig, "Areas").expect("the areas");
+    let (x, y) = if area == 9 {
+        (b.x + 40.0, b.y + 24.0 + 24.0 * row + 12.0)
+    } else {
+        let width = b.width / 4.0;
+        (
+            b.x + width * (area as f64 + 0.5),
+            b.y + b.height - 128.0 + 22.0 + 20.0 * row + 10.0,
+        )
+    };
+    // The rig counts drags from under the menus.
+    (x, y - MENU)
+}
+
+fn carry(rig: &mut Rig, from: (usize, f64), to: (usize, f64)) {
+    let (from, to) = (spot(rig, from.0, from.1), spot(rig, to.0, to.1));
+    rig.drag(from, to);
+    rig.frame();
+}
+
+#[test]
+fn fields_are_dragged_between_the_list_and_the_areas() {
+    let mut rig = started();
+    carry(&mut rig, (9, 0.0), (2, 0.0));
+    carry(&mut rig, (9, 1.0), (2, 0.9));
+    carry(&mut rig, (9, 2.0), (3, 0.0));
+    assert_eq!(arranged(&rig)[2], ["Place", "Fruit"]);
+    assert_eq!(arranged(&rig)[3], ["Sum of Sold"]);
+    // Up in its own area, by letting go over the upper half of the first.
+    carry(&mut rig, (2, 1.0), (2, -0.3));
+    assert_eq!(arranged(&rig)[2], ["Fruit", "Place"]);
+    // Let go where it was, it stays; and down again.
+    carry(&mut rig, (2, 0.0), (2, 0.4));
+    assert_eq!(arranged(&rig)[2], ["Fruit", "Place"]);
+    carry(&mut rig, (2, 0.0), (2, 1.4));
+    assert_eq!(arranged(&rig)[2], ["Place", "Fruit"]);
+    // To another area, and by the list out of that again.
+    carry(&mut rig, (2, 1.0), (1, 0.0));
+    assert_eq!(arranged(&rig)[1..3], [vec!["Fruit"], vec!["Place"]]);
+    carry(&mut rig, (9, 1.0), (0, 0.0));
+    assert_eq!(arranged(&rig)[0], ["Fruit"]);
+    assert!(arranged(&rig)[1].is_empty());
+    // Out of them all.
+    carry(&mut rig, (0, 0.0), (9, 1.0));
+    assert!(arranged(&rig)[0].is_empty());
+    // Escape puts it back, and the dialog stays.
+    let (from, to) = (spot(&mut rig, 2, 0.0), spot(&mut rig, 1, 0.0));
+    rig.press(from.0, from.1, NONE);
+    rig.move_to(to.0, to.1);
+    rig.key(Key::Escape, NONE);
+    rig.release(to.0, to.1);
+    rig.frame();
+    assert_eq!(arranged(&rig)[2], ["Place"]);
+    assert_eq!(listed(&rig).len(), 3);
+}
+
+#[test]
+fn the_heading_of_several_values_has_a_place_too() {
+    let mut rig = started();
+    carry(&mut rig, (9, 0.0), (2, 0.0));
+    carry(&mut rig, (9, 2.0), (3, 0.0));
+    carry(&mut rig, (9, 2.0), (3, 0.9));
+    assert_eq!(arranged(&rig)[3].len(), 2);
+    let on_rows = |rig: &Rig| rig.book.borrow().sheet().unwrap().pivots[0].values_on_rows;
+    assert!(!on_rows(&rig));
+    carry(&mut rig, (1, 0.0), (2, 0.9));
+    assert!(on_rows(&rig), "{:?}", arranged(&rig));
+    carry(&mut rig, (2, 1.0), (1, 0.0));
+    assert!(!on_rows(&rig));
+}
+
+#[test]
+fn a_field_moved_to_another_area_keeps_how_it_was_sorted() {
+    let mut rig = started();
+    click_row(&mut rig, 0);
+    press_button(&mut rig, "Rows");
+    let id = rig.book.borrow().sheet().unwrap().pivots[0].id;
+    rig.run(
+        "pivot.sort",
+        json!({"pivot": id, "field": "Place", "descending": true}),
+    );
+    let before = format!("{:?}", rig.book.borrow().sheet().unwrap().pivots[0].rows[0]);
+    press_button(&mut rig, "Columns");
+    let after = format!(
+        "{:?}",
+        rig.book.borrow().sheet().unwrap().pivots[0].columns[0]
+    );
+    assert_eq!(before, after);
+}

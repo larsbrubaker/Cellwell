@@ -7,6 +7,7 @@
 //! - [`notes`]: notes, comments and links.
 //! - [`paper`]: the page layout view.
 //! - [`pages`]: page breaks, and [`breaks`]: moving them.
+//! - [`freeze`]: moving the lines that end the frozen rows and columns.
 //! - [`point`]: writing a formula by pointing at its cells.
 //! - [`editor`] handles typing in a cell (an agg-gui `TextArea` placed over it).
 
@@ -16,6 +17,7 @@ mod chart_cells;
 pub mod checks;
 mod editor;
 pub(crate) mod flags;
+mod freeze;
 mod hand;
 mod headings;
 mod icons;
