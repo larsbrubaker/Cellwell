@@ -424,6 +424,7 @@ impl Book {
                 }
             }
             _ if id == "range.move" => self.move_cells(params),
+            _ if id == "insert.table" => self.make_table(params),
             _ if id == "edit.formatPainter" && nothing_given => {
                 // Picking it again puts it down.
                 self.painting = !self.painting && self.run(&id, params).is_some();
