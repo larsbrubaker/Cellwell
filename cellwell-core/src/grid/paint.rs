@@ -96,6 +96,7 @@ impl Painter<'_> {
         style: BorderStyle,
         c: Color,
     ) {
+        let most = if vertical { self.height } else { WIDEST };
         let mut line = |at: f64, from: f64, to: f64, w: f64| {
             let at = at - (w / 2.0).ceil();
             self.fill(
@@ -123,7 +124,8 @@ impl Painter<'_> {
             BorderStyle::Dotted | BorderStyle::Hair => (w, w),
             _ => (4.0, 2.0),
         };
-        let mut p = from;
+        // A merged cell can be millions of pixels tall; only what can be in the window is drawn.
+        let (mut p, to) = (skip_to_window(from, on + off), to.min(most + 20.0));
         while p < to {
             line(at, p, (p + on).min(to), w);
             p += on + off;
@@ -161,6 +163,14 @@ impl Painter<'_> {
             p.ctx.set_line_dash(&[], 0.0);
         });
     }
+}
+
+/// No window is wider.
+pub(super) const WIDEST: f64 = 20_000.0;
+
+/// Where a dashed line from `from` comes near the window, a whole number of dashes later.
+pub(super) fn skip_to_window(from: f64, dash: f64) -> f64 {
+    from + ((-20.0 - from) / dash).ceil().max(0.0) * dash
 }
 
 /// A dash of the outline of copied cells, with the space after it.
@@ -595,10 +605,7 @@ fn dashes(p: &mut Painter<'_>, view: &View<'_>, range: RangeRef) {
     let a = view.range(block(range));
     let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
     // Only what is near the window, starting on a whole dash so that they scroll with the cells.
-    let near = |from: f64, to: f64, end: f64| {
-        let skipped = ((-20.0 - from) / DASH).ceil().max(0.0);
-        (from + skipped * DASH, to.min(end + 20.0))
-    };
+    let near = |from: f64, to: f64, end: f64| (skip_to_window(from, DASH), to.min(end + 20.0));
     let (x0, x1) = near(a.left, a.right, view.width);
     let (y0, y1) = near(a.top, a.bottom, view.height);
     for (ink, long) in [(Color::white(), DASH), (ACCENT, DASH * 0.6)] {
