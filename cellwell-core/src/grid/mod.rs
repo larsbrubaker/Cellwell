@@ -24,6 +24,7 @@ mod pages;
 mod paint;
 pub(crate) mod paper;
 mod point;
+mod ruler;
 
 use std::sync::Arc;
 
@@ -142,8 +143,12 @@ impl Grid {
         let key = book.key();
         // Neither of these counts as a change to the workbook.
         let shape = (sheet.zoom, sheet.view);
-        match &self.lines {
-            Some((k, s, _)) if *k == key && *s == shape => return,
+        let ruler = sheet.view == SheetViewMode::PageLayout && !book.session.hide_ruler;
+        match &mut self.lines {
+            Some((k, s, lines)) if *k == key && *s == shape => {
+                lines.ruler = ruler;
+                return;
+            }
             Some((k, ..)) if (k.window, k.sheet) != (key.window, key.sheet) => {
                 self.scrolls.insert((k.window, k.sheet), self.scroll);
                 self.scroll = self
@@ -163,6 +168,7 @@ impl Grid {
             let file = book.doc().map_or_else(String::new, |d| d.title.clone());
             let path = book.doc().and_then(|d| d.path.clone()).unwrap_or_default();
             lines.on_paper(paper.named(file, path));
+            lines.ruler = ruler;
         }
         self.looks.sync(key, lines.zoom);
         self.lines = Some((key, shape, lines));
@@ -190,6 +196,10 @@ impl Grid {
         }
         view.header_w += lines.outline.gutter(true);
         view.header_h += lines.outline.gutter(false);
+        if lines.ruler {
+            view.header_w += ruler::RULER;
+            view.header_h += ruler::RULER;
+        }
         view.frozen_rows = lines.freeze.0 as usize;
         view.frozen_cols = lines.freeze.1 as usize;
         view.scroll = scroll;
@@ -418,6 +428,7 @@ impl Widget for Grid {
     /// Headers and scroll bars go over the editor, which can be scrolled partly under them.
     fn paint_overlay(&mut self, ctx: &mut dyn DrawCtx) {
         self.paint_headers(ctx);
+        self.paint_rulers(ctx);
         self.paint_outline(ctx);
         self.paint_bars(ctx);
         self.paint_hand(ctx);

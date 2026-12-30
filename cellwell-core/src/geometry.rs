@@ -187,6 +187,8 @@ pub struct Lines {
     pub outline: Outline,
     /// The pages, in the page layout view.
     pub paper: Option<Paper>,
+    /// Whether there are rulers along them.
+    pub ruler: bool,
 }
 
 impl Lines {
@@ -210,6 +212,7 @@ impl Lines {
                 MAX_COLS,
             ),
             paper: None,
+            ruler: false,
             used: sheet.used_range(),
             freeze: sheet.freeze.unwrap_or((0, 0)),
             zoom: (f64::from(sheet.zoom) / 100.0).clamp(0.1, 4.0),

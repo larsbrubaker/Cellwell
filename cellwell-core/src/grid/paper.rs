@@ -19,6 +19,7 @@ use gridcraft_engine::model::{Sheet, Workbook};
 use super::Grid;
 use super::pages::layout_on_screen;
 use super::paint::Painter;
+use super::ruler::Along;
 use crate::fonts::FontBook;
 use crate::geometry::{Band, View};
 
@@ -164,6 +165,37 @@ impl Paper {
             (left + size(self.layout.page_w)).round(),
             (top + size(self.layout.page_h)).round(),
         )
+    }
+
+    /// An inch of paper on screen.
+    pub(super) fn inch(&self, view: &View<'_>) -> f64 {
+        72.0 * self.unit * view.zoom
+    }
+
+    /// The pages in view along one axis, for its ruler.
+    pub(super) fn along(&self, view: &View<'_>, rows: bool) -> Vec<Along> {
+        let [left, right, top, bottom, ..] = self.layout.margins;
+        let (shown, bands, on) = if rows {
+            (self.shown_rows(view), &self.rows, &self.on.0)
+        } else {
+            (self.shown_cols(view), &self.cols, &self.on.1)
+        };
+        let (before, after, size) = if rows {
+            (top, bottom, self.layout.page_h)
+        } else {
+            (left, right, self.layout.page_w)
+        };
+        let points = |v: f32| f64::from(v) * self.unit * view.zoom;
+        let pages = shown.into_iter().filter(|(i, ..)| on.contains(i));
+        let place = |(i, start, _): (usize, f64, f64)| {
+            let from = (start - (bands[i].before - GAP) * view.zoom).round();
+            let to = from + points(size);
+            Along {
+                paper: (from, to),
+                inner: (from + points(before), to - points(after)),
+            }
+        };
+        pages.map(place).collect()
     }
 
     /// The number of a page; `None` for the empty one after the last.

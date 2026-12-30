@@ -383,6 +383,7 @@ pub fn reach(id: &str) -> Option<Reach> {
         | "view.unfreezePanes"
         | "view.gridlines"
         | "view.headings"
+        | "view.ruler"
         | "view.showOutlineSymbols"
         | "view.zoomToSelection"
         | "view.showZeros"

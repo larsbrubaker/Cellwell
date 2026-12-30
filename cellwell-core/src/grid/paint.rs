@@ -276,7 +276,17 @@ impl Grid {
             let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
             p.clipped(view.cells(), |p| p.frame(a, 2.0, FREEZE_LINE));
         }
-        if let (Some(Drag::Size { rows, end, .. }), Some(label)) = (drag, label) {
+        let line = match (drag, label) {
+            (Some(Drag::Edge(edge)), _) => {
+                let (line, label) = edge.shown(&view);
+                let across = line.width() > line.height();
+                let along = if across { line.bottom } else { line.right };
+                Some((across, along, label))
+            }
+            (Some(Drag::Size { rows, end, .. }), Some(label)) => Some((rows, end, label)),
+            _ => None,
+        };
+        if let Some((rows, end, label)) = line {
             let (at, line) = if rows {
                 let line = Area::new(0.0, end - 1.0, view.width, end);
                 ((view.header_w + 6.0, end + 6.0), line)

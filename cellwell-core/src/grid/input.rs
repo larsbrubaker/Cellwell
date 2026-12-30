@@ -11,6 +11,7 @@ use super::breaks::Break;
 use super::editor::After;
 use super::hand::Grip;
 use super::modes::{Selecting, toggle};
+use super::ruler::Edge;
 use super::{Grid, y_down};
 use crate::commands::Invoke;
 use crate::context;
@@ -41,6 +42,8 @@ pub(super) enum Drag {
     Draw(Tool),
     /// A line between two pages.
     Break(Break),
+    /// The edge of a margin, on a ruler.
+    Edge(Edge),
     /// A row's or column's far edge: from `start` to `end`, once it has `moved`.
     Size {
         rows: bool,
@@ -80,7 +83,8 @@ impl Drag {
             | Drag::Object(_)
             | Drag::Work(_)
             | Drag::Draw(_)
-            | Drag::Break(_) => None,
+            | Drag::Break(_)
+            | Drag::Edge(_) => None,
         }
     }
 }
@@ -184,6 +188,11 @@ impl Grid {
                 }
                 if let Some(Drag::Break(held)) = self.drag {
                     self.drop_break(held);
+                    self.drag = None;
+                    return EventResult::Consumed;
+                }
+                if let Some(edge) = self.held_edge() {
+                    self.drop_edge(edge);
                     self.drag = None;
                     return EventResult::Consumed;
                 }
@@ -407,6 +416,10 @@ impl Grid {
             self.book.borrow_mut().message = None;
             return EventResult::Consumed;
         }
+        if let Some(edge) = self.edge_at(pos) {
+            self.drag = edge.filter(|_| !picks).map(Drag::Edge);
+            return EventResult::Consumed;
+        }
         self.book.borrow_mut().select_object(None);
         if !picks && let Some(button) = self.button_at(pos) {
             self.press_button(button);
@@ -547,6 +560,11 @@ impl Grid {
                 set_cursor_icon(held.cursor());
                 agg_gui::animation::request_draw();
             }
+            (Some(Drag::Edge(edge)), _) => {
+                *edge = edge.moved(down);
+                set_cursor_icon(edge.cursor());
+                agg_gui::animation::request_draw();
+            }
             (Some(Drag::Object(held)), _) => {
                 held.to = down;
                 agg_gui::animation::request_draw();
@@ -588,6 +606,10 @@ impl Grid {
                 if self.tool().is_some() && on_cells && !on_bar {
                     set_cursor_icon(CursorIcon::Crosshair);
                     return EventResult::Consumed;
+                }
+                if let Some(edge) = self.edge_at(down) {
+                    set_cursor_icon(edge.map_or(CursorIcon::Default, Edge::cursor));
+                    return EventResult::Ignored;
                 }
                 let object = self.object_at(down).filter(|_| !on_bar);
                 if object.is_none() && !on_bar && self.point_at_margin(down) {

@@ -224,3 +224,48 @@ fn the_normal_view_comes_back_as_it_was() {
         100.0
     );
 }
+
+#[test]
+fn the_rulers_measure_from_the_margins_which_can_be_dragged() {
+    let mut rig = paged();
+    let there = view(&mut rig);
+    let margin = |rig: &Rig, side: usize| rig.book.borrow().sheet().unwrap().print.margins[side];
+    let inch = {
+        // The page's rows start half an inch down it.
+        let (first, _) = there.row_span(0);
+        assert!(first > there.header_h);
+        96.0
+    };
+    let y = 28.0 + 9.0;
+    let left = there.col_span(0).0;
+    rig.drag((left, y), (left + inch / 2.0, y));
+    assert!((margin(&rig, 0) - 1.0).abs() < 0.02, "{}", margin(&rig, 0));
+    let moved = view(&mut rig);
+    assert!((moved.col_span(0).0 - left - inch / 2.0).abs() < 2.0);
+
+    let top = moved.row_span(0).0;
+    rig.drag((9.0, 28.0 + top), (9.0, 28.0 + top + inch / 4.0));
+    assert!((margin(&rig, 2) - 0.75).abs() < 0.02, "{}", margin(&rig, 2));
+    rig.key(Key::Char('z'), CTRL);
+    assert!((margin(&rig, 2) - 0.5).abs() < 0.001, "one step");
+}
+
+#[test]
+fn the_rulers_can_be_put_away() {
+    let mut rig = paged();
+    let with = view(&mut rig);
+    let picked = rig.selected();
+    // A press on one selects nothing.
+    rig.click(300.0, 28.0 + 9.0, NONE);
+    assert_eq!(rig.selected(), picked);
+    rig.run("view.ruler", json!({"on": false}));
+    rig.frame();
+    let without = view(&mut rig);
+    assert!(without.header_h < with.header_h && without.header_w < with.header_w);
+    rig.click(300.0, 28.0 + 9.0, NONE);
+    assert_ne!(rig.selected(), picked, "a column's header is there now");
+    rig.run("view.ruler", json!({"on": true}));
+    rig.run("view.normal", json!({}));
+    rig.frame();
+    assert_eq!(view(&mut rig).header_h, without.header_h, "only on pages");
+}

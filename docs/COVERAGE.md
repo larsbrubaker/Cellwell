@@ -2,7 +2,7 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**287 of the 295 commands that have a place in the menus can be reached in Cellwell (97%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**288 of the 295 commands that have a place in the menus can be reached in Cellwell (97%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Review | 16 | 17 |
 | Data | 30 | 30 |
 | Formulas | 28 | 28 |
-| View | 21 | 23 |
+| View | 22 | 23 |
 | Page Layout | 19 | 22 |
 | Format | 3 | 3 |
 | Table Design | 3 | 3 |
@@ -322,7 +322,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Hide | `view.hideWindow` | menu |
 | Unhide… | `view.unhideWindow` | menu |
 | Switch Windows | `view.switchWindows` | menu |
-| Ruler | `view.ruler` | **not yet** |
+| Ruler | `view.ruler` | menu |
 | Macros | `view.macros` | menu |
 | Record Macro | `macro.record` | menu, dialog |
 
