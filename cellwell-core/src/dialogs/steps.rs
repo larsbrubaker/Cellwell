@@ -13,7 +13,7 @@ use crate::commands::{Invoke, forms_lists as forms};
 pub(super) const STEPS: Listing = Listing {
     style: Style {
         title: "Steps",
-        headers: ["Step", "With", ""],
+        headers: ["Step", "With", "Now"],
         first: 230.0,
         last: 70.0,
     },

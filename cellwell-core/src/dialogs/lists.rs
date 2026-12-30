@@ -73,7 +73,7 @@ pub(super) fn ask(open: &OpenManager, book: &mut Book, form: &'static Form, mut 
 const BOOKS: Listing = Listing {
     style: Style {
         title: "Open Workbooks",
-        headers: ["Workbook", "", ""],
+        headers: ["Workbook", "Changes", "Window"],
         first: 340.0,
         last: 110.0,
     },
