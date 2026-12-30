@@ -295,7 +295,7 @@ pub fn reach(id: &str) -> Option<Reach> {
         "data.removeDuplicates" => Ask(&form::REMOVE_DUPLICATES),
         "data.textToColumns" => Ask(&form::TEXT_TO_COLUMNS),
         "data.validation" => Ask(&form::VALIDATION),
-        "data.circleInvalid" => Show("Invalid Data"),
+        "data.circleInvalid" => Run,
         "data.outlineSettings" => Ask(&form::OUTLINE),
         "data.subtotal" => Ask(&form::SUBTOTAL),
         "data.fromTableRange" => Run,
@@ -397,7 +397,11 @@ pub fn reach(id: &str) -> Option<Reach> {
         | "chart.delete"
         | "insert.textBox" => Run,
         "insert.chartRecommendations" => Direct("Recommended Charts"),
-        "insert.picture" | "data.fromTextCsv" => Run,
+        "insert.picture" => Choices(&[
+            ("Over the Cells", r#"{"placement":"overCells"}"#),
+            ("In the Cell", r#"{"placement":"cell"}"#),
+        ]),
+        "data.fromTextCsv" => Run,
         "insert.slicer" | "table.insertSlicer" => Ask(&objects::SLICER),
         "slicer.clear" => Run,
         "slicer.selectAll" => Direct("Clear Slicer Filter, which is the same"),

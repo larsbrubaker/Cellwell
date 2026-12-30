@@ -162,7 +162,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Insert Chart | `insert.chart` | menu, choices |
 | Recommended Charts | `insert.recommendedCharts` | menu |
 | Sparklines | `insert.sparkline` | menu, dialog |
-| Picture | `insert.picture` | menu |
+| Picture | `insert.picture` | menu, choices |
 | Shapes | `insert.shape` | menu, choices |
 | Icons | `insert.icons` | menu, choices |
 | Text Box | `insert.textBox` | menu |
@@ -243,7 +243,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Remove Duplicates | `data.removeDuplicates` | menu, dialog |
 | Text to Columns | `data.textToColumns` | menu, dialog |
 | Data Validation… | `data.validation` | menu, dialog |
-| Circle Invalid Data | `data.circleInvalid` | menu, shows the result |
+| Circle Invalid Data | `data.circleInvalid` | menu |
 | Group | `data.group` | menu, Alt+Shift+Right |
 | Ungroup | `data.ungroup` | menu, Alt+Shift+Left |
 | Hide Detail | `data.hideDetail` | menu |

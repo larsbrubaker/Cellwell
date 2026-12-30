@@ -2,22 +2,22 @@
 //! then the selection. Positions come from [`View`] with Y down and are turned over by
 //! [`Painter`] alone.
 
-use std::f64::consts::PI;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use agg_gui::grid::{Area, LineSizes, Pane};
+use agg_gui::grid::{Area, Pane};
 use agg_gui::text::measure_advance;
 use agg_gui::{Color, DrawCtx};
 use gridcraft_engine::core::{CellRef, MAX_COLS, RangeRef, Value};
-use gridcraft_engine::model::{BorderStyle, HAlign, Sheet, Underline, VAlign};
+use gridcraft_engine::model::{BorderStyle, Sheet};
 
 use super::hand::HANDLE;
 use super::headings::Headings;
 use super::input::Drag;
+use super::words::paint_text;
 use super::{ACCENT, Grid, HEADER_FONT_SIZE};
 use crate::geometry::{View, block, col_name, pos};
-use crate::look::{CellText, Look};
+use crate::look::Look;
 use crate::objects::paint as objects;
 use crate::strips::Ink;
 
@@ -32,7 +32,7 @@ const HEADER_LIT: Ink = Ink::new(0x1a73e8, 0x9cc4ff);
 const NOTE: Ink = Ink::new(0x4a525e, 0x4a525e);
 const FREEZE_LINE: Color = Color::from_rgb8(0x9a, 0xa2, 0xae);
 /// How far outside a pane a text cell can be and still run on into it.
-const REACH: u32 = 20;
+pub(super) const REACH: u32 = 20;
 
 /// Draws in the geometry's Y-down space.
 pub(super) struct Painter<'a> {
@@ -131,11 +131,46 @@ impl Painter<'_> {
     }
 }
 
+impl Painter<'_> {
+    /// A line across a cell, from its left side at one height to its right side at another.
+    fn diagonal(&mut self, a: Area, (from, to): (f64, f64), style: BorderStyle, color: Color) {
+        let wide = f64::from(style.width()).max(1.0);
+        let dash: &[f64] = match style {
+            BorderStyle::Thin | BorderStyle::Medium | BorderStyle::Thick | BorderStyle::Double => {
+                &[]
+            }
+            BorderStyle::Dotted | BorderStyle::Hair => &[wide, wide],
+            _ => &[4.0, 2.0],
+        };
+        let shifts: &[f64] = match style {
+            BorderStyle::Double => &[-1.5, 1.5],
+            _ => &[0.0],
+        };
+        let height = self.height;
+        self.clipped(a, |p| {
+            p.ctx.set_stroke_color(color);
+            p.ctx
+                .set_line_width(if shifts.len() > 1 { 1.0 } else { wide });
+            p.ctx.set_line_dash(dash, 0.0);
+            for shift in shifts {
+                p.ctx.begin_path();
+                p.ctx.move_to(a.left - 0.5, height - from + shift);
+                p.ctx.line_to(a.right - 0.5, height - to + shift);
+                p.ctx.stroke();
+            }
+            p.ctx.set_line_dash(&[], 0.0);
+        });
+    }
+}
+
+/// A dash of the outline of copied cells, with the space after it.
+const DASH: f64 = 8.0;
+
 /// A cell to draw: where, and its look.
-struct Shown {
-    cell: CellRef,
-    area: Area,
-    look: Rc<Look>,
+pub(super) struct Shown {
+    pub(super) cell: CellRef,
+    pub(super) area: Area,
+    pub(super) look: Rc<Look>,
 }
 
 impl Grid {
@@ -167,6 +202,7 @@ impl Grid {
                 },
                 slicers: &self.slicer_rows,
             };
+            let copied = book.copied();
             for pane in view.panes() {
                 p.clipped(pane.clip, |p| {
                     objects::background(p.ctx, &scene, &mut drawn, &pane);
@@ -188,17 +224,32 @@ impl Grid {
                     for s in &shown {
                         backdrop(p, s, &view);
                     }
+                    if book.row_light && pane.rows.contains(&(book.selection().active.row as usize))
+                    {
+                        let (top, bottom) = view.row_span(book.selection().active.row as usize);
+                        p.fill(
+                            Area::new(pane.clip.left, top, pane.clip.right, bottom - 1.0),
+                            ACCENT.with_alpha(0.10),
+                        );
+                    }
                     for s in &shown {
                         if let Some(text) = &s.look.text {
                             paint_text(p, &view, sheet, &pane, s, text);
                         }
                     }
                     for s in &shown {
+                        if let Some(check) = s.look.check {
+                            check.paint(p, s.area, view.zoom);
+                        }
                         borders(p, s);
                     }
+                    objects::cell_pictures(p.ctx, &scene, &mut drawn, &pane);
                     objects::sparklines(p.ctx, &scene, &mut drawn, &pane);
                     if book.object().is_none() {
                         paint_selection(p, &view, sheet, &book.selection());
+                    }
+                    for range in &copied {
+                        dashes(p, &view, *range);
                     }
                 });
             }
@@ -226,6 +277,12 @@ impl Grid {
                 paper.paint_margins(&mut p, &view, &self.fonts, self.margin);
             }
             self.paint_marks(&mut p, &view, sheet);
+            self.paint_doubts(&mut p, &view, sheet);
+            let stretched = match self.drag {
+                Some(Drag::Source(held)) => Some(held),
+                _ => None,
+            };
+            self.paint_source(&mut p, &view, stretched);
             self.paint_buttons(&mut p, &view, sheet);
             for pane in view.panes() {
                 p.clipped(pane.clip, |p| {
@@ -243,6 +300,14 @@ impl Grid {
             self.paint_references(&mut p);
             if !book.arrows.is_empty() {
                 p.clipped(view.cells(), |p| crate::trace::paint(p.ctx, &view, &book));
+            }
+            if book.circled().is_some() {
+                p.clipped(view.cells(), |p| {
+                    crate::validity::paint(p.ctx, &view, &book)
+                });
+            }
+            if self.drag.is_none() && book.object().is_none() {
+                self.paint_prompt(&mut p, &view, sheet, book.prompt());
             }
             if self.edit.is_none() {
                 self.paint_notes(&mut p, &view, sheet);
@@ -397,7 +462,7 @@ fn gridlines(p: &mut Painter<'_>, view: &View<'_>, pane: &Pane) {
     p.ctx.fill();
 }
 
-fn is_blank(sheet: &Sheet, cell: CellRef) -> bool {
+pub(super) fn is_blank(sheet: &Sheet, cell: CellRef) -> bool {
     sheet.value_ref(cell).is_none_or(Value::is_empty)
 }
 
@@ -502,218 +567,23 @@ fn backdrop(p: &mut Painter<'_>, s: &Shown, view: &View<'_>) {
             color,
         );
     }
-    if let Some((index, count)) = s.look.icon {
-        icon(p, a, index, count, 5.0 * view.zoom);
+    if let Some((set, index, count)) = &s.look.icon {
+        let r = 5.0 * view.zoom;
+        let at = (a.left + 3.0 + r, p.height - (a.top + a.bottom) / 2.0);
+        super::icons::paint(p.ctx, (set, *index, *count), at, r);
     }
-}
-
-/// Conditional-format icons: an arrow up, level or down, from red to green.
-fn icon(p: &mut Painter<'_>, a: Area, index: usize, count: usize, r: f64) {
-    let part = index as f64 / count.saturating_sub(1).max(1) as f64;
-    let (red, amber, green) = (
-        Color::from_rgb8(0xd1, 0x3b, 0x2f),
-        Color::from_rgb8(0xe0, 0xa0, 0x20),
-        Color::from_rgb8(0x2e, 0x9e, 0x4f),
-    );
-    let color = if part < 0.5 {
-        red.lerp(amber, part as f32 * 2.0)
-    } else {
-        amber.lerp(green, part as f32 * 2.0 - 1.0)
-    };
-    let (x, y) = (a.left + 3.0 + r, p.height - (a.top + a.bottom) / 2.0);
-    let turn = (part - 0.5) * PI;
-    p.ctx.set_fill_color(color);
-    p.ctx.begin_path();
-    for (i, angle) in [0.0, 2.4, -2.4].into_iter().enumerate() {
-        let (sin, cos) = (turn + angle).sin_cos();
-        if i == 0 {
-            p.ctx.move_to(x + r * cos, y + r * sin);
-        } else {
-            p.ctx.line_to(x + r * cos, y + r * sin);
-        }
-    }
-    p.ctx.close_path();
-    p.ctx.fill();
-}
-
-fn paint_text(
-    p: &mut Painter<'_>,
-    view: &View<'_>,
-    sheet: &Sheet,
-    pane: &Pane,
-    s: &Shown,
-    text: &CellText,
-) {
-    let cell = s.area;
-    if cell.is_empty() {
-        return;
-    }
-    let widest = text.lines.iter().map(|l| l.width).fold(0.0, f64::max);
-    let icon_room = if s.look.icon.is_some() {
-        15.0 * view.zoom
-    } else {
-        0.0
-    };
-    let free = |col: u32| {
-        let c = CellRef::new(s.cell.row, col);
-        is_blank(sheet, c) && sheet.merge_at(c).is_none()
-    };
-    let merged = sheet.merge_at(s.cell).is_some();
-
-    // The area text is centred in: with Center Across, its run of blank cells too.
-    let mut home = cell;
-    if text.h == HAlign::CenterAcross && !merged {
-        let wb_run = (s.cell.col + 1..(s.cell.col + 1 + REACH).min(MAX_COLS))
-            .take_while(|&col| {
-                free(col) && sheet.style_id(CellRef::new(s.cell.row, col)) == sheet.style_id(s.cell)
-            })
-            .last();
-        if let Some(col) = wb_run {
-            home.right = view.col_span(col as usize).1;
-        }
-    }
-    let left_of = |width: f64| match text.h {
-        HAlign::Center | HAlign::CenterAcross | HAlign::Distributed => {
-            (home.left + icon_room + home.right - width) / 2.0
-        }
-        HAlign::Right => home.right - text.pad - text.indent - width,
-        _ => home.left + icon_room + text.pad + text.indent,
-    };
-
-    // Long text runs on over blank cells of its own pane, as far as it needs.
-    let mut clip = home;
-    if text.overflows && !merged {
-        let frozen = view.frozen_cols as u32;
-        let (from, to) = (left_of(widest), left_of(widest) + widest);
-        let end = if s.cell.col < frozen {
-            frozen
-        } else {
-            MAX_COLS
-        };
-        let mut col = s.cell.col + 1;
-        // Not onto the next page.
-        let together = |col: u32| view.cols.space_before(col as usize) == 0.0;
-        while clip.right < to
-            && clip.right < pane.clip.right
-            && col < end
-            && free(col)
-            && together(col)
-        {
-            clip.right = view.col_span(col as usize).1;
-            col += 1;
-        }
-        let start = if s.cell.col < frozen { 0 } else { frozen };
-        let mut col = s.cell.col;
-        while clip.left > from
-            && clip.left > pane.clip.left
-            && col > start
-            && free(col - 1)
-            && together(col)
-        {
-            col -= 1;
-            clip.left = view.col_span(col as usize).0;
-        }
-        // The gridlines it crosses would strike through it.
-        for (from, to) in [(clip.left, cell.left), (cell.right - 1.0, clip.right - 1.0)] {
-            if s.look.fill.is_none() && to - from > 1.0 {
-                p.fill(
-                    Area::new(from, cell.top, to, cell.bottom - 1.0),
-                    Color::white(),
-                );
-            }
-        }
-    }
-
-    p.ctx.set_font(Arc::clone(&text.font));
-    p.ctx.set_font_size(text.size);
-    if text.rotation != 0.0 {
-        p.ctx.set_fill_color(text.color);
-        p.clipped(clip, |p| paint_rotated(p, cell, text, widest));
-        return;
-    }
-
-    let line_box = text.ascent + text.descent;
-    let block = line_box + text.line_height * (text.lines.len() as f64 - 1.0);
-    let top = match text.v {
-        VAlign::Top => cell.top + 1.0,
-        VAlign::Center | VAlign::Justify | VAlign::Distributed => {
-            (cell.top + cell.bottom - block) / 2.0
-        }
-        VAlign::Bottom => cell.bottom - 1.0 - block,
-    };
-    let draw = |p: &mut Painter<'_>| {
-        for (i, line) in text.lines.iter().enumerate() {
-            let y = top + text.ascent + text.line_height * i as f64;
-            if y - text.ascent > pane.clip.bottom || y + text.descent < pane.clip.top {
-                continue;
-            }
-            let x = left_of(line.width);
-            p.ctx.set_fill_color(text.color);
-            p.text(&line.text, x, y);
-            let mut rule = |y: f64| {
-                let y = y.round();
-                p.fill(Area::new(x, y, x + line.width, y + 1.0), text.color);
-            };
-            match text.underline {
-                Underline::None => {}
-                Underline::Double | Underline::DoubleAccounting => {
-                    rule(y + 1.0);
-                    rule(y + 3.0);
-                }
-                _ => rule(y + 1.0),
-            }
-            if text.strike {
-                rule(y - text.ascent * 0.3);
-            }
-        }
-    };
-    // Clipping is the exception: most text fits its cell.
-    let x = left_of(widest);
-    let fits = x >= clip.left && x + widest <= clip.right && top >= clip.top - 1.0;
-    if fits && top + block <= clip.bottom + 1.0 {
-        draw(p);
-    } else {
-        p.clipped(clip, draw);
-    }
-}
-
-/// Text turned about the middle of its cell, held to the cell's bottom unless centred or at the
-/// top.
-fn paint_rotated(p: &mut Painter<'_>, cell: Area, text: &CellText, width: f64) {
-    let angle = text.rotation.to_radians();
-    let height = text.ascent + text.descent;
-    let (sin, cos) = (angle.sin().abs(), angle.cos().abs());
-    let (w, h) = (width * cos + height * sin, width * sin + height * cos);
-    let x = match text.h {
-        HAlign::Center | HAlign::CenterAcross | HAlign::Distributed => {
-            (cell.left + cell.right) / 2.0
-        }
-        HAlign::Right => cell.right - text.pad - w / 2.0,
-        _ => cell.left + text.pad + w / 2.0,
-    };
-    let y = match text.v {
-        VAlign::Top => cell.top + text.pad + h / 2.0,
-        VAlign::Bottom => cell.bottom - text.pad - h / 2.0,
-        _ => (cell.top + cell.bottom) / 2.0,
-    };
-    let Some(line) = text.lines.first() else {
-        return;
-    };
-    p.ctx.save();
-    p.ctx.translate(x, p.height - y);
-    p.ctx.rotate(angle);
-    p.ctx.fill_text(
-        &line.text,
-        -width / 2.0,
-        -(text.ascent - text.descent) / 2.0,
-    );
-    p.ctx.restore();
 }
 
 fn borders(p: &mut Painter<'_>, s: &Shown) {
     let a = s.area;
     if a.is_empty() {
         return;
+    }
+    let corners = [(a.top, a.bottom), (a.bottom, a.top)];
+    for (line, (from, to)) in s.look.diagonals.into_iter().zip(corners) {
+        if let Some((style, color)) = line {
+            p.diagonal(a, (from, to), style, color);
+        }
     }
     let [left, right, top, bottom] = s.look.borders;
     for (edge, vertical, at) in [
@@ -770,6 +640,40 @@ fn paint_selection(
             1.0
         };
         p.frame(a, thick, ACCENT);
+    }
+}
+
+/// The dashed outline of copied cells.
+fn dashes(p: &mut Painter<'_>, view: &View<'_>, range: RangeRef) {
+    let a = view.range(block(range));
+    let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
+    // Only what is near the window, starting on a whole dash so that they scroll with the cells.
+    let near = |from: f64, to: f64, end: f64| {
+        let skipped = ((-20.0 - from) / DASH).ceil().max(0.0);
+        (from + skipped * DASH, to.min(end + 20.0))
+    };
+    let (x0, x1) = near(a.left, a.right, view.width);
+    let (y0, y1) = near(a.top, a.bottom, view.height);
+    for (ink, long) in [(Color::white(), DASH), (ACCENT, DASH * 0.6)] {
+        p.ctx.set_fill_color(ink);
+        p.ctx.begin_path();
+        let mut x = x0;
+        while x < x1 {
+            let wide = long.min(x1 - x);
+            for top in [a.top, a.bottom - 2.0] {
+                p.ctx.rect(x, p.height - top - 2.0, wide, 2.0);
+            }
+            x += DASH;
+        }
+        let mut y = y0;
+        while y < y1 {
+            let tall = long.min(y1 - y);
+            for left in [a.left, a.right - 2.0] {
+                p.ctx.rect(left, p.height - y - tall, 2.0, tall);
+            }
+            y += DASH;
+        }
+        p.ctx.fill();
     }
 }
 

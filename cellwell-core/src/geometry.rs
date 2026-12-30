@@ -220,6 +220,30 @@ impl Lines {
             outline: Outline::of(sheet),
         }
     }
+
+    /// How far to scroll for `cell` to be the first one past the frozen ones.
+    pub fn scroll_to(&self, cell: CellRef) -> (f64, f64) {
+        let past = |lines: &SheetLines, line: u32, frozen: u32| {
+            let far = lines.start(line as usize) - lines.start(frozen as usize);
+            far.max(0.0) * self.zoom
+        };
+        (
+            past(&self.cols, cell.col, self.freeze.1),
+            past(&self.rows, cell.row, self.freeze.0),
+        )
+    }
+
+    /// The first cell past the frozen ones when scrolled this far.
+    pub fn scrolled_to(&self, (x, y): (f64, f64)) -> CellRef {
+        let first = |lines: &SheetLines, far: f64, frozen: u32| {
+            let at = far / self.zoom + lines.start(frozen as usize);
+            lines.at(at).map_or(frozen, |line| line as u32)
+        };
+        CellRef::new(
+            first(&self.rows, y, self.freeze.0),
+            first(&self.cols, x, self.freeze.1),
+        )
+    }
 }
 
 /// One frame's view of the sheet.

@@ -6,7 +6,7 @@
 //! command needs, runs it, and answers whatever the engine asks of an interface.
 
 use std::cell::RefCell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use gridcraft_engine::core::{CellRef, RangeRef, Value};
@@ -70,10 +70,33 @@ pub struct Book {
     pub(crate) under: Option<OpenManager>,
     /// The macro whose steps are listed.
     pub(crate) steps_of: Option<String>,
+    /// How many minutes the clock here is ahead of UTC, which is what the engine counts in.
+    /// The shell knows; without one it is none.
+    pub local_minutes: fn() -> i32,
+    /// The sheet and cell the open editor is for.
+    pub(crate) draft_cell: Option<(usize, CellRef)>,
+    /// What was being typed before a dialog about it opened, to go back to.
+    pub(crate) resume: Option<String>,
+    /// How far each sheet is scrolled, by workbook and sheet: its first cell in view.
+    pub(crate) tops: HashMap<(u64, u64), CellRef>,
+    /// The cells whose marks were taken off, by workbook and sheet.
+    pub(crate) ignored: Vec<(u64, usize, RangeRef)>,
+    /// The active cell's row is tinted.
+    pub row_light: bool,
+    /// The formula bar shows several lines.
+    pub tall_bar: bool,
+    /// The button that stays after a fill or a paste.
+    pub(crate) offer: Option<crate::offer::Offer>,
+    /// The circles around values that break a rule.
+    pub circles: Option<crate::validity::Circles>,
     /// The arrows of traced formulas.
     pub arrows: Vec<crate::trace::Arrow>,
     /// What moving about does to the selection.
     pub selecting: crate::grid::modes::Selecting,
+    /// The cells on the clipboard are shown as copied.
+    pub(crate) copying: bool,
+    /// What copying them put on the system's clipboard.
+    pub(crate) copied_text: String,
     /// The last change of format or of rows and columns, for doing it again.
     pub(crate) last: Option<Invoke>,
     /// The room the grid has for cells.
@@ -113,6 +136,8 @@ impl Book {
             draft: None,
             selecting: Default::default(),
             last: None,
+            copying: false,
+            copied_text: String::new(),
             pending: VecDeque::new(),
             edit_request: None,
             edit_caret: None,
@@ -128,6 +153,15 @@ impl Book {
             others: Vec::new(),
             border_tool: None,
             arrows: Vec::new(),
+            circles: None,
+            offer: None,
+            tall_bar: false,
+            local_minutes: || 0,
+            draft_cell: None,
+            resume: None,
+            tops: HashMap::new(),
+            ignored: Vec::new(),
+            row_light: false,
             room: (800.0, 600.0),
             file_ask: None,
             open_urls: Vec::new(),
@@ -189,7 +223,9 @@ impl Book {
     /// engine asks of the interface while it runs.
     pub fn run(&mut self, id: &str, params: Json) -> Option<Json> {
         let again = again::repeats(id).then(|| params.clone());
+        let before = self.key();
         let result = self.session.run(id, params);
+        self.note_change(id, before);
         if let (Some(params), Ok(_)) = (again, &result) {
             self.last = Some(again::on_selection(id, params));
         }
@@ -217,6 +253,7 @@ impl Book {
 
     /// Runs several commands as one step to undo; if one is refused none of them is kept.
     pub fn ask_together(&mut self, label: &str, steps: &[(&str, Json)]) -> Result<Json, String> {
+        let before = self.key();
         let result = self.session.grouped(label, |session| {
             let mut last = Json::Null;
             for (id, params) in steps {
@@ -224,6 +261,7 @@ impl Book {
             }
             Ok(last)
         });
+        self.note_change(steps.first().map_or("", |s| s.0), before);
         for request in self.session.take_ui_requests() {
             self.answer(request);
         }
@@ -295,7 +333,7 @@ impl Book {
             return;
         }
         if self.settings_command(&id, &params)
-            || self.file_command(&id)
+            || self.file_command(&id, &params)
             || self.clipboard_command(&id, &params)
         {
             return;
@@ -304,6 +342,9 @@ impl Book {
         if id == "formulas.autoSum" && params.get("enter").is_none() {
             // One cell's guess is shown first, to be corrected or entered.
             params["enter"] = json!(false);
+        }
+        if id == "formulas.insertFunction" && nothing_given && self.edit_arguments() {
+            return;
         }
         self.about_object(&id, &mut params);
         match reach(&id) {
@@ -315,8 +356,7 @@ impl Book {
                     "control.format" => crate::commands::forms_objects::format_control(self),
                     _ => form,
                 };
-                let initial = (form.initial)(self);
-                self.show(Dialog::Form(OpenForm::new(form, &initial)));
+                self.open_form(form);
             }
             Some(Reach::Manage(things)) if nothing_given => {
                 self.show(Dialog::Manager(OpenManager::new(things)));
@@ -333,13 +373,11 @@ impl Book {
             }
             _ if id == "chart.addElement" && params.get("ask").is_some() => {
                 let form = &crate::commands::forms_objects::TRENDLINE;
-                let initial = (form.initial)(self);
-                self.show(Dialog::Form(OpenForm::new(form, &initial)));
+                self.open_form(form);
             }
             _ if id == "home.conditionalFormat" && params.get("new").is_some() => {
                 let form = &crate::commands::forms_rules::NEW;
-                let initial = (form.initial)(self);
-                self.show(Dialog::Form(OpenForm::new(form, &initial)));
+                self.open_form(form);
             }
             _ if id == "arrange.align"
                 && params["ids"].as_array().is_none_or(|ids| ids.len() < 2) =>
@@ -361,13 +399,17 @@ impl Book {
                 self.border_tool = params["edge"].as_str().and_then(Edge::of);
             }
             _ if id == "pageLayout.background" && params.get("pick").is_some() => {
-                self.file_ask = Some(crate::files::FileAsk::Import { command: id });
+                self.file_ask = Some(crate::files::FileAsk::Import {
+                    command: id,
+                    params: json!({}),
+                });
             }
             _ if id == "link.open" => self.open_link(params),
             _ if id == "control.press" => self.press_control(params),
             _ if id.starts_with("formulas.trace") || id == "formulas.removeArrows" => {
                 self.trace(&id, params);
             }
+            _ if id == "data.circleInvalid" => self.circle_invalid(),
             _ if id == "view.zoomToSelection" => {
                 let (w, h) = self.room;
                 self.run(&id, json!({"viewWidth": w, "viewHeight": h}));
@@ -475,6 +517,9 @@ impl Book {
     pub fn close_dialog(&mut self) {
         self.go_home();
         self.dialog = None;
+        if let Some(text) = self.resume.take() {
+            self.edit_request = Some(Some(text));
+        }
         // A list whose entry was being changed comes back.
         if let Some(list) = self.under.take() {
             return self.show(Dialog::Manager(list));
@@ -639,27 +684,6 @@ impl Book {
         }
     }
 
-    /// Copying and pasting go through the system's clipboard as well as the engine's.
-    fn clipboard_command(&mut self, id: &str, params: &Json) -> bool {
-        match id {
-            "edit.copy" | "edit.cut" | "edit.copyMarkdown" => {
-                let copied = self.run(id, params.clone());
-                if let Some(text) = copied.as_ref().and_then(|r| r["text"].as_str()) {
-                    agg_gui::clipboard::set_text(text);
-                }
-            }
-            "edit.paste" => {
-                let mut params = params.clone();
-                if let Some(text) = agg_gui::clipboard::get_text() {
-                    params["text"] = json!(text);
-                }
-                self.run(id, params);
-            }
-            _ => return false,
-        }
-        true
-    }
-
     /// The block of filled cells around the active one, or the selection when it is larger than
     /// a cell: what a command about "this data" means.
     pub fn region_a1(&self) -> String {
@@ -708,14 +732,10 @@ impl Book {
         }
     }
 
-    /// The text an editor opens with: the formula, or the value as it would be typed.
-    pub fn edit_text(&self, cell: CellRef) -> String {
-        match (self.workbook(), self.sheet()) {
-            (Some(wb), Some(sheet)) if !display::formula_hidden(wb, sheet, cell) => {
-                display::edit_text(wb, sheet, cell)
-            }
-            _ => String::new(),
-        }
+    /// Opens a form with what it holds at first.
+    pub(crate) fn open_form(&mut self, form: &'static crate::commands::forms::Form) {
+        let initial = (form.initial)(self);
+        self.show(Dialog::Form(OpenForm::new(form, &initial)));
     }
 
     /// Zooms to the next ten percent.
@@ -732,16 +752,6 @@ impl Book {
             (Some(wb), Some(sheet)) => display::cell_text(wb, sheet, cell),
             _ => String::new(),
         }
-    }
-
-    /// Enters `input` in a cell as typed. The sheet is named because an editor left open can be
-    /// committed after another sheet was picked.
-    pub fn enter(&mut self, sheet: usize, cell: CellRef, input: &str) -> bool {
-        self.run(
-            "cell.set",
-            json!({"cell": cell.a1(), "sheet": sheet, "input": input}),
-        )
-        .is_some()
     }
 
     /// Selects one range with its first cell active.

@@ -15,7 +15,7 @@ fn show(ask: &FileAsk) -> Option<PathBuf> {
     let window = rfd::FileDialog::new();
     match ask {
         FileAsk::Open => window.add_filter("Spreadsheets", OPENS).pick_file(),
-        FileAsk::Import { command } => {
+        FileAsk::Import { command, .. } => {
             let (name, extensions) = FileAsk::kinds(command);
             window.add_filter(name, extensions).pick_file()
         }

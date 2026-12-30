@@ -44,6 +44,12 @@ struct Line {
     strong: bool,
 }
 
+/// Where a box goes, and whose words are on it.
+enum Paper<'a> {
+    Beside(Option<&'a Comment>),
+    Under,
+}
+
 /// What a comment's box says: each person, then what they wrote.
 fn said(comment: &Comment) -> Vec<(String, String)> {
     let first = (comment.author.clone(), comment.text.clone());
@@ -155,6 +161,29 @@ impl Grid {
         }
     }
 
+    /// What the rule of the active cell says of it, under the cell.
+    pub(super) fn paint_prompt(
+        &self,
+        p: &mut Painter<'_>,
+        view: &View<'_>,
+        sheet: &Sheet,
+        prompt: Option<(CellRef, String, String)>,
+    ) {
+        let Some((cell, title, text)) = prompt else {
+            return;
+        };
+        let seen = |p: &agg_gui::grid::Pane| {
+            p.rows.contains(&(cell.row as usize)) && p.cols.contains(&(cell.col as usize))
+        };
+        if !view.panes().iter().any(seen) {
+            return;
+        }
+        let area = area_of(view, sheet, cell);
+        let lines = [(title, true), (text, false)];
+        let lines = lines.into_iter().filter(|(text, _)| !text.is_empty());
+        self.lay_box(p, view, area, lines, Paper::Under);
+    }
+
     fn paint_box(
         &self,
         p: &mut Painter<'_>,
@@ -163,20 +192,8 @@ impl Grid {
         comment: Option<&Comment>,
         link: Option<(Option<String>, String, String)>,
     ) {
-        let (plain, bold) = (
-            self.fonts.ui(),
-            Arc::clone(self.fonts.face("", true, false)),
-        );
-        let measure = |t: &str| measure_advance(&plain, t, TEXT_SIZE);
-        let mut lines: Vec<Line> = Vec::new();
-        let mut add = |text: &str, strong: bool| {
-            for part in crate::look::wrap(text, ROOM, measure) {
-                lines.push(Line {
-                    text: part.text,
-                    strong,
-                });
-            }
-        };
+        let mut lines: Vec<(String, bool)> = Vec::new();
+        let mut add = |text: &str, strong: bool| lines.push((text.to_string(), strong));
         if let Some(comment) = comment {
             for (who, text) in said(comment) {
                 if !who.is_empty() {
@@ -194,6 +211,32 @@ impl Grid {
             }
             add(&target, true);
             add(&how, false);
+        }
+        self.lay_box(p, view, cell, lines.into_iter(), Paper::Beside(comment));
+    }
+
+    /// A box with these texts, some of them strong, beside or under a cell.
+    fn lay_box(
+        &self,
+        p: &mut Painter<'_>,
+        view: &View<'_>,
+        cell: Area,
+        texts: impl Iterator<Item = (String, bool)>,
+        paper: Paper<'_>,
+    ) {
+        let (plain, bold) = (
+            self.fonts.ui(),
+            Arc::clone(self.fonts.face("", true, false)),
+        );
+        let measure = |t: &str| measure_advance(&plain, t, TEXT_SIZE);
+        let mut lines: Vec<Line> = Vec::new();
+        for (text, strong) in texts {
+            for part in crate::look::wrap(&text, ROOM, measure) {
+                lines.push(Line {
+                    text: part.text,
+                    strong,
+                });
+            }
         }
         if lines.len() > MOST_LINES {
             lines.truncate(MOST_LINES);
@@ -215,29 +258,45 @@ impl Grid {
             left = (cell.left - 10.0 - wide).max(view.header_w);
             from = cell.left;
         }
-        let top = (cell.top - 4.0)
+        let mut top = (cell.top - 4.0)
             .min(view.height - 16.0 - tall)
             .max(view.header_h);
+        let under = matches!(paper, Paper::Under);
+        if under {
+            left = (cell.left + 12.0)
+                .min(view.width - 16.0 - wide)
+                .max(view.header_w);
+            top = cell.bottom + 6.0;
+            if top + tall > view.height - 16.0 {
+                top = (cell.top - 6.0 - tall).max(view.header_h);
+            }
+        }
         let a = Area::new(
             left.round(),
             top.round(),
             (left + wide).round(),
             (top + tall).round(),
         );
-        p.ctx.set_stroke_color(EDGE);
-        p.ctx.set_line_width(1.0);
-        p.ctx.begin_path();
-        p.ctx.move_to(from, p.height - cell.top - 1.0);
-        let near = if from <= left { a.left } else { a.right };
-        p.ctx.line_to(near, p.height - a.top - 6.0);
-        p.ctx.stroke();
+        if !under {
+            p.ctx.set_stroke_color(EDGE);
+            p.ctx.set_line_width(1.0);
+            p.ctx.begin_path();
+            p.ctx.move_to(from, p.height - cell.top - 1.0);
+            let near = if from <= left { a.left } else { a.right };
+            p.ctx.line_to(near, p.height - a.top - 6.0);
+            p.ctx.stroke();
+        }
+        let comment = match paper {
+            Paper::Beside(comment) => comment,
+            Paper::Under => None,
+        };
         let shade = Color::from_rgba8(0, 0, 0, 40);
         p.fill(
             Area::new(a.left + 2.0, a.top + 2.0, a.right + 2.0, a.bottom + 2.0),
             shade,
         );
         let note = comment.is_some_and(|c| !c.threaded);
-        p.fill(a, if note { PAPER } else { SHEET });
+        p.fill(a, if note || under { PAPER } else { SHEET });
         p.frame(a, 1.0, EDGE);
         if let Some(comment) = comment {
             p.fill(

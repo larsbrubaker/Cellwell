@@ -210,7 +210,8 @@ fn a_file_from_elsewhere_is_not_replaced_without_asking() {
 fn a_save_that_fails_says_so_and_stays_unsaved() {
     let mut rig = Rig::new(Book::new());
     rig.set("A1", "1");
-    let nowhere = temp("gone").join("missing").join("x.xlsx");
+    let dir = temp("gone");
+    let nowhere = dir.join("missing").join("x.xlsx");
     pick(&mut rig, "file.save");
     let ask = rig.book.borrow_mut().file_ask.take().expect("a question");
     rig.book.borrow_mut().file_picked(ask, Some(&nowhere));
@@ -219,6 +220,7 @@ fn a_save_that_fails_says_so_and_stays_unsaved() {
         Some(Dialog::Notice { .. })
     ));
     assert!(rig.dirty());
+    std::fs::remove_dir(dir).expect("the folder is ours");
 }
 
 #[test]

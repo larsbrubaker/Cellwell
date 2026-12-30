@@ -286,3 +286,49 @@ fn a_composition_can_begin_on_a_cell() {
     rig.key(Key::Enter, NONE);
     assert_eq!(rig.text("C1"), "日本");
 }
+
+fn typed(rig: &Rig) -> String {
+    let book = rig.book.borrow();
+    let draft = book.draft.as_ref().expect("still typing");
+    draft.borrow().text.clone()
+}
+
+#[test]
+fn f9_puts_a_value_in_the_place_of_a_part() {
+    let mut rig = Rig::new(Book::new());
+    for (cell, input) in [("A1", "2"), ("A2", "say \"x\"")] {
+        rig.set(cell, input);
+    }
+    rig.run("selection.set", json!({"range": "C1"}));
+    rig.type_text("=LEN(A2)*SUM(A1,3)");
+    // The last ten characters are the sum.
+    for _ in 0..9 {
+        rig.key(Key::ArrowLeft, SHIFT);
+    }
+    rig.key(Key::F(9), NONE);
+    assert_eq!(typed(&rig), "=LEN(A2)*5");
+    rig.key(Key::F(9), NONE);
+    assert_eq!(typed(&rig), "=LEN(A2)*5", "the part that is still selected");
+    rig.key(Key::End, NONE);
+    rig.key(Key::F(9), NONE);
+    assert_eq!(typed(&rig), "=35");
+    rig.key(Key::Escape, NONE);
+    rig.type_text("=A1:A2");
+    rig.key(Key::F(9), NONE);
+    assert_eq!(typed(&rig), "={2;\"say \"\"x\"\"\"}");
+}
+
+#[test]
+fn an_array_formula_is_entered_once_and_spills() {
+    let mut rig = Rig::new(Book::new());
+    rig.set("A1", "1");
+    rig.set("A2", "2");
+    rig.run("selection.set", json!({"range": "C1:C2"}));
+    rig.type_text("=A1:A2*2");
+    let both = agg_gui::Modifiers {
+        shift: true,
+        ..CTRL
+    };
+    rig.key(Key::Enter, both);
+    assert_eq!((rig.text("C1"), rig.text("C2")), ("2".into(), "4".into()));
+}

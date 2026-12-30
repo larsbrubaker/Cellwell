@@ -11,6 +11,11 @@ use crate::Book;
 
 /// Cellwell's own commands, which are no business of the engine's.
 pub const APPEARANCE: &str = "app.appearance";
+/// Makes the formula bar several lines tall, or one again.
+pub const TALL_BAR: &str = "app.tallFormulaBar";
+/// Tints the active cell's row, or stops.
+pub const ROW_LIGHT: &str = "app.highlightRow";
+pub const OPTIONS: &str = "app.options";
 pub const OPEN_RECENT: &str = "app.openRecent";
 pub const CLEAR_RECENT: &str = "app.clearRecent";
 
@@ -33,6 +38,18 @@ impl Book {
                     self.recent.retain(|p| p != path);
                 }
             }
+            OPTIONS => self.open_form(&crate::commands::forms_lists::OPTIONS),
+            crate::offer::INSTEAD => self.do_instead(params),
+            TALL_BAR => {
+                self.tall_bar = !self.tall_bar;
+                agg_gui::animation::request_layout();
+                agg_gui::animation::request_draw();
+            }
+            ROW_LIGHT => {
+                self.row_light = !self.row_light;
+                agg_gui::animation::request_draw();
+            }
+            crate::grid::flags::IGNORE => self.ignore_doubts(),
             CLEAR_RECENT => self.recent.clear(),
             _ => return false,
         }
@@ -69,6 +86,8 @@ impl Book {
         let all = json!({
             "appearance": self.appearance.key(),
             "recent": self.recent,
+            "tallBar": self.tall_bar,
+            "rowLight": self.row_light,
             "engine": self.session.prefs,
         });
         serde_json::to_string_pretty(&all).unwrap_or_default()
@@ -84,6 +103,8 @@ impl Book {
         {
             self.appearance = to;
         }
+        self.tall_bar = all["tallBar"] == true;
+        self.row_light = all["rowLight"] == true;
         if let Some(recent) = all["recent"].as_array() {
             let paths = recent.iter().filter_map(|p| p.as_str().map(String::from));
             self.recent = paths.take(MOST).collect();
@@ -92,6 +113,7 @@ impl Book {
             && let Ok(prefs) = serde_json::from_value(all["engine"].clone())
         {
             self.session.prefs = prefs;
+            self.session.apply_region();
         }
     }
 }

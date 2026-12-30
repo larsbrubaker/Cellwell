@@ -5,9 +5,10 @@
 
 use agg_gui::grid::LineSizes;
 use agg_gui::{EventResult, Key, Modifiers, Point};
-use gridcraft_engine::cmd::print::hf_date_time;
+use gridcraft_engine::calc::now_serial;
+use gridcraft_engine::core::date::serial_in_system;
 use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
-use gridcraft_engine::{Selection, numfmt};
+use gridcraft_engine::{Selection, display, numfmt};
 
 use super::Grid;
 use super::input::command;
@@ -39,16 +40,6 @@ impl Selecting {
         }
     }
 }
-
-/// What Quick Analysis offers for the selected cells.
-const QUICK: &[&str] = &[
-    "home.conditionalFormat",
-    "insert.chart",
-    "analysis.addTotal",
-    "analysis.addSparklines",
-    "insert.table",
-    "insert.pivotTable",
-];
 
 /// `area` without `hole`, in up to four pieces.
 fn without(area: RangeRef, hole: RangeRef) -> Vec<RangeRef> {
@@ -173,6 +164,13 @@ impl Grid {
             }
             Key::Escape if self.stop_selecting() => {}
             Key::F(4) if bare && !mods.shift => return self.repeat(),
+            // Pastes what is outlined as copied, once.
+            Key::Enter if bare && !mods.shift && self.book.borrow().is_copying() => {
+                for id in ["edit.paste", "edit.clearClipboard"] {
+                    self.book.borrow_mut().queue(Invoke::plain(id));
+                }
+                self.run_pending();
+            }
             // Back to the active cell alone.
             Key::Backspace if bare && mods.shift => {
                 let mut book = self.book.borrow_mut();
@@ -181,7 +179,7 @@ impl Grid {
             }
             Key::F(10) if bare && mods.shift => self.menu_at_selection(None),
             Key::Char('q') if mods.ctrl && !mods.alt && !mods.shift && !mods.meta => {
-                self.menu_at_selection(Some(QUICK));
+                self.menu_at_selection(Some(context::ANALYSIS));
             }
             Key::Char('=' | '+' | '-') if cmd && mods.alt => {
                 self.book.borrow_mut().zoom_step(*key != Key::Char('-'));
@@ -211,8 +209,17 @@ impl Grid {
     /// The date or the time, as it is typed in this region.
     pub(super) fn now(&self, time: bool) -> String {
         let book = self.book.borrow();
-        let (date, clock) = book.workbook().map(hf_date_time).unwrap_or_default();
-        if time { clock } else { date }
+        let Some(wb) = book.workbook() else {
+            return String::new();
+        };
+        let now = now_serial() + f64::from((book.local_minutes)()) / 1440.0;
+        let now = serial_in_system(wb.date_system, now);
+        let (value, format) = if time {
+            (now, "h:mm AM/PM")
+        } else {
+            (now.floor(), "m/d/yyyy")
+        };
+        display::format(&Value::Number(value), format, wb).text
     }
 
     /// Whole rows and columns are inserted and deleted as they are; for cells it is asked which

@@ -49,8 +49,11 @@ pub fn is_formula(text: &str) -> bool {
 /// The tokens of a formula, as far as it can be read. Text or a sheet name still open at its end
 /// is left out: nothing in it is a reference.
 fn tokens(text: &str) -> Vec<Token> {
-    let Some(body) = text.strip_prefix('=') else {
-        return Vec::new();
+    // A formula can begin with a sign, which is part of it.
+    let (body, from) = match text.strip_prefix('=') {
+        Some(body) => (body, 1),
+        None if text.starts_with(['+', '-']) => (text, 0),
+        None => return Vec::new(),
     };
     let read = tokenize(body).or_else(|e| match body.get(..e.pos) {
         Some(before) => tokenize(before),
@@ -59,8 +62,8 @@ fn tokens(text: &str) -> Vec<Token> {
     let mut tokens = read.unwrap_or_default();
     tokens.retain(|t| t.tok != Tok::Eof);
     for t in &mut tokens {
-        t.start += 1;
-        t.end += 1;
+        t.start += from;
+        t.end += from;
     }
     tokens
 }
@@ -137,7 +140,7 @@ pub fn references(text: &str) -> Vec<Reference> {
 /// Whether a reference can go at the caret: after an operator, a bracket or a separator, with
 /// nothing already there.
 pub fn takes_reference(text: &str, caret: usize) -> bool {
-    if !text.starts_with('=') || caret == 0 || in_quotes(text, caret) {
+    if !text.starts_with(['=', '+', '-']) || caret == 0 || in_quotes(text, caret) {
         return false;
     }
     let tokens = tokens(text);
@@ -178,6 +181,82 @@ pub fn call_at(text: &str, caret: usize) -> Option<(String, usize)> {
     open.into_iter()
         .rev()
         .find_map(|(name, argument)| Some((name?, argument)))
+}
+
+/// One call in a formula.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Call {
+    pub name: String,
+    /// From its name to the bracket that closes it, or to the end when none does yet.
+    pub at: Range<usize>,
+    pub arguments: Vec<String>,
+}
+
+/// Every call, in the order they begin.
+fn calls(text: &str) -> Vec<Call> {
+    struct Open {
+        /// Its place among the calls; brackets that only group have none.
+        call: Option<usize>,
+        from: usize,
+    }
+    let mut out: Vec<Call> = Vec::new();
+    let mut open: Vec<Open> = Vec::new();
+    let end = |out: &mut Vec<Call>, last: &Open, at: usize, closes: usize, more: bool| {
+        let Some(call) = last.call.and_then(|i| out.get_mut(i)) else {
+            return;
+        };
+        let argument = text.get(last.from..at).unwrap_or_default().trim();
+        // Empty brackets hold no argument.
+        if more || !argument.is_empty() || !call.arguments.is_empty() {
+            call.arguments.push(argument.into());
+        }
+        call.at.end = closes;
+    };
+    for t in tokens(text) {
+        match t.tok {
+            Tok::Func(name) => {
+                out.push(Call {
+                    name,
+                    at: t.start..text.len(),
+                    arguments: Vec::new(),
+                });
+                open.push(Open {
+                    call: Some(out.len() - 1),
+                    from: t.end,
+                });
+            }
+            Tok::LParen | Tok::LBrace => open.push(Open {
+                call: None,
+                from: t.end,
+            }),
+            Tok::RParen | Tok::RBrace => {
+                if let Some(last) = open.pop() {
+                    end(&mut out, &last, t.start, t.end, false);
+                }
+            }
+            Tok::Comma => {
+                if let Some(last) = open.last_mut() {
+                    end(&mut out, last, t.start, text.len(), true);
+                    last.from = t.end;
+                }
+            }
+            _ => {}
+        }
+    }
+    while let Some(last) = open.pop() {
+        end(&mut out, &last, text.len(), text.len(), false);
+    }
+    out
+}
+
+/// The innermost call around the caret, or the first one when there is no caret or it is in none.
+pub fn call_to_edit(text: &str, caret: Option<usize>) -> Option<Call> {
+    let mut calls = calls(text);
+    calls.retain(|c| function(&c.name).is_some());
+    let around = |c: &Call| caret.is_some_and(|at| c.at.start <= at && at <= c.at.end);
+    // Of those around the caret the last to begin is the innermost.
+    let at = calls.iter().rposition(around).unwrap_or(0);
+    (at < calls.len()).then(|| calls.swap_remove(at))
 }
 
 /// A function as the engine lists it.
@@ -522,5 +601,26 @@ mod tests {
         let (_, column) = cycle_anchors("=SUM(B:C)", 6).expect("a column");
         assert_eq!(column, "$B:$C");
         assert_eq!(cycle_anchors("=SUM(", 5), None);
+    }
+
+    #[test]
+    fn a_call_is_taken_apart_into_its_arguments() {
+        let call = |text: &str, caret| call_to_edit(text, caret).map(|c| (c.name, c.arguments));
+        let of = |name: &str, args: &[&str]| {
+            Some((
+                name.to_string(),
+                args.iter().map(|a| a.to_string()).collect(),
+            ))
+        };
+        let text = "=1+IF(A1>(2,3),SUM(B1:B3, 4),\"a,b\")*2";
+        let outer = of("IF", &["A1>(2,3)", "SUM(B1:B3, 4)", "\"a,b\""]);
+        assert_eq!(call(text, None), outer);
+        assert_eq!(call(text, Some(8)), outer);
+        assert_eq!(call(text, Some(22)), of("SUM", &["B1:B3", "4"]));
+        assert_eq!(&text[call_to_edit(text, None).unwrap().at], &text[3..35]);
+        assert_eq!(call("=SUM(", Some(5)), of("SUM", &[]));
+        assert_eq!(call("=IF(A1,", Some(7)), of("IF", &["A1", ""]));
+        assert_eq!(call("=TODAY()", None), of("TODAY", &[]));
+        assert_eq!(call("=A1+2", None), None);
     }
 }

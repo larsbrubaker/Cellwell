@@ -1,7 +1,8 @@
 //! The strip below the grid: the sheet tabs, the sums of the selected cells, and the zoom.
 //!
 //! A press shows a sheet, a double press renames it, a drag moves it, and a right click opens
-//! its menu. Tabs that do not fit are scrolled with the wheel; the active one is kept in view.
+//! its menu. Tabs that do not fit are scrolled with the wheel or the arrows before them, and a right
+//! click on those lists the sheets; the active one is kept in view.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -20,6 +21,8 @@ use crate::strips::{BASELINE, DIM, FIELD, FONT_SIZE, RULE, STRIP, TEXT, fill, le
 
 /// Before the first tab.
 const MARGIN: f64 = 8.0;
+/// Each of the arrows before tabs that do not fit.
+const ARROW: f64 = 20.0;
 /// The button that adds a sheet.
 const ADD: f64 = 28.0;
 /// The zoom's minus and plus, and the percentage between them.
@@ -47,6 +50,8 @@ struct Lifted {
 /// What a press on the strip lands on.
 #[derive(Debug, PartialEq)]
 enum Part {
+    /// An arrow; `true` goes on to the later sheets.
+    Arrow(bool),
     Tab(usize),
     Add,
     ZoomOut,
@@ -61,6 +66,8 @@ pub struct TabStrip {
     font: Arc<Font>,
     tabs: Vec<Tab>,
     scroll: f64,
+    /// The furthest they scroll, zero when they all fit.
+    past: f64,
     /// The sheet last scrolled to.
     shown: Option<(u64, usize, usize)>,
     lifted: Option<Lifted>,
@@ -80,6 +87,7 @@ impl TabStrip {
             font,
             tabs: Vec::new(),
             scroll: 0.0,
+            past: 0.0,
             shown: None,
             lifted: None,
             sums: None,
@@ -132,6 +140,10 @@ impl TabStrip {
                 said.join("   ")
             }
             _ => String::new(),
+        };
+        let text = match book.circular() {
+            Some(said) => format!("{said}   {text}"),
+            None => text,
         };
         let text = if recording {
             format!("Recording a macro   {text}")
@@ -212,6 +224,10 @@ impl TabStrip {
             }
         }
         let past = (x + ADD - room).max(0.0);
+        // The arrows take their room from the tabs.
+        let arrows = if past > 0.0 { 2.0 * ARROW } else { 0.0 };
+        let (room, past) = (room - arrows, past + arrows);
+        self.past = past;
         if let Some((key, left, right)) = active
             && self.shown != Some(key)
         {
@@ -223,14 +239,52 @@ impl TabStrip {
         }
         self.scroll = self.scroll.clamp(0.0, past);
         for tab in &mut self.tabs {
-            tab.left -= self.scroll;
-            tab.right -= self.scroll;
+            tab.left += arrows - self.scroll;
+            tab.right += arrows - self.scroll;
         }
     }
 
     /// Where the button that adds a sheet starts.
     fn add_left(&self) -> f64 {
         self.tabs.last().map_or(MARGIN, |t| t.right)
+    }
+
+    /// Where the tabs start showing.
+    fn first(&self) -> f64 {
+        if self.past > 0.0 {
+            MARGIN + 2.0 * ARROW
+        } else {
+            0.0
+        }
+    }
+
+    /// Scrolls the next tab that is cut off into view, or with `far` the first or last.
+    fn step(&mut self, on: bool, far: bool) {
+        let (first, room) = (self.first(), self.room());
+        let by = match on {
+            _ if far => self.past * if on { 1.0 } else { -1.0 },
+            true => {
+                let cut = self.tabs.iter().find(|t| t.right > room - ADD + 1.0);
+                cut.map_or(self.past, |t| t.right + ADD - room)
+            }
+            false => {
+                let cut = self.tabs.iter().rev().find(|t| t.left < first - 1.0);
+                cut.map_or(-self.past, |t| t.left - first)
+            }
+        };
+        self.scroll += by;
+        self.place();
+    }
+
+    /// Every sheet that is shown, to go to.
+    fn list(&self) -> Vec<MenuEntry> {
+        let active = self.book.borrow().key().sheet;
+        let row = |tab: &Tab| {
+            let act = Invoke::new("sheet.activate", json!({"sheet": tab.sheet}));
+            let item = MenuItem::action(tab.name.as_str(), act.to_action());
+            item.checked(tab.sheet == active).into()
+        };
+        self.tabs.iter().map(row).collect()
     }
 
     fn part(&mut self, x: f64) -> Option<Part> {
@@ -246,6 +300,10 @@ impl TabStrip {
         }
         if x >= self.room() {
             return None;
+        }
+        if x < self.first() {
+            let from = x - MARGIN;
+            return (from >= 0.0).then_some(Part::Arrow(from >= ARROW));
         }
         let add = self.add_left();
         if (add..add + ADD).contains(&x) {
@@ -273,11 +331,16 @@ impl TabStrip {
         };
         // Taking the keyboard back to the grid commits an open editor, to its own sheet. A
         // formula stays open over the switch, to point at the other sheet's cells.
-        let looking = matches!(part, Part::Tab(_)) && self.book.borrow().typing_formula();
+        let looking =
+            matches!(part, Part::Tab(_) | Part::Arrow(_)) && self.book.borrow().typing_formula();
         if !looking {
             agg_gui::focus::request_focus(crate::grid::GRID_FOCUS);
         }
         match part {
+            Part::Arrow(on) => {
+                let mods = agg_gui::current_modifiers();
+                self.step(on, mods.ctrl || mods.meta);
+            }
             Part::Tab(sheet) => {
                 self.book
                     .borrow_mut()
@@ -313,7 +376,8 @@ impl TabStrip {
             .count()
     }
 
-    fn drop_tab(&mut self) {
+    /// Puts a lifted tab where it was dropped, or a copy of its sheet.
+    fn drop_tab(&mut self, copy: bool) {
         let Some(lifted) = self.lifted.take().filter(|l| l.moving) else {
             return;
         };
@@ -324,6 +388,10 @@ impl TabStrip {
             Some(tab) => tab.sheet,
             None => self.tabs.last().map_or(0, |t| t.sheet + 1),
         };
+        if copy {
+            let params = json!({"sheet": lifted.sheet, "to": before, "copy": true});
+            return self.run("sheet.move", params);
+        }
         // The engine counts places without the sheet that moves.
         let to = before - usize::from(before > lifted.sheet);
         if to != lifted.sheet {
@@ -352,7 +420,30 @@ impl Widget for TabStrip {
             (book.key().sheet, zoom)
         };
         ctx.save();
-        ctx.clip_rect(0.0, 0.0, room, h);
+        let first = self.first();
+        if first > 0.0 {
+            for on in [false, true] {
+                let more = if on {
+                    self.scroll < self.past
+                } else {
+                    self.scroll > 0.0
+                };
+                let x = MARGIN + if on { ARROW } else { 0.0 } + ARROW / 2.0;
+                let (tip, back) = if on {
+                    (x + 2.5, x - 2.5)
+                } else {
+                    (x - 2.5, x + 2.5)
+                };
+                ctx.set_fill_color(if more { TEXT.now() } else { RULE.now() });
+                ctx.begin_path();
+                ctx.move_to(tip, h / 2.0);
+                ctx.line_to(back, h / 2.0 + 4.5);
+                ctx.line_to(back, h / 2.0 - 4.5);
+                ctx.close_path();
+                ctx.fill();
+            }
+        }
+        ctx.clip_rect(first, 0.0, (room - first).max(0.0), h);
         for tab in &self.tabs {
             let (x, wide) = (tab.left, tab.right - tab.left);
             let on = tab.sheet == active;
@@ -423,6 +514,10 @@ impl Widget for TabStrip {
                     self.menu.open_with(self.sums_menu(), *pos);
                     return EventResult::Consumed;
                 }
+                if matches!(part, Some(Part::Arrow(_))) {
+                    self.menu.open_with(self.list(), *pos);
+                    return EventResult::Consumed;
+                }
                 let Some(Part::Tab(sheet)) = part else {
                     return EventResult::Ignored;
                 };
@@ -444,9 +539,10 @@ impl Widget for TabStrip {
             }
             Event::MouseUp {
                 button: MouseButton::Left,
+                modifiers,
                 ..
             } => {
-                self.drop_tab();
+                self.drop_tab(modifiers.ctrl || modifiers.alt || modifiers.meta);
                 EventResult::Consumed
             }
             Event::MouseCaptureLost => {

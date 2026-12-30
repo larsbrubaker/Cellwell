@@ -9,7 +9,8 @@ use agg_gui::{Color, DrawCtx};
 use gridcraft_chart::Prim;
 use gridcraft_engine::core::{CellRef, Value};
 use gridcraft_engine::model::{
-    Chart, Image, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, Sheet, Workbook,
+    CellPicture, Chart, Image, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, Sheet,
+    Workbook,
 };
 
 use super::prims::{self, ChartText};
@@ -39,6 +40,8 @@ pub(crate) struct Drawn {
     charts: HashMap<u32, Vec<Prim>>,
     sparks: HashMap<CellRef, ((f64, f64), Vec<Prim>)>,
     pictures: Vec<Picture>,
+    /// Those that are the content of a cell.
+    in_cells: Vec<(Arc<CellPicture>, Option<Pixels>)>,
     /// The background repeated into a larger tile, and the encoded bytes it came from.
     tiled: Option<(Arc<Vec<u8>>, Pixels)>,
 }
@@ -86,6 +89,20 @@ impl Drawn {
         self.pictures[index].pixels.clone()
     }
 
+    fn in_cell(&mut self, picture: &Arc<CellPicture>) -> Option<Pixels> {
+        let found = self
+            .in_cells
+            .iter()
+            .position(|(p, _)| Arc::ptr_eq(p, picture));
+        let index = found.unwrap_or_else(|| {
+            let decoded = agg_gui::decode_image_bytes(&picture.data);
+            let pixels = decoded.map(|d| (Arc::new(d.rgba), d.width, d.height));
+            self.in_cells.push((Arc::clone(picture), pixels));
+            self.in_cells.len() - 1
+        });
+        self.in_cells[index].1.clone()
+    }
+
     /// A picture to be laid side by side. One of a few pixels is first repeated into a larger
     /// one, as it would take thousands of copies to cover the sheet.
     fn tile(&mut self, image: &Image) -> Option<Pixels> {
@@ -117,6 +134,10 @@ impl Drawn {
             let mut images = wb.sheets.iter().flat_map(|s| &s.images);
             images.any(|i| Arc::ptr_eq(&i.data, &p.source))
         });
+        self.in_cells.retain(|(picture, _)| {
+            let mut cells = wb.sheets.iter().flat_map(|s| s.cell_pictures.values());
+            cells.any(|p| Arc::ptr_eq(p, picture))
+        });
     }
 }
 
@@ -131,6 +152,40 @@ pub(crate) struct Scene<'a> {
     pub working: Option<Working>,
     /// The rows of tiles scrolled past in each slicer.
     pub slicers: &'a HashMap<u32, usize>,
+}
+
+/// Draws the pictures that are the content of cells, as large as fits with their own shape.
+pub(crate) fn cell_pictures(
+    ctx: &mut dyn DrawCtx,
+    scene: &Scene<'_>,
+    drawn: &mut Drawn,
+    pane: &Pane,
+) {
+    let view = scene.view;
+    let rows = pane.rows.start as u32..pane.rows.end as u32;
+    let rows = CellRef::new(rows.start, 0)..CellRef::new(rows.end, 0);
+    for (cell, picture) in scene.sheet.cell_pictures.range(rows) {
+        if !pane.cols.contains(&(cell.col as usize)) {
+            continue;
+        }
+        let whole = scene.sheet.merge_at(*cell);
+        let a = whole.map_or_else(
+            || view.cell(pos(*cell)),
+            |m| view.range(crate::geometry::block(m)),
+        );
+        let room = (a.width() - 3.0, a.height() - 3.0);
+        let Some((pixels, w, h)) = drawn.in_cell(picture) else {
+            continue;
+        };
+        if room.0 < 1.0 || room.1 < 1.0 || w == 0 || h == 0 {
+            continue;
+        }
+        let fit = (room.0 / f64::from(w)).min(room.1 / f64::from(h));
+        let (wide, tall) = (f64::from(w) * fit, f64::from(h) * fit);
+        let x = (a.left + a.right - 1.0 - wide) / 2.0;
+        let y = view.height - (a.top + a.bottom - 1.0 + tall) / 2.0;
+        ctx.draw_image_rgba_arc(&pixels, w, h, x, y, wide, tall);
+    }
 }
 
 /// Draws the sparklines of the cells in a pane, under the grid's other marks.

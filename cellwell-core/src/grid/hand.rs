@@ -3,7 +3,7 @@
 //! is let go; until then only a preview is drawn. Escape gives up.
 
 use agg_gui::grid::{Area, GridHit, LineSizes};
-use agg_gui::widgets::menu::{MenuEntry, MenuItem};
+use agg_gui::widgets::menu::MenuItem;
 use agg_gui::{CursorIcon, Modifiers, Point};
 use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use serde_json::{Value as Json, json};
@@ -224,7 +224,7 @@ impl Grid {
         agg_gui::animation::request_draw();
         let rows = match (drag, target) {
             (Some(Drag::Fill { source, .. }), Some(target)) if target != source => {
-                self.ways_to_fill(source, target)
+                self.book.borrow().ways_to_fill(source, target, false)
             }
             (Some(Drag::Move { source, .. }), Some(target)) if target != source => {
                 let to = target.start.a1();
@@ -254,40 +254,6 @@ impl Grid {
         self.asks = false;
         self.menu.open_with(rows, pos);
         true
-    }
-
-    /// The ways to fill cells, those for dates only when there is one to go on from.
-    fn ways_to_fill(&self, source: RangeRef, target: RangeRef) -> Vec<MenuEntry> {
-        let row = |label: &str, mode: &str| {
-            let params = json!({"source": source.a1(), "target": target.a1(), "mode": mode});
-            MenuItem::action(label, Invoke::new("edit.autoFill", params).to_action()).into()
-        };
-        let mut rows = vec![
-            row("Copy Cells", "copy"),
-            row("Fill Series", "extend"),
-            row("Fill Formatting Only", "formats"),
-            row("Fill Without Formatting", "values"),
-        ];
-        let book = self.book.borrow();
-        let number = |cell| book.sheet().is_some_and(|s| s.value(cell).is_number());
-        let dates = number(source.start)
-            && book.workbook().zip(book.sheet()).is_some_and(|(wb, s)| {
-                let style = wb.styles.get(s.style_id(source.start));
-                gridcraft_engine::display::number_format(style.num_fmt.as_str()).is_date()
-            });
-        if dates {
-            rows.push(MenuEntry::Separator);
-            rows.push(row("Fill Days", "days"));
-            rows.push(row("Fill Weekdays", "weekdays"));
-            rows.push(row("Fill Months", "months"));
-            rows.push(row("Fill Years", "years"));
-        }
-        if !source.is_single() && number(source.start) && number(source.end) {
-            rows.push(MenuEntry::Separator);
-            rows.push(row("Linear Trend", "linearTrend"));
-            rows.push(row("Growth Trend", "growthTrend"));
-        }
-        rows
     }
 
     /// The cell at a position, or the nearest in view.
@@ -345,10 +311,7 @@ impl Grid {
                 } else {
                     "series"
                 };
-                self.book.borrow_mut().run(
-                    "edit.autoFill",
-                    json!({"source": source.a1(), "target": target.a1(), "mode": mode}),
-                );
+                self.book.borrow_mut().fill(source, target, Some(mode));
             }
             (Drag::Move { pos, .. }, None) | (Drag::Fill { pos, .. }, None) => {
                 // Never dragged: a plain click on the cell there. On the handle itself it
@@ -466,10 +429,7 @@ impl Grid {
         });
         if let Some(row) = last {
             let target = RangeRef::new(source.start, CellRef::new(row, source.end.col));
-            book.run(
-                "edit.autoFill",
-                json!({"source": source.a1(), "target": target.a1()}),
-            );
+            book.fill(source, target, None);
         }
     }
 

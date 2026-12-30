@@ -12,9 +12,13 @@
 
 mod breaks;
 pub(crate) mod buttons;
+mod chart_cells;
+pub mod checks;
 mod editor;
+pub(crate) mod flags;
 mod hand;
 mod headings;
+mod icons;
 mod input;
 mod keys;
 pub mod modes;
@@ -25,6 +29,7 @@ mod paint;
 pub(crate) mod paper;
 mod point;
 mod ruler;
+mod words;
 
 use std::sync::Arc;
 
@@ -74,7 +79,9 @@ pub struct Grid {
     /// painting rounds it to device pixels.
     scroll: (f64, f64),
     /// Where each sheet was scrolled to, for coming back to it.
-    scrolls: std::collections::HashMap<(u64, usize), (f64, f64)>,
+    scrolls: std::collections::HashMap<(u64, u64), (f64, f64)>,
+    /// The window and sheet `scroll` is of.
+    scrolled: Option<(u64, u64)>,
     v_bar: ScrollbarAxis,
     h_bar: ScrollbarAxis,
     drag: Option<input::Drag>,
@@ -121,6 +128,7 @@ impl Grid {
             drawn: crate::objects::paint::Drawn::default(),
             scroll: (0.0, 0.0),
             scrolls: std::collections::HashMap::new(),
+            scrolled: None,
             v_bar: bar(),
             h_bar: bar(),
             drag: None,
@@ -144,20 +152,12 @@ impl Grid {
         // Neither of these counts as a change to the workbook.
         let shape = (sheet.zoom, sheet.view);
         let ruler = sheet.view == SheetViewMode::PageLayout && !book.session.hide_ruler;
-        match &mut self.lines {
-            Some((k, s, lines)) if *k == key && *s == shape => {
-                lines.ruler = ruler;
-                return;
-            }
-            Some((k, ..)) if (k.window, k.sheet) != (key.window, key.sheet) => {
-                self.scrolls.insert((k.window, k.sheet), self.scroll);
-                self.scroll = self
-                    .scrolls
-                    .get(&(key.window, key.sheet))
-                    .copied()
-                    .unwrap_or_default();
-            }
-            _ => {}
+        if let Some((k, s, lines)) = &mut self.lines
+            && *k == key
+            && *s == shape
+        {
+            lines.ruler = ruler;
+            return;
         }
         let mut lines = Lines::of(sheet);
         if sheet.view == SheetViewMode::PageLayout
@@ -169,6 +169,16 @@ impl Grid {
             let path = book.doc().and_then(|d| d.path.clone()).unwrap_or_default();
             lines.on_paper(paper.named(file, path));
             lines.ruler = ruler;
+        }
+        // A sheet keeps its place wherever its tab goes.
+        let place = (key.window, sheet.uid.get());
+        if self.scrolled != Some(place) {
+            if let Some(last) = self.scrolled.replace(place) {
+                self.scrolls.insert(last, self.scroll);
+            }
+            let kept = self.scrolls.get(&place).copied();
+            // Not shown before: where the file was scrolled to when it was saved.
+            self.scroll = kept.unwrap_or_else(|| lines.scroll_to(sheet.view_top_left));
         }
         self.looks.sync(key, lines.zoom);
         self.lines = Some((key, shape, lines));
@@ -214,6 +224,17 @@ impl Grid {
         self.view().map(|v| f(&v))
     }
 
+    /// Tells the workbook how far the sheet is scrolled, which is saved with it.
+    fn note_place(&self) {
+        let (Some((.., lines)), Some((_, sheet))) = (&self.lines, self.scrolled) else {
+            return;
+        };
+        let top = lines.scrolled_to(self.scroll);
+        let mut book = self.book.borrow_mut();
+        let doc = book.key().doc;
+        book.tops.insert((doc, sheet), top);
+    }
+
     fn set_scroll(&mut self, to: (f64, f64)) -> bool {
         let Some(max) = self.with_view(|v| v.max_scroll()) else {
             return false;
@@ -222,6 +243,7 @@ impl Grid {
         let moved = to != self.scroll;
         self.scroll = to;
         if moved {
+            self.note_place();
             self.place_editor();
             agg_gui::animation::request_draw();
         }
@@ -239,8 +261,19 @@ impl Grid {
 
     /// Scrolls just enough to show the end of the selection that moves.
     fn reveal_selection(&mut self) {
-        let cell = self.book.borrow().selection().moving_end();
-        self.reveal(cell);
+        let selection = self.book.borrow().selection();
+        let (was, range) = (self.scroll, selection.current());
+        self.reveal(selection.moving_end());
+        // Whole columns reach the last row and whole rows the last column, which nobody means
+        // to look at: only the other way is followed.
+        let mut to = self.scroll;
+        if range.is_full_cols() {
+            to.1 = was.1;
+        }
+        if range.is_full_rows() {
+            to.0 = was.0;
+        }
+        self.set_scroll(to);
     }
 
     /// Scrolls just enough to show a cell.
@@ -408,6 +441,8 @@ impl Widget for Grid {
     fn layout(&mut self, available: Size) -> Size {
         self.bounds.width = available.width;
         self.bounds.height = available.height;
+        // First, so that the position is this sheet's and not that of the one shown before.
+        self.sync();
         // A smaller window or a changed sheet can leave the scroll position past the end.
         self.set_scroll(self.scroll);
         self.run_pending();

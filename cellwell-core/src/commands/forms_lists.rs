@@ -214,3 +214,78 @@ pub static REGION: Form = Form {
     initial: |book| json!({"region": book.session.prefs.region}),
     ..PLAIN
 };
+
+pub static OPTIONS: Form = Form {
+    title: "Editing Options",
+    fields: &[
+        field(
+            "enterDirection",
+            "Enter goes",
+            Kind::Choice(&[
+                ("Down", "down"),
+                ("Right", "right"),
+                ("Up", "up"),
+                ("Left", "left"),
+                ("Nowhere", "none"),
+            ]),
+        ),
+        field("autocomplete", "Complete words from their column", CHECK),
+        field("userName", "Name on notes and workbooks", TEXT),
+        field("sheetsInNewWorkbook", "Sheets in a new workbook", NUMBER),
+    ],
+    initial: |book| {
+        let prefs = &book.session.prefs;
+        json!({
+            "enterDirection": prefs.enter_direction,
+            "autocomplete": prefs.autocomplete,
+            "userName": prefs.user_name,
+            "sheetsInNewWorkbook": prefs.sheets_in_new_workbook,
+        })
+    },
+    run: Some(|book, params| {
+        let sheets = params["sheetsInNewWorkbook"].as_u64();
+        let sheets = sheets
+            .filter(|n| (1..=255).contains(n))
+            .ok_or("A new workbook has from 1 to 255 sheets.")?;
+        let prefs = &mut book.session.prefs;
+        if let Some(way) = params["enterDirection"].as_str() {
+            prefs.enter_direction = way.into();
+        }
+        prefs.autocomplete = params["autocomplete"] == true;
+        prefs.user_name = params["userName"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .into();
+        prefs.sheets_in_new_workbook = sheets as usize;
+        Ok(Json::Null)
+    }),
+    ..PLAIN
+};
+
+pub static OPEN_PASSWORD: Form = Form {
+    title: "Password",
+    ok: "Open",
+    note: "This workbook is protected. Saving it here takes its password away.",
+    fields: &[
+        field("path", "", Kind::Given),
+        field("password", "Password", Kind::Password),
+    ],
+    run: Some(|book, params| book.unlock(params)),
+    ..PLAIN
+};
+
+pub static MODIFY_PASSWORD: Form = Form {
+    title: "Password to Change It",
+    ok: "Open",
+    note: "Its author asks for a password from those who change this workbook. It can be opened \
+           only to read without one.",
+    fields: &[
+        field("path", "", Kind::Given),
+        field("password", "", Kind::Given),
+        field("readOnly", "Only to read", CHECK),
+        field("modifyPassword", "Password", Kind::Password),
+    ],
+    run: Some(|book, params| book.unlock(params)),
+    ..PLAIN
+};

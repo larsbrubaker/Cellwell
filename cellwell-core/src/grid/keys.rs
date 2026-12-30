@@ -56,6 +56,7 @@ impl Grid {
             return EventResult::Consumed;
         }
         if self.button_key(key, mods)
+            || self.check_key(key, mods)
             || self.own_key(key, mods)
             || self.shortcut(key, mods).is_consumed()
         {
@@ -82,9 +83,15 @@ impl Grid {
                 let row = if cmd { end.row } else { self.moving_end().row };
                 self.go_to(CellRef::new(row, end.col), mods);
             }
-            Key::Enter => self.step(if mods.shift { -1 } else { 1 }, 0),
+            Key::Enter => {
+                let (dr, dc) = self.book.borrow().enter_step(mods.shift);
+                self.step(dr, dc);
+            }
             Key::Tab => self.step(0, if mods.shift { -1 } else { 1 }),
-            Key::Char(c) if !cmd && !c.is_control() => self.begin_edit(Some(&c.to_string())),
+            Key::Char(c) if !cmd && !c.is_control() => {
+                self.begin_edit(Some(&c.to_string()));
+                self.complete("");
+            }
             _ => return EventResult::Ignored,
         }
         EventResult::Consumed
@@ -104,8 +111,15 @@ impl Grid {
         };
         // The keys a cell's own editor uses for its text.
         let edits_text = matches!(key, Key::Char('a' | 'c' | 'v' | 'x' | 'y' | 'z'));
-        if self.edit.is_some() && (edits_text || !(mods.ctrl || mods.meta || mods.alt)) {
+        // Inserting a function or a name is about what is being typed.
+        let adds = matches!(key, Key::F(3)) && self.book.borrow().adds_to_formula(&invoke.id);
+        if self.edit.is_some() && !adds && (edits_text || !(mods.ctrl || mods.meta || mods.alt)) {
             return EventResult::Ignored;
+        }
+        // About the window alone, so what is being typed stays open.
+        if invoke.id == crate::settings::TALL_BAR {
+            self.book.borrow_mut().invoke(invoke);
+            return EventResult::Consumed;
         }
         // With nothing to redo, the key does the last thing again.
         let redo = invoke.id == "edit.redo";
@@ -120,6 +134,7 @@ impl Grid {
 
     /// Runs the commands waiting for the grid, and shows where they left the active cell.
     pub(crate) fn run_pending(&mut self) {
+        let mut proposes = false;
         loop {
             let next = self.book.borrow_mut().pending.pop_front();
             let Some(invoke) = next else { break };
@@ -134,6 +149,7 @@ impl Grid {
                 self.book.borrow_mut().pending.clear();
                 break;
             }
+            proposes |= invoke.id == "formulas.autoSum";
             let mut book = self.book.borrow_mut();
             let before = (book.key().sheet, book.selection());
             book.invoke(invoke);
@@ -154,6 +170,9 @@ impl Grid {
         let caret = self.book.borrow_mut().edit_caret.take();
         if let Some(text) = edit {
             self.begin_edit(text.as_deref());
+            if proposes {
+                self.propose();
+            }
             if let (Some(edit), Some(caret)) = (&self.edit, caret) {
                 let mut state = edit.state.borrow_mut();
                 let caret = state.text.floor_char_boundary(caret);

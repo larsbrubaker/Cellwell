@@ -18,8 +18,11 @@
 //! - [`tabs`]: the sheet tabs, sums and zoom below it.
 
 pub mod bar;
+mod bar_rows;
 pub mod book;
+mod clipboard;
 pub mod commands;
+mod complete;
 mod context;
 pub mod dialogs;
 pub mod files;
@@ -31,6 +34,7 @@ pub mod hatch;
 mod look;
 pub mod menus;
 pub mod objects;
+mod offer;
 mod palette;
 mod pivot;
 pub mod settings;
@@ -38,6 +42,8 @@ mod strips;
 pub mod tabs;
 pub mod toolbar;
 pub mod trace;
+mod typed;
+mod validity;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -48,6 +54,11 @@ use agg_gui::{App, FlexColumn, Stack};
 pub use book::{Book, SharedBook};
 pub use fonts::FontBook;
 pub use grid::Grid;
+
+/// The region that writes numbers and dates as a system set to this language does (`de-DE`).
+pub fn region(tag: &str) -> &'static gridcraft_engine::core::Region {
+    gridcraft_engine::core::region::lookup(tag)
+}
 
 /// Builds the whole interface over `book`, with the keyboard in the grid.
 pub fn build_app(book: SharedBook, fonts: Arc<FontBook>) -> App {

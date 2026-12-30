@@ -11,7 +11,9 @@ use gridcraft_engine::cmd::file::save_losses;
 use serde_json::{Value as Json, json};
 
 use crate::Book;
+use crate::commands::forms_lists as lists;
 use crate::dialogs::Dialog;
+use gridcraft_engine::io;
 
 /// What follows a save.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +37,8 @@ pub enum FileAsk {
     /// The file a command brings into the workbook.
     Import {
         command: String,
+        /// What the command is given besides the file.
+        params: Json,
     },
     /// Where a command writes its copy, offering this name.
     Export {
@@ -67,37 +71,70 @@ impl Book {
     /// [`message`](Self::message) says why.
     pub fn open(&mut self, path: &Path) -> bool {
         let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        let given = json!({"path": path.to_string_lossy()});
+        match self.open_given(given.clone()) {
+            Ok(()) => true,
+            Err(why) => {
+                if !self.ask_to_unlock(&why, given) {
+                    self.message = Some(why);
+                }
+                false
+            }
+        }
+    }
+
+    /// Asks for the password a file needs, when that is why it did not open.
+    fn ask_to_unlock(&mut self, why: &str, given: Json) -> bool {
+        let form = if why.contains(io::PASSWORD_REQUIRED) {
+            &lists::OPEN_PASSWORD
+        } else if why.contains(io::MODIFY_PASSWORD_REQUIRED) {
+            &lists::MODIFY_PASSWORD
+        } else {
+            return false;
+        };
+        self.show(Dialog::Form(crate::dialogs::OpenForm::new(form, &given)));
+        true
+    }
+
+    /// Opens a file with what a form about its password was given. A file can ask for one to
+    /// open it and then for another to change it.
+    pub(crate) fn unlock(&mut self, params: Json) -> Result<Json, String> {
+        match self.open_given(params.clone()) {
+            Err(why) if !self.ask_to_unlock(&why, params) => Err(why),
+            _ => Ok(Json::Null),
+        }
+    }
+
+    fn open_given(&mut self, params: Json) -> Result<(), String> {
         // A new workbook nobody touched makes way for the file.
         let unused = self
             .doc()
             .filter(|d| d.path.is_none() && !d.is_dirty() && d.undo.is_empty())
             .filter(|d| d.wb.sheets.iter().all(|s| s.used_range().is_none()))
             .map(|d| d.uid);
-        let opened = self
-            .run("file.open", json!({"path": path.to_string_lossy()}))
-            .is_some();
-        if opened
-            && let Some(uid) = unused
+        self.ask("file.open", params)?;
+        if let Some(uid) = unused
             && self.doc().is_some_and(|d| d.uid != uid)
             && let Some(index) = self.session.document_index(uid)
         {
             self.session.close_document(index);
         }
-        if opened {
-            self.note_recent();
-        }
-        opened
+        self.note_recent();
+        Ok(())
     }
 
     /// Carries out the commands about files; `false` for any other.
-    pub(crate) fn file_command(&mut self, id: &str) -> bool {
+    pub(crate) fn file_command(&mut self, id: &str, params: &Json) -> bool {
         match id {
             "file.open" => self.file_ask = Some(FileAsk::Open),
             "file.save" => self.save(Then::Nothing),
             "file.saveAs" => self.ask_where(Then::Nothing),
             "file.close" => self.close(),
             "insert.picture" | "data.fromTextCsv" | "data.getData" => {
-                self.file_ask = Some(FileAsk::Import { command: id.into() });
+                self.file_ask = Some(FileAsk::Import {
+                    command: id.into(),
+                    params: params.clone(),
+                });
             }
             "file.exportCsv" => self.ask_export(id, "csv"),
             "file.exportHtml" => self.ask_export(id, "html"),
@@ -215,6 +252,7 @@ impl Book {
 
     /// Writes the workbook to `path`, which becomes its file, and goes on to what follows.
     pub fn write(&mut self, path: &str, then: Then) {
+        self.store_places();
         if self.run("file.save", json!({"path": path})).is_none() {
             // Said in the way: a failed save must not go unnoticed.
             let text = self.message.clone().unwrap_or_default();
@@ -232,6 +270,20 @@ impl Book {
         }
         self.note_recent();
         self.after_saving(then);
+    }
+
+    /// Puts how far each sheet is scrolled in the workbook, which does not count as a change.
+    fn store_places(&mut self) {
+        let doc = self.key().doc;
+        let Some(wb) = self.workbook() else { return };
+        let place = |(i, sheet): (usize, &std::sync::Arc<gridcraft_engine::model::Sheet>)| {
+            let top = self.tops.get(&(doc, sheet.uid.get()))?;
+            Some((i, *top))
+        };
+        let tops: Vec<_> = wb.sheets.iter().enumerate().filter_map(place).collect();
+        if let Ok(doc) = self.session.doc_mut() {
+            doc.store_view(&tops);
+        }
     }
 
     fn after_saving(&mut self, then: Then) {
@@ -315,8 +367,15 @@ impl Book {
                     });
                 }
             }
-            FileAsk::Import { command } => {
-                if let Some(made) = self.run(&command, json!({"path": text}))
+            FileAsk::Import {
+                command,
+                mut params,
+            } => {
+                if !params.is_object() {
+                    params = json!({});
+                }
+                params["path"] = json!(text);
+                if let Some(made) = self.run(&command, params)
                     && command != "pageLayout.background"
                 {
                     self.select_made(&made);

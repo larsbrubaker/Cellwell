@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use agg_gui::widget::current_viewport;
-use agg_gui::widgets::menu::{MenuEntry, MenuResponse, MenuWidth};
+use agg_gui::widgets::menu::{MenuEntry, MenuItem, MenuResponse, MenuWidth};
 use agg_gui::{DrawCtx, Event, EventResult, Font, Point, PopupMenu};
 
 use gridcraft_engine::core::{MAX_COLS, MAX_ROWS, RangeRef};
@@ -11,6 +11,19 @@ use gridcraft_engine::core::{MAX_COLS, MAX_ROWS, RangeRef};
 use crate::book::{Book, SharedBook};
 use crate::commands::Invoke;
 use crate::menus::row;
+
+/// Where the menu of [`ANALYSIS`] goes.
+const QUICK: &str = "Quick Analysis";
+
+/// What Quick Analysis offers for the selected cells.
+pub(crate) const ANALYSIS: &[&str] = &[
+    "home.conditionalFormat",
+    "insert.chart",
+    "analysis.addTotal",
+    "analysis.addSparklines",
+    "insert.table",
+    "insert.pivotTable",
+];
 
 /// A line between groups of commands.
 const LINE: &str = "";
@@ -29,6 +42,7 @@ pub(crate) const CELLS: &[&str] = &[
     "data.sortAscending",
     "data.sortDescending",
     "data.filter",
+    QUICK,
     LINE,
     "review.newComment",
     "review.newNote",
@@ -183,6 +197,7 @@ pub(crate) fn entries(book: &Book, ids: &[&'static str]) -> Vec<MenuEntry> {
     ids.iter()
         .filter_map(|id| match *id {
             LINE => Some(MenuEntry::Separator),
+            QUICK => Some(MenuItem::submenu(QUICK, entries(book, ANALYSIS)).into()),
             id => row(book, id),
         })
         .collect()

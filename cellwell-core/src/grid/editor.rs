@@ -15,12 +15,15 @@ use agg_gui::widgets::{
 use agg_gui::{Color, Event, EventResult, Font, Key, Modifiers, Rect, Size, TextEditState, Widget};
 use gridcraft_engine::Selection;
 use gridcraft_engine::core::{CellRef, RangeRef};
+use gridcraft_engine::model::ErrorStyle;
 use gridcraft_engine::model::{Alignment, VAlign};
 use serde_json::json;
 
 use super::point::{Pointed, References};
 use super::{BAR_ROOM, EDITOR_FOCUS, GRID_FOCUS, Grid};
 use crate::book::SharedBook;
+use crate::commands::Invoke;
+use crate::complete;
 use crate::fonts::PX_PER_POINT;
 use crate::formula;
 use crate::geometry::block;
@@ -39,10 +42,14 @@ pub(super) struct Edit {
     /// Began by typing over the cell: arrow keys then finish the edit instead of moving the
     /// caret, as in Excel.
     typed_over: bool,
+    /// The text as it was completed, and the entry it was completed to.
+    completed: Option<(String, String)>,
     /// The reference last put in by pointing.
     pub(super) pointed: Option<Pointed>,
     /// Why the text was refused, until it is changed: its epoch then, and what was said.
     pub(super) refused: Option<(u64, String)>,
+    /// Its cell's rule warned of the text as it was at this epoch.
+    warned: Option<u64>,
     /// Its sheet comes back when the edit ends, if a formula was pointed at another. Not when
     /// the edit ended because the person went to that sheet.
     goes_back: bool,
@@ -65,10 +72,15 @@ fn inner_pad(zoom: f64) -> f64 {
 
 /// The functions, names and tables a word in a formula could be, as agg-gui's list wants them.
 fn completions(book: &SharedBook, text: &str, caret: usize) -> TextSuggestionList {
-    let found = book
-        .try_borrow()
-        .ok()
-        .and_then(|book| formula::completions(text, caret, book.workbook()));
+    let Ok(book) = book.try_borrow() else {
+        return TextSuggestionList::empty();
+    };
+    if !formula::is_formula(text) {
+        let rows = complete::listed(&book, text, caret);
+        let rows = rows.into_iter().map(TextSuggestion::new).collect();
+        return TextSuggestionList::new(0, text.len(), rows);
+    }
+    let found = formula::completions(text, caret, book.workbook());
     let Some((at, words)) = found else {
         return TextSuggestionList::empty();
     };
@@ -82,6 +94,17 @@ fn completions(book: &SharedBook, text: &str, caret: usize) -> TextSuggestionLis
         })
         .collect();
     TextSuggestionList::new(at.start, at.len(), rows)
+}
+
+impl Edit {
+    /// What is entered: the text, or the entry it was completed to and left as.
+    fn entered(&self) -> String {
+        let text = self.state.borrow().text.clone();
+        match &self.completed {
+            Some((shown, entry)) if *shown == text => entry.clone(),
+            _ => text,
+        }
+    }
 }
 
 /// Where to go after an edit.
@@ -106,6 +129,25 @@ impl Grid {
 
     pub fn is_editing(&self) -> bool {
         self.edit.is_some()
+    }
+
+    /// A double click: a PivotTable's cells are not for typing in, so one of its values shows the
+    /// records it was made from.
+    pub(super) fn open_cell(&mut self) {
+        let in_pivot = {
+            let book = self.book.borrow();
+            let cell = book.selection().active;
+            let holds = |r: Option<RangeRef>| r.is_some_and(|r| r.contains(cell));
+            book.sheet()
+                .is_some_and(|s| s.pivots.iter().any(|p| holds(p.last_range)))
+        };
+        if in_pivot {
+            let details = Invoke::plain("pivot.showDetails");
+            self.book.borrow_mut().queue(details);
+            self.run_pending();
+        } else {
+            self.begin_edit(None);
+        }
     }
 
     /// Opens the editor on the active cell, holding `typed` or else the cell's own text.
@@ -176,6 +218,7 @@ impl Grid {
                 ..TextFieldTheme::default()
             });
         self.book.borrow_mut().draft = Some(Rc::clone(&state));
+        self.book.borrow_mut().draft_cell = Some((sheet, cell));
         self.book.borrow_mut().message = None;
         self.edit = Some(Edit {
             sheet,
@@ -183,8 +226,10 @@ impl Grid {
             state,
             original,
             typed_over: typed.is_some(),
+            completed: None,
             pointed: None,
             refused: None,
+            warned: None,
             goes_back: true,
             completion,
             font,
@@ -324,20 +369,24 @@ impl Grid {
     /// editor stays open with the reason beside it.
     pub(super) fn commit_edit(&mut self, after: After) -> bool {
         if let Some(edit) = &self.edit {
-            let text = edit.state.borrow().text.clone();
-            let entered =
-                text == edit.original || self.book.borrow_mut().enter(edit.sheet, edit.cell, &text);
-            if !entered {
-                let why = self.book.borrow().message.clone().unwrap_or_default();
-                if let Some(edit) = &mut self.edit {
-                    edit.goes_back = true;
-                    let epoch = edit.state.borrow().epoch;
-                    edit.refused = Some((epoch, why));
+            let text = edit.entered();
+            let changed = text != edit.original;
+            let (sheet, cell) = (edit.sheet, edit.cell);
+            let mut told = None;
+            if changed {
+                match self.object_to(&text) {
+                    Ok(note) => told = note,
+                    Err(why) => return self.refuse(why),
                 }
-                agg_gui::animation::request_draw();
-                return false;
+            }
+            if changed && !self.book.borrow_mut().enter(sheet, cell, &text) {
+                let why = self.book.borrow().message.clone().unwrap_or_default();
+                return self.refuse(why);
             }
             self.close_editor();
+            if told.is_some() {
+                self.book.borrow_mut().message = told;
+            }
         }
         match after {
             After::Stay => {}
@@ -351,19 +400,91 @@ impl Grid {
         true
     }
 
+    /// Keeps the editor open, saying why.
+    fn refuse(&mut self, why: String) -> bool {
+        if let Some(edit) = &mut self.edit {
+            edit.goes_back = true;
+            let epoch = edit.state.borrow().epoch;
+            edit.refused = Some((epoch, why));
+        }
+        agg_gui::animation::request_draw();
+        false
+    }
+
+    /// Asks the cell's rule about a text: refused, or taken with something to tell. A warning is
+    /// passed by entering the same text again.
+    fn object_to(&mut self, text: &str) -> Result<Option<String>, String> {
+        let Some(edit) = &mut self.edit else {
+            return Ok(None);
+        };
+        let Some(found) = self.book.borrow().objection(edit.sheet, edit.cell, text) else {
+            return Ok(None);
+        };
+        let epoch = edit.state.borrow().epoch;
+        match found.style {
+            ErrorStyle::Information => Ok(Some(found.text)),
+            ErrorStyle::Warning if edit.warned == Some(epoch) => Ok(None),
+            ErrorStyle::Warning => {
+                edit.warned = Some(epoch);
+                Err(format!("{} Enter it again to keep it.", found.text))
+            }
+            ErrorStyle::Stop => Err(found.text),
+        }
+    }
+
+    fn typing_formula(&self) -> bool {
+        let edit = self.edit.as_ref();
+        edit.is_some_and(|e| formula::is_formula(&e.state.borrow().text))
+    }
+
+    /// Puts what the selected part of a formula comes to in its place, or the whole formula's.
+    fn work_out(&mut self) {
+        let Some(edit) = &self.edit else { return };
+        let (text, at) = {
+            let state = edit.state.borrow();
+            let some = state.anchor.min(state.cursor)..state.anchor.max(state.cursor);
+            (state.text.clone(), some)
+        };
+        let Some(body) = text.strip_prefix('=') else {
+            return;
+        };
+        let whole = at.is_empty() || at == (0..text.len());
+        let part = if whole { body } else { &text[at.clone()] };
+        let worked = self.book.borrow().worked_out(edit.sheet, edit.cell, part);
+        match worked {
+            Some(with) if whole => self.replace_draft(1..text.len(), &with),
+            Some(with) => {
+                self.replace_draft(at.clone(), &with);
+                // Still selected, to see what changed.
+                if let Some(edit) = &self.edit {
+                    edit.state.borrow_mut().anchor = at.start;
+                }
+            }
+            None => {
+                self.refuse("That part of the formula can't be worked out by itself.".into());
+            }
+        }
+    }
+
     /// Enters what was typed in all the selected cells.
     fn fill_edit(&mut self) {
         let Some(edit) = &self.edit else { return };
-        let (text, sheet) = (edit.state.borrow().text.clone(), edit.sheet);
+        let (text, sheet) = (edit.entered(), edit.sheet);
         // Pointing at another sheet's cells can have left it shown.
         if self.book.borrow().key().sheet != sheet {
             self.commit_edit(After::Stay);
             return;
         }
+        if let Err(why) = self.object_to(&text) {
+            self.refuse(why);
+            return;
+        }
+        let cell = self.book.borrow().selection().active;
+        let input = self.book.borrow().as_typed(sheet, cell, &text);
         let filled = self
             .book
             .borrow_mut()
-            .run("range.fill", json!({"input": text}));
+            .run("range.fill", json!({"input": input}));
         if filled.is_some() {
             self.close_editor();
         } else {
@@ -423,6 +544,35 @@ impl Grid {
         }
     }
 
+    /// Types `more` at the end of the text and, when that leaves only one entry it can be, puts
+    /// the rest of it after the caret, selected. Says whether it did.
+    pub(super) fn complete(&mut self, more: &str) -> bool {
+        let Some(edit) = self.edit.as_mut().filter(|e| e.typed_over) else {
+            return false;
+        };
+        let mut state = edit.state.borrow_mut();
+        let (from, to) = (
+            state.cursor.min(state.anchor),
+            state.cursor.max(state.anchor),
+        );
+        if to != state.text.len() {
+            return false;
+        }
+        let typed = format!("{}{more}", &state.text[..from]);
+        let Some((entry, rest)) = complete::entry(&self.book.borrow(), edit.cell, &typed) else {
+            return false;
+        };
+        state.anchor = typed.len();
+        state.text = typed + &rest;
+        state.cursor = state.text.len();
+        state.note_text_change();
+        edit.completed = Some((state.text.clone(), entry));
+        drop(state);
+        agg_gui::animation::request_layout();
+        agg_gui::animation::request_draw();
+        true
+    }
+
     fn editor_key(&mut self, key: &Key, mods: Modifiers) -> EventResult {
         let Some(edit) = &self.edit else {
             return EventResult::Ignored;
@@ -448,6 +598,10 @@ impl Grid {
                 self.cycle_anchors();
                 return EventResult::Consumed;
             }
+            Key::F(9) if plain => {
+                self.work_out();
+                return EventResult::Consumed;
+            }
             // Turns the arrows between moving the caret and pointing.
             Key::F(2) if plain => {
                 if let Some(edit) = &mut self.edit {
@@ -464,19 +618,31 @@ impl Grid {
         if edit.typed_over && !mods.alt && self.pointing() && self.point_key(key, mods) {
             return EventResult::Consumed;
         }
+        if let Key::Char(c) = key
+            && !(mods.ctrl || mods.meta || mods.alt)
+            && self.complete(c.encode_utf8(&mut [0; 4]))
+        {
+            return EventResult::Consumed;
+        }
         let arrows = self.edit.as_ref().is_some_and(|e| e.typed_over) && plain;
         let after = match key {
             // The editor's own Enter: a line break.
             Key::Enter if mods.alt => return EventResult::Ignored,
+            // How an array formula was entered. A formula's array now fills the cells it needs by
+            // itself, from one cell.
+            Key::Enter if (mods.ctrl || mods.meta) && mods.shift && self.typing_formula() => {
+                self.commit_edit(After::Stay);
+                return EventResult::Consumed;
+            }
             // The same in every selected cell.
             Key::Enter if mods.ctrl || mods.meta => {
                 self.fill_edit();
                 return EventResult::Consumed;
             }
-            Key::Enter => After::Move {
-                dr: if mods.shift { -1 } else { 1 },
-                dc: 0,
-            },
+            Key::Enter => {
+                let (dr, dc) = self.book.borrow().enter_step(mods.shift);
+                After::Move { dr, dc }
+            }
             Key::Tab => After::Move {
                 dr: 0,
                 dc: if mods.shift { -1 } else { 1 },

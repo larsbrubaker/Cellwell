@@ -1,0 +1,109 @@
+//! Entering in regions that write numbers and dates their own way, and the options of entering.
+
+mod rig;
+
+use agg_gui::Key;
+use cellwell_core::Book;
+use cellwell_core::commands::Invoke;
+use gridcraft_engine::core::{CellRef, Value};
+use rig::*;
+use serde_json::json;
+
+fn german() -> Rig {
+    let mut rig = Rig::new(Book::new());
+    rig.run("app.region", json!({"region": "de-DE"}));
+    rig
+}
+
+fn number(rig: &Rig, cell: &str) -> Option<f64> {
+    let book = rig.book.borrow();
+    match book.sheet()?.value(CellRef::parse(cell)?) {
+        Value::Number(n) => Some(n),
+        _ => None,
+    }
+}
+
+fn enter(rig: &mut Rig, cell: &str, text: &str) {
+    rig.run("selection.set", json!({"range": cell}));
+    rig.type_text(text);
+    rig.key(Key::Enter, NONE);
+}
+
+#[test]
+fn numbers_are_typed_the_regions_way() {
+    let mut rig = german();
+    enter(&mut rig, "A1", "1,5");
+    assert_eq!(number(&rig, "A1"), Some(1.5));
+    enter(&mut rig, "A2", "1.234,5");
+    assert_eq!(number(&rig, "A2"), Some(1234.5));
+    // The third of April, not the fourth of March.
+    enter(&mut rig, "A3", "03.04.2026");
+    enter(&mut rig, "B3", "=DATE(2026,4,3)");
+    assert_eq!(number(&rig, "A3"), number(&rig, "B3"));
+    // Changing what the editor shows keeps its meaning.
+    rig.run("selection.set", json!({"range": "A1"}));
+    rig.key(Key::F(2), NONE);
+    rig.key(Key::Backspace, NONE);
+    rig.type_text("6");
+    rig.key(Key::Enter, NONE);
+    assert_eq!(number(&rig, "A1"), Some(1.6));
+    // The same in several cells.
+    rig.run("selection.set", json!({"range": "C1:C2"}));
+    rig.type_text("2,5");
+    rig.key(Key::Enter, CTRL);
+    assert_eq!(number(&rig, "C2"), Some(2.5));
+}
+
+#[test]
+fn a_cell_of_text_keeps_what_is_typed() {
+    let mut rig = german();
+    rig.run("home.numberFormat", json!({"range": "A1", "format": "@"}));
+    enter(&mut rig, "A1", "1,5");
+    assert_eq!((number(&rig, "A1"), rig.text("A1")), (None, "1,5".into()));
+}
+
+#[test]
+fn a_rule_judges_what_was_meant() {
+    let mut rig = german();
+    let rule = json!({"range": "A1", "type": "decimal", "operator": "between", "formula1": "1", "formula2": "2"});
+    rig.run("data.validation", rule);
+    enter(&mut rig, "A1", "1,5");
+    assert_eq!(number(&rig, "A1"), Some(1.5));
+}
+
+#[test]
+fn enter_goes_the_way_that_was_picked() {
+    let mut rig = Rig::new(Book::new());
+    rig.book.borrow_mut().session.prefs.enter_direction = "right".into();
+    enter(&mut rig, "B2", "x");
+    assert_eq!(rig.selected(), "C2");
+    rig.key(Key::Enter, SHIFT);
+    assert_eq!(rig.selected(), "B2");
+    rig.book.borrow_mut().session.prefs.enter_direction = "none".into();
+    enter(&mut rig, "B2", "y");
+    assert_eq!((rig.selected(), rig.text("B2")), ("B2".into(), "y".into()));
+}
+
+#[test]
+fn completing_words_can_be_turned_off() {
+    let mut rig = Rig::new(Book::new());
+    rig.set("A1", "North");
+    rig.book.borrow_mut().session.prefs.autocomplete = false;
+    enter(&mut rig, "A2", "nor");
+    assert_eq!(rig.text("A2"), "nor");
+}
+
+#[test]
+fn the_options_open_with_what_is_set_and_are_kept() {
+    let mut rig = Rig::new(Book::new());
+    rig.book.borrow_mut().session.prefs.enter_direction = "up".into();
+    let options = Invoke::plain(cellwell_core::settings::OPTIONS);
+    rig.book.borrow_mut().invoke(options);
+    rig.frame();
+    press_button(&mut rig, "OK");
+    let kept = rig.book.borrow().settings();
+    let mut other = Book::new();
+    other.restore(&kept);
+    assert_eq!(other.session.prefs.enter_direction, "up");
+    assert!(other.session.prefs.autocomplete);
+}

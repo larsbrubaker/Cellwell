@@ -8,6 +8,7 @@ use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use serde_json::json;
 
 use super::breaks::Break;
+use super::chart_cells::Source;
 use super::editor::After;
 use super::hand::Grip;
 use super::modes::{Selecting, toggle};
@@ -44,6 +45,8 @@ pub(super) enum Drag {
     Break(Break),
     /// The edge of a margin, on a ruler.
     Edge(Edge),
+    /// A corner of the cells a chart is drawn from.
+    Source(Source),
     /// A row's or column's far edge: from `start` to `end`, once it has `moved`.
     Size {
         rows: bool,
@@ -84,7 +87,8 @@ impl Drag {
             | Drag::Work(_)
             | Drag::Draw(_)
             | Drag::Break(_)
-            | Drag::Edge(_) => None,
+            | Drag::Edge(_)
+            | Drag::Source(_) => None,
         }
     }
 }
@@ -194,6 +198,11 @@ impl Grid {
                 if let Some(edge) = self.held_edge() {
                     self.drop_edge(edge);
                     self.drag = None;
+                    return EventResult::Consumed;
+                }
+                if let Some(Drag::Source(held)) = self.drag {
+                    self.drag = None;
+                    self.drop_source(held);
                     return EventResult::Consumed;
                 }
                 if let Some(Drag::Work(working)) = self.drag {
@@ -420,9 +429,24 @@ impl Grid {
             self.drag = edge.filter(|_| !picks).map(Drag::Edge);
             return EventResult::Consumed;
         }
+        if !picks && let Some(held) = self.source_at(pos) {
+            self.drag = Some(Drag::Source(held));
+            return EventResult::Consumed;
+        }
         self.book.borrow_mut().select_object(None);
         if !picks && let Some(button) = self.button_at(pos) {
             self.press_button(button);
+            return EventResult::Consumed;
+        }
+        if !picks
+            && !command(mods)
+            && !mods.shift
+            && let Some(Some(cell)) = self.with_view(|_| ()).map(|()| {
+                let view = self.view()?;
+                self.check_at(&view, pos)
+            })
+        {
+            self.press_check(cell);
             return EventResult::Consumed;
         }
         if !picks
@@ -494,6 +518,9 @@ impl Grid {
             }
             Some(GridHit::Cell(cell)) => {
                 let cell = cell_ref(cell);
+                // A merged cell is one, wherever it is pressed: the arrows leave from its first.
+                let merged = book.sheet().and_then(|s| s.merge_at(cell));
+                let cell = merged.map_or(cell, |m| m.start);
                 if mods.shift {
                     selection.extend_to(cell);
                 } else if adds {
@@ -522,7 +549,7 @@ impl Grid {
             && matches!(self.drag, Some(Drag::Cells { .. }))
         {
             self.drag = None;
-            self.begin_edit(None);
+            self.open_cell();
         }
         agg_gui::animation::request_draw();
         EventResult::Consumed
@@ -563,6 +590,12 @@ impl Grid {
             (Some(Drag::Edge(edge)), _) => {
                 *edge = edge.moved(down);
                 set_cursor_icon(edge.cursor());
+                agg_gui::animation::request_draw();
+            }
+            (Some(Drag::Source(held)), _) => {
+                let held = *held;
+                set_cursor_icon(held.cursor());
+                self.drag = Some(Drag::Source(self.stretch_source(held, down)));
                 agg_gui::animation::request_draw();
             }
             (Some(Drag::Object(held)), _) => {
@@ -632,7 +665,12 @@ impl Grid {
                     });
                     return EventResult::Ignored;
                 }
-                let button = !on_bar && self.button_at(down).is_some();
+                if !on_bar && let Some(corner) = self.source_at(down) {
+                    set_cursor_icon(corner.cursor());
+                    return EventResult::Ignored;
+                }
+                let check = self.view().and_then(|v| self.check_at(&v, down)).is_some();
+                let button = !on_bar && (check || self.button_at(down).is_some());
                 let grip = if on_bar { None } else { self.grip(down) };
                 set_cursor_icon(match grip {
                     _ if button => CursorIcon::PointingHand,
