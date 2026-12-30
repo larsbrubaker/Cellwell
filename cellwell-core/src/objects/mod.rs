@@ -167,6 +167,12 @@ impl Book {
             && params.get("slicer").is_none()
         {
             params["slicer"] = json!(o.id);
+        } else if (id.starts_with("pivot.") || id == "insert.pivotChart")
+            && params.get("pivot").is_none()
+            && id != "pivot.showDetails"
+            && let Some(pivot) = self.pivot()
+        {
+            params["pivot"] = json!(pivot.id);
         } else if id.starts_with("chart.")
             && params.get("chart").is_none()
             && let Some(chart) = self.chart()

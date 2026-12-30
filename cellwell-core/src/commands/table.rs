@@ -4,6 +4,7 @@
 use super::Reach::{self, Ask, Choices, Direct, Run, Show};
 use super::{
     forms_analysis as analysis, forms_data as form, forms_home as home, forms_objects as objects,
+    forms_pivot as pivot,
 };
 use crate::dialogs::manager::Things;
 
@@ -493,6 +494,66 @@ pub fn reach(id: &str) -> Option<Reach> {
             ("To the Back", r##"{"toBack":true}"##),
         ]),
         "arrange.rotate" => Run,
+
+        // PivotTables.
+        "insert.pivotTable" | "table.summarizePivot" => Ask(&pivot::NEW),
+        "insert.pivotChart" => CHARTS,
+        "pivot.fieldList" => Reach::Manage(Things::Fields),
+        "pivot.refresh" | "data.refreshAll" | "pivot.delete" | "pivot.showDetails" => Run,
+        "pivot.valueSettings" => Ask(&pivot::VALUE),
+        "pivot.group" => Ask(&pivot::GROUP),
+        "pivot.collapse" => Ask(&pivot::COLLAPSE),
+        "pivot.filter" => Ask(&pivot::FILTER),
+        "pivot.sort" => Ask(&pivot::SORT),
+        "pivot.changeSource" => Ask(&pivot::SOURCE),
+        "pivot.options" => Ask(&pivot::OPTIONS),
+        "pivot.calculatedField" => Ask(&pivot::CALCULATED),
+        "pivot.addField" | "pivot.removeField" | "pivot.moveField" => {
+            Direct("the PivotTable's field list")
+        }
+        "pivot.grandTotals" => Choices(&[
+            ("Off", r##"{"mode":"off"}"##),
+            ("On", r##"{"mode":"on"}"##),
+            ("For Rows Only", r##"{"mode":"rows"}"##),
+            ("For Columns Only", r##"{"mode":"columns"}"##),
+        ]),
+        "pivot.subtotals" => Choices(&[
+            ("None", r##"{"mode":"none"}"##),
+            ("Above Each Group", r##"{"mode":"top"}"##),
+            ("Below Each Group", r##"{"mode":"bottom"}"##),
+        ]),
+        "pivot.reportLayout" => Choices(&[
+            ("Compact", r##"{"layout":"compact"}"##),
+            ("Outline", r##"{"layout":"outline"}"##),
+            ("Tabular", r##"{"layout":"tabular"}"##),
+        ]),
+        "pivot.layout" => Choices(&[
+            ("Show the Headers", r##"{"showHeaders":true}"##),
+            ("Hide the Headers", r##"{"showHeaders":false}"##),
+        ]),
+        "pivot.style" => Choices(&[
+            ("Light 1", r##"{"style":"PivotStyleLight1"}"##),
+            ("Light 2", r##"{"style":"PivotStyleLight2"}"##),
+            ("Light 3", r##"{"style":"PivotStyleLight3"}"##),
+            ("Light 4", r##"{"style":"PivotStyleLight4"}"##),
+            ("Light 9", r##"{"style":"PivotStyleLight9"}"##),
+            ("Light 10", r##"{"style":"PivotStyleLight10"}"##),
+            ("Light 16", r##"{"style":"PivotStyleLight16"}"##),
+            ("Medium 1", r##"{"style":"PivotStyleMedium1"}"##),
+            ("Medium 2", r##"{"style":"PivotStyleMedium2"}"##),
+            ("Medium 3", r##"{"style":"PivotStyleMedium3"}"##),
+            ("Medium 4", r##"{"style":"PivotStyleMedium4"}"##),
+            ("Medium 9", r##"{"style":"PivotStyleMedium9"}"##),
+            ("Medium 10", r##"{"style":"PivotStyleMedium10"}"##),
+            ("Medium 16", r##"{"style":"PivotStyleMedium16"}"##),
+            ("Dark 1", r##"{"style":"PivotStyleDark1"}"##),
+            ("Dark 2", r##"{"style":"PivotStyleDark2"}"##),
+            ("Dark 3", r##"{"style":"PivotStyleDark3"}"##),
+            ("Dark 4", r##"{"style":"PivotStyleDark4"}"##),
+            ("Dark 9", r##"{"style":"PivotStyleDark9"}"##),
+            ("Dark 10", r##"{"style":"PivotStyleDark10"}"##),
+            ("Dark 16", r##"{"style":"PivotStyleDark16"}"##),
+        ]),
 
         // Page layout: kept in the file and used by the PDF export.
         "pageLayout.printGridlines" | "pageLayout.printHeadings" | "pageLayout.printArea" => Run,

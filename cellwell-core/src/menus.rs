@@ -36,7 +36,14 @@ const ALWAYS: &[&str] = &[
     "Review",
     "View",
 ];
-const SOMETIMES: &[&str] = &["Table", "Table Design", "Chart Design", "Format"];
+const SOMETIMES: &[&str] = &[
+    "Table",
+    "Table Design",
+    "Chart Design",
+    "Format",
+    "PivotTable Analyze",
+    "PivotTable Design",
+];
 
 /// Whether a menu that is not always there is of use now.
 fn fits(book: &Book, name: &str) -> bool {
@@ -47,6 +54,7 @@ fn fits(book: &Book, name: &str) -> bool {
     match name {
         "Chart Design" => object == Some(ObjKind::Chart),
         "Format" => object.is_some(),
+        name if name.starts_with("PivotTable") => object.is_none() && book.in_pivot(),
         _ => {
             let cell = book.selection().active;
             object.is_none() && sheet.tables.iter().any(|t| t.range.contains(cell))

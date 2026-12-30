@@ -2,7 +2,7 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**235 of the 295 commands that have a place in the menus can be reached in Cellwell (79%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**253 of the 295 commands that have a place in the menus can be reached in Cellwell (85%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
@@ -10,21 +10,21 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Window | 0 | 3 |
 | Edit | 3 | 3 |
 | Home | 85 | 89 |
-| Insert | 17 | 21 |
+| Insert | 19 | 21 |
 | Table | 10 | 10 |
 | Chart Design | 8 | 8 |
 | Review | 15 | 17 |
-| Data | 27 | 30 |
+| Data | 28 | 30 |
 | Formulas | 27 | 28 |
 | View | 11 | 23 |
 | Page Layout | 16 | 22 |
 | Format | 3 | 3 |
-| Table Design | 2 | 3 |
+| Table Design | 3 | 3 |
 | Automate | 0 | 4 |
 | Draw | 0 | 4 |
-| PivotTable Analyze | 0 | 9 |
-| PivotTable Design | 0 | 5 |
-| Not in a menu | 50 | 103 |
+| PivotTable Analyze | 9 | 9 |
+| PivotTable Design | 5 | 5 |
+| Not in a menu | 56 | 103 |
 
 ## File
 
@@ -175,9 +175,9 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Header & Footer | `pageLayout.headerFooter` | menu, dialog |
 | Checkbox | `insert.checkbox` | menu |
 | WordArt | `insert.wordArt` | menu, choices |
-| PivotTable | `insert.pivotTable` | **not yet** |
+| PivotTable | `insert.pivotTable` | menu, dialog |
 | Recommended PivotTables | `insert.recommendedPivotTables` | **not yet** |
-| PivotChart | `insert.pivotChart` | **not yet** |
+| PivotChart | `insert.pivotChart` | menu, choices |
 | Slicer | `insert.slicer` | menu, dialog |
 
 ## Table
@@ -256,7 +256,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | From Table/Range | `data.fromTableRange` | menu |
 | Queries & Connections | `data.queriesConnections` | **not yet** |
 | Solver… | `data.solver` | menu, dialog |
-| Refresh All | `data.refreshAll` | **not yet** |
+| Refresh All | `data.refreshAll` | menu, Ctrl+Alt+F5 |
 | Goal Seek… | `data.goalSeek` | menu, dialog |
 | Scenario Manager… | `data.scenarioManager` | menu, shows the result |
 | Data Table… | `data.dataTable` | menu, dialog |
@@ -367,7 +367,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | --- | --- | --- |
 | Resize Table | `table.resize` | menu, dialog |
 | Remove Duplicates | `table.removeDuplicates` | menu |
-| Summarize with PivotTable | `table.summarizePivot` | **not yet** |
+| Summarize with PivotTable | `table.summarizePivot` | menu, dialog |
 
 ## Automate
 
@@ -391,25 +391,25 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 
 | Command | Id | How |
 | --- | --- | --- |
-| Calculated Field | `pivot.calculatedField` | **not yet** |
-| Field List | `pivot.fieldList` | **not yet** |
-| Value Field Settings | `pivot.valueSettings` | **not yet** |
-| Group Field | `pivot.group` | **not yet** |
-| Expand/Collapse Field | `pivot.collapse` | **not yet** |
-| Refresh | `pivot.refresh` | **not yet** |
-| Change Data Source | `pivot.changeSource` | **not yet** |
-| PivotTable Options | `pivot.options` | **not yet** |
-| Delete PivotTable | `pivot.delete` | **not yet** |
+| Calculated Field | `pivot.calculatedField` | menu, dialog |
+| Field List | `pivot.fieldList` | menu |
+| Value Field Settings | `pivot.valueSettings` | menu, dialog |
+| Group Field | `pivot.group` | menu, dialog |
+| Expand/Collapse Field | `pivot.collapse` | menu, dialog |
+| Refresh | `pivot.refresh` | menu, Alt+F5 |
+| Change Data Source | `pivot.changeSource` | menu, dialog |
+| PivotTable Options | `pivot.options` | menu, dialog |
+| Delete PivotTable | `pivot.delete` | menu |
 
 ## PivotTable Design
 
 | Command | Id | How |
 | --- | --- | --- |
-| PivotTable Layout | `pivot.layout` | **not yet** |
-| Grand Totals | `pivot.grandTotals` | **not yet** |
-| Subtotals | `pivot.subtotals` | **not yet** |
-| Report Layout | `pivot.reportLayout` | **not yet** |
-| PivotTable Styles | `pivot.style` | **not yet** |
+| PivotTable Layout | `pivot.layout` | menu, choices |
+| Grand Totals | `pivot.grandTotals` | menu, choices |
+| Subtotals | `pivot.subtotals` | menu, choices |
+| Report Layout | `pivot.reportLayout` | menu, choices |
+| PivotTable Styles | `pivot.style` | menu, choices |
 
 ## Not in a menu
 
@@ -500,12 +500,12 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Reset All | `data.solverReset` |  |
 | PivotTable Fields | `pivot.fields` | **not yet** |
 | PivotTables | `pivot.list` | **not yet** |
-| Add Field | `pivot.addField` | **not yet** |
-| Remove Field | `pivot.removeField` | **not yet** |
-| Move Field | `pivot.moveField` | **not yet** |
-| Filter Items | `pivot.filter` | **not yet** |
-| Sort Field | `pivot.sort` | **not yet** |
-| Show Details | `pivot.showDetails` | **not yet** |
+| Add Field | `pivot.addField` | the PivotTable's field list |
+| Remove Field | `pivot.removeField` | the PivotTable's field list |
+| Move Field | `pivot.moveField` | the PivotTable's field list |
+| Filter Items | `pivot.filter` | dialog |
+| Sort Field | `pivot.sort` | dialog |
+| Show Details | `pivot.showDetails` |  |
 | Set Python Code | `python.set` | **not yet** |
 | Python Output | `python.output` | **not yet** |
 | Toggle Slicer Value | `slicer.toggle` | pressing its values |

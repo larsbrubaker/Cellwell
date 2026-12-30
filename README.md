@@ -78,6 +78,9 @@ dialog, Delete removes it and Escape lets go of it.
 Print and Print Preview open the pages as a PDF in the system's viewer, to be printed from there. View >
 Page Break Preview shows on the grid where the pages divide.
 
+A PivotTable sums up a list by its columns. Its field list puts them in rows, columns, values and
+filters, and its own menus appear while the active cell is in it.
+
 View > Appearance makes the interface light, dark or the same as the system; the sheet stays white.
 That choice, the files opened lately and the engine's preferences are kept in `settings.json` in the
 system's folder for such things, under `Cellwell`.

@@ -14,7 +14,7 @@ use serde_json::{Value as Json, json};
 use super::{Dialog, OpenForm, TEXT_SIZE, cancel_button, frame, main_button, plain_button};
 use crate::Book;
 use crate::book::SharedBook;
-use crate::commands::{Form, Reach, forms_rules, reach};
+use crate::commands::{Form, Reach, forms_pivot, forms_rules, reach};
 use crate::strips::{DIM, ERROR, TEXT};
 
 /// What is listed.
@@ -23,6 +23,8 @@ pub enum Things {
     Names,
     Rules,
     Comments,
+    /// The fields of a PivotTable.
+    Fields,
 }
 
 /// What a list looks like.
@@ -38,6 +40,12 @@ impl Things {
         let (title, headers, first, last) = match self {
             Things::Names => ("Names", ["Name", "Refers to", "In"], 170.0, 90.0),
             Things::Rules => ("Formatting Rules", ["Rule", "Cells", ""], 270.0, 90.0),
+            Things::Fields => (
+                "PivotTable Fields",
+                ["Field", "Where it is", "Summed up as"],
+                190.0,
+                190.0,
+            ),
             Things::Comments => ("Comments and Notes", ["Cell", "Says", "By"], 120.0, 130.0),
         };
         Style {
@@ -88,6 +96,7 @@ impl OpenManager {
                 sheet.cond_formats.iter().map(row).collect()
             }),
             Things::Comments => comments(book).into_iter().map(|c| c.row).collect(),
+            Things::Fields => fields(book),
         };
         *self.rows.borrow_mut() = rows;
         let last = self.rows.borrow().len().saturating_sub(1);
@@ -120,6 +129,7 @@ impl OpenManager {
             Things::Rules => Some(&forms_rules::NEW),
             Things::Names => form_of("formulas.defineName"),
             Things::Comments => form_of("review.newComment"),
+            Things::Fields => form_of("pivot.calculatedField"),
         };
         if let Some(form) = form {
             let params = (form.initial)(book);
@@ -158,6 +168,25 @@ impl OpenManager {
                 }
             }
             Things::Comments => self.go(book),
+            // Its settings, for a field that is summed up; else what it shows.
+            Things::Fields => {
+                let Some(field) = self.field(book) else {
+                    return;
+                };
+                let Some(pivot) = book.pivot() else { return };
+                let value = pivot
+                    .values
+                    .iter()
+                    .position(|v| same(&v.source_col, &field));
+                let (form, params) = match value {
+                    Some(at) => (&forms_pivot::VALUE, forms_pivot::value_params(pivot, at)),
+                    None => (
+                        &forms_pivot::FILTER,
+                        forms_pivot::filter_params(book, Some(field)),
+                    ),
+                };
+                self.open(book, form, &params);
+            }
         }
     }
 
@@ -184,7 +213,81 @@ impl OpenManager {
                 };
                 book.ask("review.deleteComment", comment.place())
             }
+            Things::Fields => {
+                let (Some(field), Some(id)) = (self.field(book), book.pivot().map(|p| p.id)) else {
+                    return;
+                };
+                book.ask("pivot.removeField", json!({"pivot": id, "field": field}))
+            }
         };
+        self.say(done.err().unwrap_or_default());
+        self.read(book);
+    }
+
+    /// The picked field of the PivotTable.
+    fn field(&self, book: &Book) -> Option<String> {
+        book.pivot_fields.get(self.picked.get()).cloned()
+    }
+
+    /// Puts the picked field in an area. It leaves the one it was in, unless it is summed up
+    /// there or will be here: a field can be both a heading and a value.
+    fn put(&self, book: &mut Book, area: &str) {
+        let (Some(field), Some(pivot)) = (self.field(book), book.pivot()) else {
+            return;
+        };
+        let id = pivot.id;
+        let mut steps = Vec::new();
+        if area != "values" {
+            let on = |fields: &[gridcraft_engine::model::PivotField]| {
+                fields.iter().any(|f| same(&f.source_col, &field))
+            };
+            let filters = pivot.filters.iter().any(|f| same(&f.source_col, &field));
+            for (name, there) in [
+                ("rows", on(&pivot.rows)),
+                ("columns", on(&pivot.columns)),
+                ("filters", filters),
+            ] {
+                if there && name == area {
+                    return;
+                }
+                if there {
+                    let params = json!({"pivot": id, "field": field, "area": name});
+                    steps.push(("pivot.removeField", params));
+                }
+            }
+        }
+        let params = json!({"pivot": id, "field": field, "area": area});
+        steps.push(("pivot.addField", params));
+        let done = book.ask_together("Move Field", &steps);
+        self.say(done.err().unwrap_or_default());
+        self.read(book);
+    }
+
+    /// Moves the picked field before or after the next one in its area.
+    fn shift_field(&self, book: &mut Book, up: bool) {
+        let (Some(field), Some(pivot)) = (self.field(book), book.pivot()) else {
+            return;
+        };
+        let at = |fields: &[gridcraft_engine::model::PivotField]| {
+            fields.iter().position(|f| same(&f.source_col, &field))
+        };
+        let (area, index, count) = match (at(&pivot.rows), at(&pivot.columns)) {
+            (Some(i), _) => ("rows", i, pivot.rows.len()),
+            (_, Some(i)) => ("columns", i, pivot.columns.len()),
+            _ => return self.say("Only fields in rows and columns have an order."),
+        };
+        let to = if up {
+            index.checked_sub(1)
+        } else {
+            Some(index + 1)
+        };
+        let Some(to) = to.filter(|to| *to < count) else {
+            return;
+        };
+        let params = json!({
+            "pivot": pivot.id, "field": field, "from": area, "to": area, "position": to,
+        });
+        let done = book.ask("pivot.moveField", params);
         self.say(done.err().unwrap_or_default());
         self.read(book);
     }
@@ -249,6 +352,38 @@ fn form_of(id: &str) -> Option<&'static Form> {
         Some(Reach::Ask(form)) => Some(form),
         _ => None,
     }
+}
+
+fn same(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+
+/// The rows of the field list: each column of the source, and what the PivotTable does with it.
+fn fields(book: &Book) -> Vec<[String; 3]> {
+    let Some(pivot) = book.pivot() else {
+        return Vec::new();
+    };
+    let row = |name: &String| {
+        let mut places = Vec::new();
+        for (area, fields) in [("Rows", &pivot.rows), ("Columns", &pivot.columns)] {
+            if let Some(i) = fields.iter().position(|f| same(&f.source_col, name)) {
+                places.push(format!("{area}, {}", i + 1));
+            }
+        }
+        if let Some(f) = pivot.filters.iter().find(|f| same(&f.source_col, name)) {
+            places.push(match &f.selected {
+                Some(shown) => format!("Filter: {}", shown.join(", ")),
+                None => "Filter".into(),
+            });
+        }
+        let sums = pivot.values.iter().filter(|v| same(&v.source_col, name));
+        let sums: Vec<&str> = sums.map(|v| v.name.as_str()).collect();
+        if !sums.is_empty() {
+            places.push("Values".into());
+        }
+        [name.clone(), places.join("; "), sums.join(", ")]
+    };
+    book.pivot_fields.iter().map(row).collect()
 }
 
 /// A comment or note of the workbook, and its row in the list.
@@ -398,10 +533,18 @@ pub(super) fn content(
         let (open, to) = (open.clone(), Rc::clone(book));
         plain_button(font, label, move || act(&open, &mut to.borrow_mut()))
     };
-    let mut tools = FlexRow::new()
-        .with_gap(6.0)
-        .with_h_anchor(HAnchor::STRETCH)
-        .add(Box::new(press("New...", OpenManager::add)));
+    let mut tools = FlexRow::new().with_gap(6.0).with_h_anchor(HAnchor::STRETCH);
+    if open.things == Things::Fields {
+        tools = tools
+            .add(Box::new(press("Rows", |o, b| o.put(b, "rows"))))
+            .add(Box::new(press("Columns", |o, b| o.put(b, "columns"))))
+            .add(Box::new(press("Values", |o, b| o.put(b, "values"))))
+            .add(Box::new(press("Filters", |o, b| o.put(b, "filters"))))
+            .add(Box::new(press("Up", |o, b| o.shift_field(b, true))))
+            .add(Box::new(press("Down", |o, b| o.shift_field(b, false))));
+    } else {
+        tools = tools.add(Box::new(press("New...", OpenManager::add)));
+    }
     if open.things == Things::Comments {
         tools = tools
             .add(Box::new(press("Reply...", OpenManager::reply)))
@@ -410,7 +553,14 @@ pub(super) fn content(
     } else {
         tools = tools.add(Box::new(press("Edit...", OpenManager::edit)));
     }
-    tools = tools.add(Box::new(press("Delete", OpenManager::delete)));
+    tools = tools.add(Box::new(press(
+        if open.things == Things::Fields {
+            "Remove"
+        } else {
+            "Delete"
+        },
+        OpenManager::delete,
+    )));
     if rules {
         tools = tools
             .add(Box::new(press("Move Up", |o, b| o.shift(b, true))))

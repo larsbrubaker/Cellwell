@@ -57,6 +57,8 @@ pub struct Book {
     pub file_ask: Option<FileAsk>,
     /// Web addresses the desktop shell is asked to open.
     pub open_urls: Vec<String>,
+    /// The columns of the PivotTable whose field list is open.
+    pub(crate) pivot_fields: Vec<String>,
     /// Files the desktop shell is asked to show in the program they are for.
     pub open_files: Vec<std::path::PathBuf>,
     /// The list to go back to when the open dialog closes.
@@ -71,6 +73,8 @@ pub struct Book {
     pub quit: bool,
     /// Workbooks whose file may be replaced: Cellwell wrote it, or the person agreed.
     pub(crate) may_replace: HashSet<u64>,
+    /// The workbooks whose slicers the person knows are not saved.
+    pub(crate) told_of_slicers: HashSet<u64>,
     /// Light, dark, or as the system is.
     pub appearance: agg_gui::ThemePreference,
     /// The files opened or saved lately, the last one first.
@@ -108,8 +112,10 @@ impl Book {
             file_ask: None,
             open_urls: Vec::new(),
             open_files: Vec::new(),
+            pivot_fields: Vec::new(),
             quit: false,
             may_replace: HashSet::new(),
+            told_of_slicers: HashSet::new(),
             appearance: agg_gui::ThemePreference::Light,
             recent: Vec::new(),
         }
@@ -281,6 +287,9 @@ impl Book {
                 self.show(Dialog::Form(OpenForm::new(form, &initial)));
             }
             Some(Reach::Manage(things)) if nothing_given => {
+                if things == crate::dialogs::manager::Things::Fields {
+                    self.read_pivot_fields();
+                }
                 self.show(Dialog::Manager(OpenManager::new(things)));
             }
             Some(Reach::Functions(category)) => {
@@ -377,6 +386,42 @@ impl Book {
         for request in self.session.take_ui_requests() {
             self.answer(request);
         }
+    }
+
+    /// The PivotTable the active cell is in, or the only one on the sheet.
+    pub(crate) fn pivot(&self) -> Option<&gridcraft_engine::model::PivotTable> {
+        let sheet = self.sheet()?;
+        let cell = self.selection().active;
+        let here = |p: &&gridcraft_engine::model::PivotTable| {
+            p.anchor == cell || p.last_range.is_some_and(|r| r.contains(cell))
+        };
+        sheet
+            .pivots
+            .iter()
+            .find(here)
+            .or(match sheet.pivots.as_slice() {
+                [only] => Some(only),
+                _ => None,
+            })
+    }
+
+    /// Whether the active cell is in a PivotTable.
+    pub(crate) fn in_pivot(&self) -> bool {
+        let cell = self.selection().active;
+        self.pivot()
+            .is_some_and(|p| p.anchor == cell || p.last_range.is_some_and(|r| r.contains(cell)))
+    }
+
+    /// Asks the engine which fields the PivotTable's source has.
+    pub(crate) fn read_pivot_fields(&mut self) {
+        let Some(id) = self.pivot().map(|p| p.id) else {
+            self.pivot_fields.clear();
+            return;
+        };
+        let read = self.session.execute("pivot.fields", json!({"pivot": id}));
+        let fields = read.ok().and_then(|r| r["fields"].as_array().cloned());
+        let name = |f: &Json| f["name"].as_str().map(str::to_string);
+        self.pivot_fields = fields.iter().flatten().filter_map(name).collect();
     }
 
     /// Follows a link. One that leaves the workbook first shows where it really goes, since the

@@ -301,3 +301,17 @@ fn a_kind_of_function_opens_the_list_on_it() {
     };
     assert_eq!(found.as_deref(), Some("Logical"));
 }
+
+#[test]
+fn one_escape_closes_a_dialog_that_opens_filled_in() {
+    let mut rig = Rig::new(Book::new());
+    rig.run(
+        "formulas.defineName",
+        json!({"name": "rate", "refersTo": "=5"}),
+    );
+    pick(&mut rig, "formulas.nameManager");
+    press_button(&mut rig, "Edit...");
+    assert!(matches!(rig.book.borrow().dialog, Some(Dialog::Form(_))));
+    rig.key(agg_gui::Key::Escape, NONE);
+    assert!(matches!(rig.book.borrow().dialog, Some(Dialog::Manager(_))));
+}

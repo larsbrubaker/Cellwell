@@ -160,6 +160,17 @@ pub(crate) fn about_cell(book: &Book) -> Vec<&'static str> {
         }
         ids.push("review.deleteComment");
     }
+    if book.in_pivot() {
+        ids.extend([
+            LINE,
+            "pivot.fieldList",
+            "pivot.refresh",
+            "pivot.showDetails",
+            "pivot.sort",
+            "pivot.filter",
+            "pivot.valueSettings",
+        ]);
+    }
     if gridcraft_engine::links::cell_link(wb, book.key().sheet, cell).is_some() {
         ids.extend([LINE, "link.open", "edit.clearHyperlinks"]);
     }

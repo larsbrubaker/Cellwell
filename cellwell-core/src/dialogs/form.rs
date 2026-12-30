@@ -232,14 +232,15 @@ impl OpenForm {
     }
 }
 
-/// `accept` is what Enter does: a text field takes that key before the dialog's button can.
+/// `accept` and `cancel` are what Enter and Escape do: a text field takes those keys before the
+/// dialog's buttons can.
 fn control(
     font: &Arc<Font>,
     field: &Field,
     slot: &Slot,
     theme: &Theme,
     first: bool,
-    mut accept: impl FnMut() + 'static,
+    (mut accept, cancel): (impl FnMut() + 'static, impl Fn() + 'static),
 ) -> Box<dyn Widget> {
     let (kind, label) = (field.kind, field.label);
     match (kind, slot) {
@@ -261,6 +262,15 @@ fn control(
                 .with_select_all_on_focus(true)
                 .with_password_mode(matches!(kind, Kind::Password))
                 .on_enter(move |_| accept())
+                // One press closes the dialog, though the field opens with its text selected,
+                // which by itself would only be let go.
+                .with_key_intercept(move |key, _| {
+                    let cancels = *key == agg_gui::Key::Escape;
+                    if cancels {
+                        cancel();
+                    }
+                    cancels
+                })
                 .with_h_anchor(HAnchor::STRETCH);
             if first {
                 field = field.with_focus_id(FIRST_FIELD);
@@ -396,9 +406,18 @@ fn rows_for(
         *first &= !takes_keys;
         let (enter, to) = (open.clone(), Rc::clone(book));
         let enter = move || enter.accept(&to);
+        let closes = Rc::clone(book);
+        let cancel = move || closes.borrow_mut().close_dialog();
         let watch = Watch {
             bounds: Rect::default(),
-            children: vec![control(font, field, slot, theme, takes_keys, enter)],
+            children: vec![control(
+                font,
+                field,
+                slot,
+                theme,
+                takes_keys,
+                (enter, cancel),
+            )],
             index: field.takes_cells().then_some(index),
             target: Rc::clone(&open.target),
         };

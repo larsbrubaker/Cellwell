@@ -59,6 +59,9 @@ const CAUTION: &str = "Cellwell did not make this file. Parts of it that Cellwel
                        support yet could be missing once it is saved. To be safe, save a copy \
                        under another name.";
 
+const SLICERS: &str = "Slicers are not kept in an Excel file. What they filter stays as it is. To \
+                       keep them too, save as a GridCraft workbook (.json).";
+
 impl Book {
     /// Opens a workbook file and shows it. On failure the current one stays, and
     /// [`message`](Self::message) says why.
@@ -173,9 +176,14 @@ impl Book {
         };
         match path {
             None => self.ask_where(then),
-            Some(path) if self.may_replace.contains(&uid) => self.write(&path, then),
+            Some(path)
+                if self.may_replace.contains(&uid)
+                    && (!self.loses_slicers(&path) || self.told_of_slicers.contains(&uid)) =>
+            {
+                self.write(&path, then);
+            }
             Some(path) => self.show(Dialog::Replace {
-                text: self.warning(&path, true),
+                text: self.warning(&path, !self.may_replace.contains(&uid)),
                 path,
                 then,
             }),
@@ -186,10 +194,23 @@ impl Book {
     fn warning(&self, path: &str, another_program: bool) -> String {
         let losses = save_losses(&self.session, "file.save", &json!({"path": path}));
         let mut parts = losses.messages();
+        if self.loses_slicers(path) {
+            parts.push(SLICERS.to_string());
+        }
         if another_program {
             parts.insert(0, CAUTION.to_string());
         }
         parts.join("\n\n")
+    }
+
+    /// The engine writes no slicers to an Excel file, and does not count them among its losses.
+    fn loses_slicers(&self, path: &str) -> bool {
+        let extension = Path::new(path).extension().and_then(|e| e.to_str());
+        let excel = extension.is_some_and(|e| e.to_ascii_lowercase().starts_with("xl"));
+        excel
+            && self
+                .doc()
+                .is_some_and(|d| d.wb.sheets.iter().any(|s| !s.slicers.is_empty()))
     }
 
     /// Writes the workbook to `path`, which becomes its file, and goes on to what follows.
@@ -205,6 +226,9 @@ impl Book {
         }
         if let Some(uid) = self.doc().map(|d| d.uid) {
             self.may_replace.insert(uid);
+            if self.loses_slicers(path) {
+                self.told_of_slicers.insert(uid);
+            }
         }
         self.note_recent();
         self.after_saving(then);
