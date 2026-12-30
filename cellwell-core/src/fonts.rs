@@ -204,13 +204,13 @@ impl FontBook {
 
     /// The face to write a letter in when the one asked for lacks it and it is of a script whose
     /// letters join or change places: agg-gui falls back on others a letter at a time, which
-    /// does for the rest.
-    pub fn instead(&self, face: &Font, letter: char, style: &CellFont) -> Option<Arc<Font>> {
+    /// does for the rest. `slant` says whether it is bold, and italic.
+    pub fn instead(&self, face: &Font, letter: char, slant: (bool, bool)) -> Option<Arc<Font>> {
         let has = |f: &Font| f.glyph_visual_rect(letter, 16.0).is_some();
         if !('\u{590}'..='\u{1cff}').contains(&letter) || has(face) {
             return None;
         }
-        let at = usize::from(style.bold) + 2 * usize::from(style.italic);
+        let at = usize::from(slant.0) + 2 * usize::from(slant.1);
         let faces = self.wide.iter().map(|w| &w[at]);
         faces.into_iter().find(|f| has(f)).map(Arc::clone)
     }

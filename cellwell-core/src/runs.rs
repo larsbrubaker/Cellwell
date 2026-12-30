@@ -4,9 +4,12 @@
 
 use std::sync::Arc;
 
-use agg_gui::Font;
+use agg_gui::text::measure_advance;
+use agg_gui::{DrawCtx, Font};
 use gridcraft_engine::model::ReadingOrder;
-use unicode_bidi::{BidiInfo, Level};
+use unicode_bidi::{BidiInfo, Direction, Level, get_base_direction};
+
+use crate::fonts::FontBook;
 
 /// Whether a text can need taking apart: it has letters of a script that runs from right to left
 /// or whose letters join or change places, or marks that ask for a direction.
@@ -18,11 +21,80 @@ fn may_part(text: &str) -> bool {
     })
 }
 
+/// Whether a text runs from right to left: told to, or by its first letter.
+pub fn is_rtl(text: &str, order: Option<ReadingOrder>) -> bool {
+    match order {
+        Some(ReadingOrder::RightToLeft) => true,
+        Some(ReadingOrder::LeftToRight) => false,
+        None | Some(ReadingOrder::Context) => {
+            may_part(text) && get_base_direction(text) == Direction::Rtl
+        }
+    }
+}
+
 type Run = (String, Option<Arc<Font>>);
+
+/// A part of a line that runs one way in one face.
+struct Part {
+    text: String,
+    width: f64,
+    font: Arc<Font>,
+}
+
+#[derive(Default)]
+pub struct Line {
+    pub text: String,
+    pub width: f64,
+    /// What it is drawn as, from left to right, when it cannot be drawn as one.
+    parts: Vec<Part>,
+}
+
+impl Line {
+    pub fn new(text: String, width: f64) -> Self {
+        let parts = Vec::new();
+        Self { text, width, parts }
+    }
+
+    /// Finds the parts it is to be drawn in, in a face that is bold, italic, both or neither.
+    pub fn take_apart(
+        &mut self,
+        fonts: &FontBook,
+        font: &Arc<Font>,
+        slant: (bool, bool),
+        size: f64,
+        order: Option<ReadingOrder>,
+    ) {
+        let parts = of(&self.text, order, |c| fonts.instead(font, c, slant));
+        if parts.is_empty() {
+            return;
+        }
+        let part = |(text, face): Run| {
+            let font = face.unwrap_or_else(|| Arc::clone(font));
+            let width = measure_advance(&font, &text, size);
+            Part { text, width, font }
+        };
+        self.parts = parts.into_iter().map(part).collect();
+        self.width = self.parts.iter().map(|p| p.width).sum();
+    }
+
+    /// Draws it with its left end at `x` and its baseline at `y`, which counts up. `font` is the
+    /// one that is set, and it still is afterwards.
+    pub fn draw(&self, ctx: &mut dyn DrawCtx, font: &Arc<Font>, mut x: f64, y: f64) {
+        if self.parts.is_empty() {
+            return ctx.fill_text(&self.text, x, y);
+        }
+        for part in &self.parts {
+            ctx.set_font(Arc::clone(&part.font));
+            ctx.fill_text(&part.text, x, y);
+            x += part.width;
+        }
+        ctx.set_font(Arc::clone(font));
+    }
+}
 
 /// The parts of a line from left to right on screen, with the face of each where `instead` gives
 /// one for its letters; empty when the line is drawn as one.
-pub fn of(
+fn of(
     line: &str,
     order: Option<ReadingOrder>,
     instead: impl Fn(char) -> Option<Arc<Font>>,
@@ -91,6 +163,14 @@ mod tests {
         assert_eq!(of("שלום 123", None), ["123", "שלום "]);
         assert_eq!(of("Total שלום 5", None), ["Total ", "5", "שלום "]);
         assert_eq!(of("(שלום) abc", None), ["abc", "(שלום) "]);
+    }
+
+    #[test]
+    fn a_text_runs_the_way_of_its_first_letter_or_as_told() {
+        assert!(is_rtl("5 שלום abc", None));
+        assert!(!is_rtl("abc שלום", None) && !is_rtl("5", None));
+        assert!(is_rtl("abc", Some(ReadingOrder::RightToLeft)));
+        assert!(!is_rtl("שלום", Some(ReadingOrder::LeftToRight)));
     }
 
     #[test]
