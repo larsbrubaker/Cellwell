@@ -332,3 +332,19 @@ fn the_date_is_the_one_here() {
     };
     assert_eq!(day(|| 2 * 1440) - day(|| -1440), 3.0);
 }
+
+#[test]
+fn more_whole_columns_leave_the_rows_where_they_are() {
+    let mut rig = data();
+    rig.grid().scroll_by(0.0, 100.0);
+    select(&mut rig, "B:B");
+    for _ in 0..20 {
+        rig.key(Key::ArrowRight, SHIFT);
+    }
+    let (across, down) = rig.grid().scroll();
+    assert!(across > 0.0, "the new column is in view");
+    assert_eq!(down, 100.0);
+    select(&mut rig, "3:3");
+    rig.key(Key::ArrowDown, SHIFT);
+    assert_eq!(rig.grid().scroll().0, across);
+}

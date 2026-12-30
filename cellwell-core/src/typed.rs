@@ -1,14 +1,41 @@
 //! What a person types, for the engine: its commands read numbers and dates the American way
 //! whatever the region, and the interface translates.
 
-use gridcraft_engine::core::CellRef;
+use gridcraft_engine::calc::recalc::evaluate_expr;
 use gridcraft_engine::core::parse::canonical_typed_input;
+use gridcraft_engine::core::{CellRef, Value};
 use gridcraft_engine::display;
 use serde_json::json;
 
 use crate::Book;
 
+/// A value as a formula writes it. Lines of an array end in semicolons.
+fn literal(value: &Value) -> String {
+    match value {
+        // An empty cell counts as nothing.
+        Value::Empty => "0".into(),
+        Value::Number(n) => n.to_string(),
+        Value::Text(text) => format!("\"{}\"", text.replace('"', "\"\"")),
+        Value::Bool(on) => if *on { "TRUE" } else { "FALSE" }.into(),
+        Value::Error(why) => why.as_str().to_string(),
+        Value::Array(array) => {
+            let line = |row: &[Value]| row.iter().map(literal).collect::<Vec<_>>().join(",");
+            let lines: Vec<String> = array.data.chunks(array.cols.max(1)).map(line).collect();
+            format!("{{{}}}", lines.join(";"))
+        }
+    }
+}
+
 impl Book {
+    /// What a part of a formula in this cell comes to, as a formula writes it.
+    pub(crate) fn worked_out(&self, sheet: usize, cell: CellRef, part: &str) -> Option<String> {
+        let read = gridcraft_engine::formula::parse(part).ok()?;
+        let value = evaluate_expr(self.workbook()?, sheet, cell, &read);
+        let written = literal(&value);
+        // More than a cell can hold.
+        (written.len() <= 8192).then_some(written)
+    }
+
     /// `input` as the engine's commands read it: `1,5` typed in Germany is `1.5`.
     pub(crate) fn as_typed(&self, sheet: usize, cell: CellRef, input: &str) -> String {
         let translated = self.workbook().and_then(|wb| {

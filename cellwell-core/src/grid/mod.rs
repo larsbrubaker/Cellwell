@@ -230,8 +230,19 @@ impl Grid {
 
     /// Scrolls just enough to show the end of the selection that moves.
     fn reveal_selection(&mut self) {
-        let cell = self.book.borrow().selection().moving_end();
-        self.reveal(cell);
+        let selection = self.book.borrow().selection();
+        let (was, range) = (self.scroll, selection.current());
+        self.reveal(selection.moving_end());
+        // Whole columns reach the last row and whole rows the last column, which nobody means
+        // to look at: only the other way is followed.
+        let mut to = self.scroll;
+        if range.is_full_cols() {
+            to.1 = was.1;
+        }
+        if range.is_full_rows() {
+            to.0 = was.0;
+        }
+        self.set_scroll(to);
     }
 
     /// Scrolls just enough to show a cell.

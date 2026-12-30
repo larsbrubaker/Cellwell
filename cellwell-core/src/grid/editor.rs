@@ -412,6 +412,40 @@ impl Grid {
         }
     }
 
+    fn typing_formula(&self) -> bool {
+        let edit = self.edit.as_ref();
+        edit.is_some_and(|e| formula::is_formula(&e.state.borrow().text))
+    }
+
+    /// Puts what the selected part of a formula comes to in its place, or the whole formula's.
+    fn work_out(&mut self) {
+        let Some(edit) = &self.edit else { return };
+        let (text, at) = {
+            let state = edit.state.borrow();
+            let some = state.anchor.min(state.cursor)..state.anchor.max(state.cursor);
+            (state.text.clone(), some)
+        };
+        let Some(body) = text.strip_prefix('=') else {
+            return;
+        };
+        let whole = at.is_empty() || at == (0..text.len());
+        let part = if whole { body } else { &text[at.clone()] };
+        let worked = self.book.borrow().worked_out(edit.sheet, edit.cell, part);
+        match worked {
+            Some(with) if whole => self.replace_draft(1..text.len(), &with),
+            Some(with) => {
+                self.replace_draft(at.clone(), &with);
+                // Still selected, to see what changed.
+                if let Some(edit) = &self.edit {
+                    edit.state.borrow_mut().anchor = at.start;
+                }
+            }
+            None => {
+                self.refuse("That part of the formula can't be worked out by itself.".into());
+            }
+        }
+    }
+
     /// Enters what was typed in all the selected cells.
     fn fill_edit(&mut self) {
         let Some(edit) = &self.edit else { return };
@@ -544,6 +578,10 @@ impl Grid {
                 self.cycle_anchors();
                 return EventResult::Consumed;
             }
+            Key::F(9) if plain => {
+                self.work_out();
+                return EventResult::Consumed;
+            }
             // Turns the arrows between moving the caret and pointing.
             Key::F(2) if plain => {
                 if let Some(edit) = &mut self.edit {
@@ -570,6 +608,12 @@ impl Grid {
         let after = match key {
             // The editor's own Enter: a line break.
             Key::Enter if mods.alt => return EventResult::Ignored,
+            // How an array formula was entered. A formula's array now fills the cells it needs by
+            // itself, from one cell.
+            Key::Enter if (mods.ctrl || mods.meta) && mods.shift && self.typing_formula() => {
+                self.commit_edit(After::Stay);
+                return EventResult::Consumed;
+            }
             // The same in every selected cell.
             Key::Enter if mods.ctrl || mods.meta => {
                 self.fill_edit();
