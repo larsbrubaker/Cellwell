@@ -672,6 +672,9 @@ impl Grid {
         if *key == Key::Escape && self.edit.is_none() && self.book.borrow().floating().is_some() {
             return EventResult::Ignored;
         }
+        if self.book.borrow_mut().macro_key(key, mods) {
+            return EventResult::Consumed;
+        }
         let Some(invoke) = shortcuts::find(key, mods) else {
             return EventResult::Ignored;
         };

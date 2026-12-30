@@ -2,29 +2,29 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**253 of the 295 commands that have a place in the menus can be reached in Cellwell (85%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**270 of the 295 commands that have a place in the menus can be reached in Cellwell (91%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
-| File | 11 | 13 |
-| Window | 0 | 3 |
+| File | 12 | 13 |
+| Window | 2 | 3 |
 | Edit | 3 | 3 |
-| Home | 85 | 89 |
-| Insert | 19 | 21 |
+| Home | 87 | 89 |
+| Insert | 20 | 21 |
 | Table | 10 | 10 |
 | Chart Design | 8 | 8 |
-| Review | 15 | 17 |
-| Data | 28 | 30 |
-| Formulas | 27 | 28 |
-| View | 11 | 23 |
-| Page Layout | 16 | 22 |
+| Review | 16 | 17 |
+| Data | 30 | 30 |
+| Formulas | 28 | 28 |
+| View | 17 | 23 |
+| Page Layout | 17 | 22 |
 | Format | 3 | 3 |
 | Table Design | 3 | 3 |
 | Automate | 0 | 4 |
 | Draw | 0 | 4 |
 | PivotTable Analyze | 9 | 9 |
 | PivotTable Design | 5 | 5 |
-| Not in a menu | 56 | 103 |
+| Not in a menu | 71 | 103 |
 
 ## File
 
@@ -39,7 +39,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Save as Web Page | `file.exportHtml` | menu |
 | Properties | `file.properties` | menu, dialog |
 | Options | `file.options` | **not yet** |
-| Default Zoom for New Workbooks | `view.defaultZoom` | **not yet** |
+| Default Zoom for New Workbooks | `view.defaultZoom` | menu, dialog |
 | Export as PDF | `file.exportPdf` | menu |
 | Print… | `file.print` | menu, Ctrl+P |
 | Print Preview | `file.printPreview` | menu |
@@ -48,9 +48,9 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 
 | Command | Id | How |
 | --- | --- | --- |
-| Switch Window | `window.activate` | **not yet** |
+| Switch Window | `window.activate` | the list of open workbooks |
 | Close Window | `window.close` | **not yet** |
-| Windows | `window.list` | **not yet** |
+| Windows | `window.list` | the list of open workbooks |
 
 ## Edit
 
@@ -92,8 +92,8 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Strikethrough | `home.strikethrough` | menu, Ctrl+Shift+X |
 | Superscript | `home.superscript` | menu |
 | Subscript | `home.subscript` | menu |
-| Font | `home.fontName` | **not yet** |
-| Font Size | `home.fontSize` | **not yet** |
+| Font | `home.fontName` | the toolbar |
+| Font Size | `home.fontSize` | the toolbar |
 | Increase Font Size | `home.increaseFontSize` | menu, Ctrl+Shift+> |
 | Decrease Font Size | `home.decreaseFontSize` | menu, Ctrl+Shift+< |
 | Font Color | `home.fontColor` | menu, choices |
@@ -176,7 +176,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Checkbox | `insert.checkbox` | menu |
 | WordArt | `insert.wordArt` | menu, choices |
 | PivotTable | `insert.pivotTable` | menu, dialog |
-| Recommended PivotTables | `insert.recommendedPivotTables` | **not yet** |
+| Recommended PivotTables | `insert.recommendedPivotTables` | menu |
 | PivotChart | `insert.pivotChart` | menu, choices |
 | Slicer | `insert.slicer` | menu, dialog |
 
@@ -220,7 +220,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Unprotect Sheet | `review.unprotectSheet` | menu, dialog |
 | Protect Workbook | `review.protectWorkbook` | menu, dialog |
 | Workbook Statistics | `review.workbookStatistics` | menu, shows the result |
-| Allow Edit Ranges… | `review.allowEditRanges` | **not yet** |
+| Allow Edit Ranges… | `review.allowEditRanges` | menu |
 | Check Accessibility | `review.checkAccessibility` | menu, shows the result |
 | Previous Comment | `review.previousComment` | menu |
 | Next Comment | `review.nextComment` | menu |
@@ -252,9 +252,9 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Subtotal | `data.subtotal` | menu, dialog |
 | Flash Fill | `data.flashFill` | menu |
 | From Text/CSV | `data.fromTextCsv` | menu |
-| Get Data | `data.getData` | **not yet** |
+| Get Data | `data.getData` | menu |
 | From Table/Range | `data.fromTableRange` | menu |
-| Queries & Connections | `data.queriesConnections` | **not yet** |
+| Queries & Connections | `data.queriesConnections` | menu, shows the result |
 | Solver… | `data.solver` | menu, dialog |
 | Refresh All | `data.refreshAll` | menu, Ctrl+Alt+F5 |
 | Goal Seek… | `data.goalSeek` | menu, dialog |
@@ -296,7 +296,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Math & Trig | `formulas.mathTrig` | menu |
 | More Functions | `formulas.moreFunctions` | menu |
 | Use in Formula | `formulas.useInFormula` | menu |
-| Watch Window | `formulas.watchWindow` | **not yet** |
+| Watch Window | `formulas.watchWindow` | menu |
 
 ## View
 
@@ -310,21 +310,21 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Headings | `view.headings` | menu |
 | Zoom | `view.zoom` | menu, dialog |
 | 100% | `view.zoom100` | menu |
-| Formula Bar | `view.formulaBar` | **not yet** |
+| Formula Bar | `view.formulaBar` | menu |
 | Zoom to Selection | `view.zoomToSelection` | menu |
 | Normal | `view.normal` | menu |
 | Page Layout | `view.pageLayout` | **not yet** |
 | Page Break Preview | `view.pageBreakPreview` | menu |
-| Custom Views… | `view.customViews` | **not yet** |
-| Split | `view.split` | **not yet** |
+| Custom Views… | `view.customViews` | menu |
+| Split | `view.split` | menu |
 | New Window | `view.newWindow` | **not yet** |
 | Arrange All | `view.arrangeAll` | **not yet** |
 | Hide | `view.hideWindow` | **not yet** |
 | Unhide… | `view.unhideWindow` | **not yet** |
-| Switch Windows | `view.switchWindows` | **not yet** |
+| Switch Windows | `view.switchWindows` | menu |
 | Ruler | `view.ruler` | **not yet** |
-| Macros | `view.macros` | **not yet** |
-| Record Macro | `macro.record` | **not yet** |
+| Macros | `view.macros` | menu |
+| Record Macro | `macro.record` | menu, dialog |
 
 ## Page Layout
 
@@ -343,7 +343,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Themes | `pageLayout.theme` | menu, choices |
 | Bring Forward | `arrange.bringForward` | menu, choices |
 | Send Backward | `arrange.sendBackward` | menu, choices |
-| Selection Pane | `arrange.selectionPane` | **not yet** |
+| Selection Pane | `arrange.selectionPane` | menu |
 | Align | `arrange.align` | **not yet** |
 | Group | `arrange.group` | **not yet** |
 | Rotate | `arrange.rotate` | menu |
@@ -416,10 +416,10 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Command | Id | How |
 | --- | --- | --- |
 | Encode Workbook | `file.saveBytes` | **not yet** |
-| Default Column Width for New Workbooks | `options.newWorkbookColumnWidth` | **not yet** |
+| Default Column Width for New Workbooks | `options.newWorkbookColumnWidth` | dialog |
 | Enter Cell | `cell.set` | typing in a cell |
 | Set Values | `range.setValues` | typing in a cell |
-| Fill Range With Input | `range.fill` | **not yet** |
+| Fill Range With Input | `range.fill` | Ctrl+Enter while typing |
 | Select | `selection.set` | clicking and dragging |
 | Move Selection | `selection.move` | the arrow keys |
 | Next Cell in Selection | `selection.next` | Enter and Tab in a selection |
@@ -463,13 +463,13 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Show Zeros | `view.showZeros` |  |
 | Show Page Breaks | `view.showPageBreaks` |  |
 | Show Outline Symbols | `view.showOutlineSymbols` | Ctrl+8 |
-| Show Objects | `view.showObjects` | **not yet** |
-| Show Sheet Tabs | `view.showSheetTabs` | **not yet** |
-| Show Horizontal Scroll Bar | `view.showHorizontalScrollBar` | **not yet** |
-| Show Vertical Scroll Bar | `view.showVerticalScrollBar` | **not yet** |
-| Default Accounting Currency | `options.defaultAccounting` | **not yet** |
-| Region | `app.region` | **not yet** |
-| Customize Status Bar | `view.statusBar` | **not yet** |
+| Show Objects | `view.showObjects` | Ctrl+6 |
+| Show Sheet Tabs | `view.showSheetTabs` |  |
+| Show Horizontal Scroll Bar | `view.showHorizontalScrollBar` |  |
+| Show Vertical Scroll Bar | `view.showVerticalScrollBar` |  |
+| Default Accounting Currency | `options.defaultAccounting` | dialog |
+| Region | `app.region` | dialog |
+| Customize Status Bar | `view.statusBar` | dialog |
 | Inspect Workbook | `document.inspect` | **not yet** |
 | Read Range | `sheet.read` | **not yet** |
 | Get Cell | `cell.get` | **not yet** |
@@ -481,13 +481,13 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Run Script | `automate.runScript` | **not yet** |
 | Delete Script | `automate.deleteScript` | **not yet** |
 | Stop Action | `automate.stopAction` | **not yet** |
-| Toggle Checkbox | `cell.toggleCheckbox` | **not yet** |
-| List Macros | `macro.list` | **not yet** |
-| Get Macro | `macro.get` | **not yet** |
+| Toggle Checkbox | `cell.toggleCheckbox` | Space, or a press on the box |
+| List Macros | `macro.list` | the list of macros |
+| Get Macro | `macro.get` | the list of macros |
 | Save Macro | `macro.save` | **not yet** |
-| Delete Macro | `macro.delete` | **not yet** |
-| Rename Macro | `macro.rename` | **not yet** |
-| Run Macro | `macro.run` | **not yet** |
+| Delete Macro | `macro.delete` | the list of macros |
+| Rename Macro | `macro.rename` | the list of macros |
+| Run Macro | `macro.run` | the list of macros |
 | Check Macro | `macro.check` | **not yet** |
 | Step Into | `macro.debug` | **not yet** |
 | Ink Stroke | `draw.stroke` | **not yet** |

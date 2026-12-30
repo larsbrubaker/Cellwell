@@ -269,16 +269,30 @@ impl Grid {
         }
     }
 
+    /// Whether the workbook has its scroll bars: vertical, then horizontal.
+    fn bars_shown(&self) -> [ScrollBarVisibility; 2] {
+        let book = self.book.borrow();
+        let show = |on| match on {
+            Some(false) => ScrollBarVisibility::AlwaysHidden,
+            _ => ScrollBarVisibility::AlwaysVisible,
+        };
+        let view = book.workbook().map(|wb| &wb.view);
+        [
+            show(view.map(|v| v.show_vertical_scroll)),
+            show(view.map(|v| v.show_horizontal_scroll)),
+        ]
+    }
+
     fn paint_bars(&mut self, ctx: &mut dyn DrawCtx) {
         self.sync_bars();
         let Some([(vh, v), (vw, h)]) = self.bars() else {
             return;
         };
         let style = Self::bar_style();
-        let show = ScrollBarVisibility::AlwaysVisible;
+        let [show_v, show_h] = self.bars_shown();
         let bars: [Option<PreparedScrollbar>; 2] = [
-            self.v_bar.prepare_paint(vh, style, show, v),
-            self.h_bar.prepare_paint(vw, style, show, h),
+            self.v_bar.prepare_paint(vh, style, show_v, v),
+            self.h_bar.prepare_paint(vw, style, show_h, h),
         ];
         // The thumbs of a dark interface are light, as is the paper they would lie on.
         if crate::strips::is_dark()

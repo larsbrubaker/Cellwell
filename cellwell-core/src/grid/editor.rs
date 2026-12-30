@@ -331,6 +331,27 @@ impl Grid {
         true
     }
 
+    /// Enters what was typed in all the selected cells.
+    fn fill_edit(&mut self) {
+        let Some(edit) = &self.edit else { return };
+        let (text, sheet) = (edit.state.borrow().text.clone(), edit.sheet);
+        // Pointing at another sheet's cells can have left it shown.
+        if self.book.borrow().key().sheet != sheet {
+            self.commit_edit(After::Stay);
+            return;
+        }
+        let filled = self
+            .book
+            .borrow_mut()
+            .run("range.fill", json!({"input": text}));
+        if filled.is_some() {
+            self.close_editor();
+        } else {
+            // Says why, with the editor still open.
+            self.commit_edit(After::Stay);
+        }
+    }
+
     /// Enter and Tab: the next cell, or the next one inside a larger selection.
     pub(super) fn step(&mut self, dr: i64, dc: i64) {
         {
@@ -414,6 +435,11 @@ impl Grid {
         let after = match key {
             // The editor's own Enter: a line break.
             Key::Enter if mods.alt => return EventResult::Ignored,
+            // The same in every selected cell.
+            Key::Enter if mods.ctrl || mods.meta => {
+                self.fill_edit();
+                return EventResult::Consumed;
+            }
             Key::Enter => After::Move {
                 dr: if mods.shift { -1 } else { 1 },
                 dc: 0,

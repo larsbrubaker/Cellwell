@@ -96,7 +96,7 @@ impl Book {
             "file.save" => self.save(Then::Nothing),
             "file.saveAs" => self.ask_where(Then::Nothing),
             "file.close" => self.close(),
-            "insert.picture" | "data.fromTextCsv" => {
+            "insert.picture" | "data.fromTextCsv" | "data.getData" => {
                 self.file_ask = Some(FileAsk::Import { command: id.into() });
             }
             "file.exportCsv" => self.ask_export(id, "csv"),

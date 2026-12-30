@@ -88,7 +88,10 @@ impl TabStrip {
     fn sums(&mut self) -> String {
         let book = self.book.borrow();
         let selection = book.selection();
-        let (key, area) = (book.key(), selection.a1());
+        let recording = book.session.is_recording();
+        let stats = book.session.prefs.status_bar;
+        let area = format!("{} {recording} {stats:?}", selection.a1());
+        let key = book.key();
         if let Some((k, a, text)) = &self.sums
             && *k == key
             && *a == area
@@ -98,28 +101,40 @@ impl TabStrip {
         let text = match book.sheet() {
             Some(sheet) if !selection.is_single_cell() => {
                 let s = display::stats(sheet, &selection.ranges);
-                if s.numeric > 0 {
-                    let show = |n: f64| {
-                        gridcraft_engine::numfmt::format_general_fit_in(
-                            n,
-                            11,
-                            book.session.region(),
-                        )
+                let show = |n: f64| {
+                    let region = book.session.region();
+                    gridcraft_engine::numfmt::format_general_fit_in(n, 11, region)
                         .unwrap_or_default()
-                    };
-                    format!(
-                        "Average: {}   Count: {}   Sum: {}",
-                        show(s.sum / s.numeric as f64),
-                        s.count,
-                        show(s.sum)
-                    )
-                } else if s.count > 1 {
-                    format!("Count: {}", s.count)
-                } else {
-                    String::new()
-                }
+                };
+                let numbers = s.numeric > 0;
+                let parts = [
+                    (
+                        stats.average && numbers,
+                        "Average",
+                        s.sum / s.numeric as f64,
+                    ),
+                    (stats.count && s.count > 1, "Count", s.count as f64),
+                    (
+                        stats.numerical_count && numbers,
+                        "Numbers",
+                        s.numeric as f64,
+                    ),
+                    (stats.minimum && numbers, "Min", s.min),
+                    (stats.maximum && numbers, "Max", s.max),
+                    (stats.sum && numbers, "Sum", s.sum),
+                ];
+                let said = parts.iter().filter(|(on, ..)| *on);
+                let said: Vec<String> = said
+                    .map(|(_, name, n)| format!("{name}: {}", show(*n)))
+                    .collect();
+                said.join("   ")
             }
             _ => String::new(),
+        };
+        let text = if recording {
+            format!("Recording a macro   {text}")
+        } else {
+            text
         };
         drop(book);
         self.sums = Some((key, area, text.clone()));
@@ -152,7 +167,12 @@ impl TabStrip {
         {
             let book = self.book.borrow();
             let Some(wb) = book.workbook() else { return };
-            for (sheet, s) in wb.sheets.iter().enumerate() {
+            let tabs = if wb.view.show_sheet_tabs {
+                wb.sheets.as_slice()
+            } else {
+                &[]
+            };
+            for (sheet, s) in tabs.iter().enumerate() {
                 if s.visibility != Visibility::Visible {
                     continue;
                 }

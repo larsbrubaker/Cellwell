@@ -280,6 +280,12 @@ impl Widget for FormulaStrip {
     }
 
     fn layout(&mut self, available: Size) -> Size {
+        if !self.book.borrow().session.prefs.formula_bar {
+            if let Some(name) = self.children.first_mut() {
+                name.set_bounds(Rect::default());
+            }
+            return Size::new(available.width, 0.0);
+        }
         if let Some(name) = self.children.first_mut() {
             name.layout(Size::new(NAME_BOX, HEIGHT - 1.0));
             name.set_bounds(Rect::new(0.0, 1.0, NAME_BOX, HEIGHT - 1.0));
@@ -289,6 +295,9 @@ impl Widget for FormulaStrip {
 
     fn paint(&mut self, ctx: &mut dyn DrawCtx) {
         let (w, h) = (self.bounds.width, self.bounds.height);
+        if h < 1.0 {
+            return;
+        }
         let left = self.text_left();
         fill(ctx, STRIP.now(), 0.0, 0.0, w, h);
         fill(ctx, FIELD.now(), left, 1.0, w - left, h);

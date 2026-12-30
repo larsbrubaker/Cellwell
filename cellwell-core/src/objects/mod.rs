@@ -15,7 +15,7 @@ mod prims;
 pub(crate) mod widgets;
 
 use agg_gui::grid::{Area, LineSizes, Pane};
-use gridcraft_engine::model::{Anchor, ObjKind, ObjRef, ShapeKind, Sheet};
+use gridcraft_engine::model::{Anchor, ObjKind, ObjRef, ShapeKind, Sheet, ShowObjects, Workbook};
 use serde_json::{Value as Json, json};
 
 use crate::Book;
@@ -87,7 +87,11 @@ fn place_at(view: &View<'_>, x: f64, y: f64) -> Json {
 }
 
 /// The objects of a sheet, those behind first.
-pub(crate) fn all(sheet: &Sheet) -> Vec<(ObjRef, Anchor)> {
+pub(crate) fn all(wb: &Workbook, sheet: &Sheet) -> Vec<(ObjRef, Anchor)> {
+    // View > Show Objects.
+    if wb.show_objects == ShowObjects::None {
+        return Vec::new();
+    }
     let images = sheet
         .images
         .iter()
@@ -114,6 +118,10 @@ pub(crate) fn all(sheet: &Sheet) -> Vec<(ObjRef, Anchor)> {
 impl Book {
     /// The selected chart, picture or shape, while it is on the sheet shown.
     pub fn object(&self) -> Option<ObjRef> {
+        let hidden = |wb: &Workbook| wb.show_objects == ShowObjects::None;
+        if self.workbook().is_some_and(hidden) {
+            return None;
+        }
         self.object.filter(|o| {
             let there = self.sheet().map(|s| s.has_object(*o));
             there == Some(true)

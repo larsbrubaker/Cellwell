@@ -155,7 +155,7 @@ pub(crate) fn objects(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, drawn: &mut Draw
     drawn.sync(scene.key, view.zoom);
     drawn.forget(scene.wb);
     let origin = Origin::of(view, pane);
-    for (object, anchor) in all(sheet) {
+    for (object, anchor) in all(scene.wb, sheet) {
         let a = origin.area(view, &anchor);
         let clip = pane.clip;
         // A line can be flat, and a turned shape reaches out of its box.

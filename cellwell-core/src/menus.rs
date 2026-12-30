@@ -24,6 +24,22 @@ const ALSO: &[(&str, &str)] = &[
     ("Edit", "edit.goTo"),
 ];
 
+/// Commands the engine gives no menu of their own, and where they go.
+const PLACED: &[(&str, &[&str], &str)] = &[
+    ("View", &["Show"], "view.showObjects"),
+    ("View", &["Show"], "view.showSheetTabs"),
+    ("View", &["Show"], "view.showHorizontalScrollBar"),
+    ("View", &["Show"], "view.showVerticalScrollBar"),
+    ("View", &["Show"], "view.statusBar"),
+    (
+        "File",
+        &["Options", "General"],
+        "options.newWorkbookColumnWidth",
+    ),
+    ("File", &["Options", "General"], "options.defaultAccounting"),
+    ("File", &["Options", "General"], "app.region"),
+];
+
 /// The menus always in the bar, in order. The rest appear for what is selected.
 const ALWAYS: &[&str] = &[
     "File",
@@ -118,6 +134,13 @@ fn entries(book: &Book, name: &str) -> Vec<MenuEntry> {
         };
         if *tab == name
             && let Some(row) = row(book, spec.id)
+        {
+            place(&mut out, path, row);
+        }
+    }
+    for (menu, path, id) in PLACED {
+        if *menu == name
+            && let Some(row) = row(book, id)
         {
             place(&mut out, path, row);
         }

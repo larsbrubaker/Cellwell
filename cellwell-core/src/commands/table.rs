@@ -3,8 +3,8 @@
 
 use super::Reach::{self, Ask, Choices, Direct, Run, Show};
 use super::{
-    forms_analysis as analysis, forms_data as form, forms_home as home, forms_objects as objects,
-    forms_pivot as pivot,
+    forms_analysis as analysis, forms_data as form, forms_home as home, forms_lists as lists,
+    forms_objects as objects, forms_pivot as pivot,
 };
 use crate::dialogs::manager::Things;
 
@@ -494,6 +494,38 @@ pub fn reach(id: &str) -> Option<Reach> {
             ("To the Back", r##"{"toBack":true}"##),
         ]),
         "arrange.rotate" => Run,
+
+        // Lists the engine keeps.
+        "view.switchWindows" => Reach::Manage(Things::Books),
+        "view.macros" => Reach::Manage(Things::Macros),
+        "macro.record" => Ask(&lists::RECORD),
+        "macro.run" | "macro.rename" | "macro.delete" | "macro.list" | "macro.get" => {
+            Direct("the list of macros")
+        }
+        "window.activate" | "window.list" => Direct("the list of open workbooks"),
+        "formulas.watchWindow" => Reach::Manage(Things::Watches),
+        "view.customViews" => Reach::Manage(Things::Views),
+        "review.allowEditRanges" => Reach::Manage(Things::EditRanges),
+        "arrange.selectionPane" => Reach::Manage(Things::Objects),
+        "insert.recommendedPivotTables" => Reach::Manage(Things::Suggestions),
+        "range.fill" => Direct("Ctrl+Enter while typing"),
+        "home.fontName" | "home.fontSize" => Direct("the toolbar"),
+        "cell.toggleCheckbox" => Direct("Space, or a press on the box"),
+        "data.getData" => Run,
+        "data.queriesConnections" => Show("Imported Tables"),
+
+        // What is shown, and preferences.
+        "view.formulaBar"
+        | "view.split"
+        | "view.showObjects"
+        | "view.showSheetTabs"
+        | "view.showHorizontalScrollBar"
+        | "view.showVerticalScrollBar" => Run,
+        "view.statusBar" => Ask(&lists::STATUS_BAR),
+        "view.defaultZoom" => Ask(&lists::DEFAULT_ZOOM),
+        "options.newWorkbookColumnWidth" => Ask(&lists::COLUMN_WIDTH),
+        "options.defaultAccounting" => Ask(&lists::ACCOUNTING),
+        "app.region" => Ask(&lists::REGION),
 
         // PivotTables.
         "insert.pivotTable" | "table.summarizePivot" => Ask(&pivot::NEW),

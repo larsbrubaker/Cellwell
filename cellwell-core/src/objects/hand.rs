@@ -164,7 +164,7 @@ impl Grid {
         let book = self.book.borrow();
         let sheet = book.sheet()?;
         let origin = origin_at(&view, pos)?;
-        let objects = all(sheet);
+        let objects = all(book.workbook()?, sheet);
         let held = |object: ObjRef, side: Side, area: Area| Held {
             object,
             side,
@@ -297,9 +297,12 @@ impl Grid {
     /// Selects the object after this one, or before it.
     fn next_object(&mut self, object: ObjRef, back: bool) {
         let mut book = self.book.borrow_mut();
-        let Some(objects) = book.sheet().map(all) else {
+        let Some(objects) = book.workbook().zip(book.sheet()).map(|(wb, s)| all(wb, s)) else {
             return;
         };
+        if objects.is_empty() {
+            return;
+        }
         let at = objects.iter().position(|(o, _)| *o == object).unwrap_or(0);
         let step = if back { objects.len() - 1 } else { 1 };
         let next = objects[(at + step) % objects.len()].0;

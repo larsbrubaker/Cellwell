@@ -14,10 +14,12 @@ mod color_field;
 pub mod filter;
 pub mod form;
 pub mod functions;
+pub(crate) mod lists;
 pub mod manager;
 mod places;
 mod popover;
 mod search_list;
+pub(crate) mod tab;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -207,7 +209,7 @@ fn sheet(book: &SharedBook, font: &Arc<Font>) -> Option<Box<dyn Widget>> {
     };
     let cancel = Rc::clone(book);
     Some(Box::new(
-        ModalSheet::new(Rc::new(Cell::new(true)), content)
+        ModalSheet::new(Rc::new(Cell::new(true)), Box::new(tab::Tabs::new(content)))
             .with_panel_size(size)
             .with_drag_strip(44.0)
             .with_cancel_action(move || cancel.borrow_mut().close_dialog()),

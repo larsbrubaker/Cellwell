@@ -1,0 +1,175 @@
+//! The dialogs that go with the engine's lists, and those for its preferences.
+
+use serde_json::{Value as Json, json};
+
+use super::forms::{Field, Form, Kind, PLAIN, field};
+use super::forms_home::{CHECK, NUMBER, TEXT};
+
+/// Puts a named action among what is sent.
+fn with(mut params: Json, action: &str) -> Json {
+    params["action"] = json!(action);
+    params
+}
+
+pub static RECORD: Form = Form {
+    title: "Record Macro",
+    command: "macro.record",
+    note: "What you do from OK until Stop Recording is kept, to be run again from Macros or by its \
+           keys, Ctrl+Shift and a letter.",
+    fields: &[
+        field("name", "Name", TEXT),
+        field("shortcut", "Letter", TEXT),
+        field("description", "What it does", TEXT),
+        field(
+            "relative",
+            "Work from the selected cell when it is run",
+            CHECK,
+        ),
+    ],
+    initial: |_| json!({"relative": true}),
+    ..PLAIN
+};
+
+pub static RENAME_MACRO: Form = Form {
+    title: "Rename Macro",
+    command: "macro.rename",
+    fields: &[field("name", "", Kind::Given), field("to", "Name", TEXT)],
+    ..PLAIN
+};
+
+pub static SAVE_VIEW: Form = Form {
+    title: "Save This View",
+    command: "view.customViews",
+    note: "Keeps the sheet shown, what is selected, the zoom and the frozen panes.",
+    fields: &[field("save", "Name", TEXT)],
+    ..PLAIN
+};
+
+pub static NEW_RANGE: Form = Form {
+    title: "New Range",
+    command: "review.allowEditRanges",
+    fields: &[
+        field("title", "Title", TEXT),
+        field("range", "Cells", TEXT),
+        field("password", "Password, if any", Kind::Password),
+    ],
+    initial: |book| json!({"range": book.selection().a1()}),
+    finish: |params| with(params, "add"),
+    ..PLAIN
+};
+
+pub static CHANGE_RANGE: Form = Form {
+    title: "Change Range",
+    command: "review.allowEditRanges",
+    fields: &[
+        field("title", "", Kind::Given),
+        field("newTitle", "Title", TEXT),
+        field("range", "Cells", TEXT),
+        field("password", "New password, if any", Kind::Password),
+    ],
+    finish: |params| with(params, "modify"),
+    ..PLAIN
+};
+
+pub static UNLOCK_RANGE: Form = Form {
+    title: "Unlock Range",
+    command: "review.allowEditRanges",
+    fields: &[
+        field("title", "", Kind::Given),
+        field("password", "Password", Kind::Password),
+    ],
+    finish: |params| with(params, "unlock"),
+    ..PLAIN
+};
+
+pub static STATUS_BAR: Form = Form {
+    title: "Sums Below the Sheet",
+    command: "view.statusBar",
+    note: "Shown when more than one cell is selected.",
+    fields: &[
+        field("average", "Average", CHECK),
+        field("count", "Count", CHECK),
+        field("numericalCount", "Count of numbers", CHECK),
+        field("minimum", "Smallest", CHECK),
+        field("maximum", "Largest", CHECK),
+        field("sum", "Sum", CHECK),
+    ],
+    initial: |book| serde_json::to_value(book.session.prefs.status_bar).unwrap_or_default(),
+    ..PLAIN
+};
+
+pub static DEFAULT_ZOOM: Form = Form {
+    title: "Zoom of New Workbooks",
+    command: "view.defaultZoom",
+    fields: &[field("percent", "Percent", NUMBER)],
+    initial: |_| json!({"percent": 100}),
+    ..PLAIN
+};
+
+pub static COLUMN_WIDTH: Form = Form {
+    title: "Column Width of New Workbooks",
+    command: "options.newWorkbookColumnWidth",
+    fields: &[field("width", "Pixels", NUMBER)],
+    initial: |_| json!({"width": 64}),
+    ..PLAIN
+};
+
+pub static ACCOUNTING: Form = Form {
+    title: "Accounting Currency",
+    command: "options.defaultAccounting",
+    fields: &[
+        field(
+            "currency",
+            "Currency",
+            Kind::Choice(&[
+                ("US dollar", "USD"),
+                ("Euro", "EUR"),
+                ("British pound", "GBP"),
+                ("Swiss franc", "CHF"),
+            ]),
+        ),
+        field(
+            "position",
+            "Its sign",
+            Kind::Choice(&[
+                ("As usual for it", "auto"),
+                ("Before the number", "before"),
+                ("After the number", "after"),
+            ]),
+        ),
+    ],
+    initial: |book| {
+        let prefs = &book.session.prefs;
+        json!({
+            "currency": prefs.default_accounting_currency,
+            "position": prefs.accounting_symbol_position,
+        })
+    },
+    ..PLAIN
+};
+
+const REGION_FIELD: Field = field(
+    "region",
+    "Region",
+    Kind::Usual(&[
+        ("This computer's", "auto"),
+        ("English (United States)", "en-US"),
+        ("English (United Kingdom)", "en-GB"),
+        ("German (Germany)", "de-DE"),
+        ("French (France)", "fr-FR"),
+        ("Spanish (Spain)", "es-ES"),
+        ("Italian (Italy)", "it-IT"),
+        ("Portuguese (Brazil)", "pt-BR"),
+        ("Japanese (Japan)", "ja-JP"),
+        ("Chinese (China)", "zh-CN"),
+    ]),
+);
+
+pub static REGION: Form = Form {
+    title: "Region",
+    command: "app.region",
+    note: "How dates and numbers are written.",
+    fields: &[REGION_FIELD],
+    initial: |book| json!({"region": book.session.prefs.region}),
+    ..PLAIN
+};

@@ -59,6 +59,8 @@ pub struct Book {
     pub open_urls: Vec<String>,
     /// The columns of the PivotTable whose field list is open.
     pub(crate) pivot_fields: Vec<String>,
+    /// The rows of the open list, when the engine keeps it.
+    pub(crate) listed: Vec<crate::dialogs::lists::Entry>,
     /// Files the desktop shell is asked to show in the program they are for.
     pub open_files: Vec<std::path::PathBuf>,
     /// The list to go back to when the open dialog closes.
@@ -113,6 +115,7 @@ impl Book {
             open_urls: Vec::new(),
             open_files: Vec::new(),
             pivot_fields: Vec::new(),
+            listed: Vec::new(),
             quit: false,
             may_replace: HashSet::new(),
             told_of_slicers: HashSet::new(),
@@ -278,6 +281,9 @@ impl Book {
         let nothing_given = params.as_object().is_none_or(serde_json::Map::is_empty);
         self.about_object(&id, &mut params);
         match reach(&id) {
+            _ if id == "macro.record" && nothing_given && self.session.is_recording() => {
+                self.run(&id, json!({"stop": true}));
+            }
             Some(Reach::Ask(form)) if nothing_given => {
                 let form = match id.as_str() {
                     "control.format" => crate::commands::forms_objects::format_control(self),
@@ -287,9 +293,6 @@ impl Book {
                 self.show(Dialog::Form(OpenForm::new(form, &initial)));
             }
             Some(Reach::Manage(things)) if nothing_given => {
-                if things == crate::dialogs::manager::Things::Fields {
-                    self.read_pivot_fields();
-                }
                 self.show(Dialog::Manager(OpenManager::new(things)));
             }
             Some(Reach::Functions(category)) => {
@@ -388,6 +391,26 @@ impl Book {
         }
     }
 
+    /// Runs the macro whose keys these are; `false` when none has them.
+    pub(crate) fn macro_key(&mut self, key: &agg_gui::Key, mods: agg_gui::Modifiers) -> bool {
+        let agg_gui::Key::Char(letter) = key else {
+            return false;
+        };
+        if !(mods.shift && (mods.ctrl || mods.meta)) || mods.alt {
+            return false;
+        }
+        let letter = letter.to_ascii_uppercase();
+        let has = |keys: &str| gridcraft_engine::macros::parse_shortcut(keys) == Some(letter);
+        let name = self.workbook().and_then(|wb| {
+            let mut all = wb.macros.iter();
+            all.find(|m| m.shortcut.as_deref().is_some_and(has))
+                .map(|m| m.name.clone())
+        });
+        let Some(name) = name else { return false };
+        self.queue(Invoke::new("macro.run", json!({"name": name})));
+        true
+    }
+
     /// The PivotTable the active cell is in, or the only one on the sheet.
     pub(crate) fn pivot(&self) -> Option<&gridcraft_engine::model::PivotTable> {
         let sheet = self.sheet()?;
@@ -460,6 +483,9 @@ impl Book {
 
     pub fn show(&mut self, dialog: Dialog) {
         self.go_home();
+        if let Dialog::Manager(open) = &dialog {
+            self.read_list(open.things);
+        }
         self.dialog = Some(dialog);
         if self.picks() {
             self.home = Some((self.key(), self.selection()));

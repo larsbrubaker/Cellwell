@@ -25,18 +25,35 @@ pub enum Things {
     Comments,
     /// The fields of a PivotTable.
     Fields,
+    /// The open workbooks.
+    Books,
+    Macros,
+    /// The cells whose values are watched.
+    Watches,
+    /// Custom views.
+    Views,
+    /// What a protected sheet lets people edit.
+    EditRanges,
+    /// Charts, pictures and the like.
+    Objects,
+    /// PivotTables the engine recommends.
+    Suggestions,
 }
 
 /// What a list looks like.
-struct Style {
-    title: &'static str,
-    headers: [&'static str; 3],
-    first: f64,
-    last: f64,
+#[derive(Clone, Copy)]
+pub(super) struct Style {
+    pub title: &'static str,
+    pub headers: [&'static str; 3],
+    pub first: f64,
+    pub last: f64,
 }
 
 impl Things {
     fn style(self) -> Style {
+        if let Some(listing) = self.listing() {
+            return listing.style;
+        }
         let (title, headers, first, last) = match self {
             Things::Names => ("Names", ["Name", "Refers to", "In"], 170.0, 90.0),
             Things::Rules => ("Formatting Rules", ["Rule", "Cells", ""], 270.0, 90.0),
@@ -46,7 +63,7 @@ impl Things {
                 190.0,
                 190.0,
             ),
-            Things::Comments => ("Comments and Notes", ["Cell", "Says", "By"], 120.0, 130.0),
+            _ => ("Comments and Notes", ["Cell", "Says", "By"], 120.0, 130.0),
         };
         Style {
             title,
@@ -81,7 +98,7 @@ impl OpenManager {
     }
 
     /// Reads the list again.
-    fn read(&self, book: &Book) {
+    pub(super) fn read(&self, book: &Book) {
         let rows = match self.things {
             Things::Names => names(book)
                 .into_iter()
@@ -97,6 +114,7 @@ impl OpenManager {
             }),
             Things::Comments => comments(book).into_iter().map(|c| c.row).collect(),
             Things::Fields => fields(book),
+            _ => book.listed.iter().map(|e| e.row.clone()).collect(),
         };
         *self.rows.borrow_mut() = rows;
         let last = self.rows.borrow().len().saturating_sub(1);
@@ -112,14 +130,20 @@ impl OpenManager {
         agg_gui::animation::request_draw();
     }
 
-    fn say(&self, why: impl Into<String>) {
+    pub(super) fn say(&self, why: impl Into<String>) {
         *self.error.borrow_mut() = why.into();
         agg_gui::animation::request_layout();
         agg_gui::animation::request_draw();
     }
 
+    /// What the engine calls the picked row of a list it keeps.
+    fn key(&self, book: &Book) -> Json {
+        let entry = book.listed.get(self.picked.get());
+        entry.map_or(Json::Null, |e| e.key.clone())
+    }
+
     /// Opens a dialog that comes back here.
-    fn open(&self, book: &mut Book, form: &'static Form, params: &Json) {
+    pub(super) fn open(&self, book: &mut Book, form: &'static Form, params: &Json) {
         book.show(Dialog::Form(OpenForm::new(form, params)));
         book.under = Some(self.clone());
     }
@@ -130,6 +154,7 @@ impl OpenManager {
             Things::Names => form_of("formulas.defineName"),
             Things::Comments => form_of("review.newComment"),
             Things::Fields => form_of("pivot.calculatedField"),
+            _ => None,
         };
         if let Some(form) = form {
             let params = (form.initial)(book);
@@ -138,6 +163,10 @@ impl OpenManager {
     }
 
     fn edit(&self, book: &mut Book) {
+        if let Some(listing) = self.things.listing() {
+            let key = self.key(book);
+            return (listing.open)(self, book, &key);
+        }
         let index = self.picked.get();
         match self.things {
             Things::Rules => {
@@ -187,6 +216,7 @@ impl OpenManager {
                 };
                 self.open(book, form, &params);
             }
+            _ => {}
         }
     }
 
@@ -219,6 +249,7 @@ impl OpenManager {
                 };
                 book.ask("pivot.removeField", json!({"pivot": id, "field": field}))
             }
+            _ => return,
         };
         self.say(done.err().unwrap_or_default());
         self.read(book);
@@ -460,6 +491,46 @@ fn names(book: &Book) -> Vec<Name> {
     names
 }
 
+/// What a button over the list does.
+type Act = fn(&OpenManager, &mut Book);
+
+/// The buttons of the lists read from the workbook itself.
+fn own_tools(things: Things, mut tools: FlexRow, press: &dyn Fn(&str, Act) -> Button) -> FlexRow {
+    if things == Things::Fields {
+        tools = tools
+            .add(Box::new(press("Rows", |o, b| o.put(b, "rows"))))
+            .add(Box::new(press("Columns", |o, b| o.put(b, "columns"))))
+            .add(Box::new(press("Values", |o, b| o.put(b, "values"))))
+            .add(Box::new(press("Filters", |o, b| o.put(b, "filters"))))
+            .add(Box::new(press("Up", |o, b| o.shift_field(b, true))))
+            .add(Box::new(press("Down", |o, b| o.shift_field(b, false))));
+    } else {
+        tools = tools.add(Box::new(press("New...", OpenManager::add)));
+    }
+    if things == Things::Comments {
+        tools = tools
+            .add(Box::new(press("Reply...", OpenManager::reply)))
+            .add(Box::new(press("Resolve", OpenManager::resolve)))
+            .add(Box::new(press("Go To", OpenManager::go)));
+    } else {
+        tools = tools.add(Box::new(press("Edit...", OpenManager::edit)));
+    }
+    tools = tools.add(Box::new(press(
+        if things == Things::Fields {
+            "Remove"
+        } else {
+            "Delete"
+        },
+        OpenManager::delete,
+    )));
+    if things == Things::Rules {
+        tools = tools
+            .add(Box::new(press("Move Up", |o, b| o.shift(b, true))))
+            .add(Box::new(press("Move Down", |o, b| o.shift(b, false))));
+    }
+    tools
+}
+
 pub(super) fn content(
     book: &SharedBook,
     font: &Arc<Font>,
@@ -468,7 +539,6 @@ pub(super) fn content(
     if let Ok(book) = book.try_borrow() {
         open.read(&book);
     }
-    let rules = open.things == Things::Rules;
     let (count, painted) = (Rc::clone(&open.rows), Rc::clone(&open.rows));
     let (shown, current) = (Rc::clone(&open.picked), Rc::clone(&open.picked));
     let (clicked, moved) = (open.clone(), open.clone());
@@ -529,42 +599,22 @@ pub(super) fn content(
         }))
         .build(Arc::clone(font));
 
-    let press = |label: &str, act: fn(&OpenManager, &mut Book)| -> Button {
+    let press = |label: &str, act: Act| -> Button {
         let (open, to) = (open.clone(), Rc::clone(book));
         plain_button(font, label, move || act(&open, &mut to.borrow_mut()))
     };
     let mut tools = FlexRow::new().with_gap(6.0).with_h_anchor(HAnchor::STRETCH);
-    if open.things == Things::Fields {
-        tools = tools
-            .add(Box::new(press("Rows", |o, b| o.put(b, "rows"))))
-            .add(Box::new(press("Columns", |o, b| o.put(b, "columns"))))
-            .add(Box::new(press("Values", |o, b| o.put(b, "values"))))
-            .add(Box::new(press("Filters", |o, b| o.put(b, "filters"))))
-            .add(Box::new(press("Up", |o, b| o.shift_field(b, true))))
-            .add(Box::new(press("Down", |o, b| o.shift_field(b, false))));
+    if let Some(listing) = open.things.listing() {
+        for (label, act) in listing.buttons {
+            let (open, to) = (open.clone(), Rc::clone(book));
+            tools = tools.add(Box::new(plain_button(font, label, move || {
+                let mut book = to.borrow_mut();
+                let key = open.key(&book);
+                act(&open, &mut book, &key);
+            })));
+        }
     } else {
-        tools = tools.add(Box::new(press("New...", OpenManager::add)));
-    }
-    if open.things == Things::Comments {
-        tools = tools
-            .add(Box::new(press("Reply...", OpenManager::reply)))
-            .add(Box::new(press("Resolve", OpenManager::resolve)))
-            .add(Box::new(press("Go To", OpenManager::go)));
-    } else {
-        tools = tools.add(Box::new(press("Edit...", OpenManager::edit)));
-    }
-    tools = tools.add(Box::new(press(
-        if open.things == Things::Fields {
-            "Remove"
-        } else {
-            "Delete"
-        },
-        OpenManager::delete,
-    )));
-    if rules {
-        tools = tools
-            .add(Box::new(press("Move Up", |o, b| o.shift(b, true))))
-            .add(Box::new(press("Move Down", |o, b| o.shift(b, false))));
+        tools = own_tools(open.things, tools, &press);
     }
 
     let (error, said) = (Rc::clone(&open.error), Rc::clone(&open.error));

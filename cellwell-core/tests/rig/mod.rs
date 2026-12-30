@@ -136,10 +136,14 @@ impl Rig {
     }
 
     pub fn grid(&mut self) -> &mut Grid {
-        self.app.root_mut().children_mut()[0].children_mut()[3]
-            .as_any_mut()
-            .and_then(|w| w.downcast_mut())
-            .expect("the grid is under the formula strip")
+        fn find(widget: &mut dyn Widget) -> Option<&mut Grid> {
+            if widget.as_any().is_some_and(|w| w.is::<Grid>()) {
+                return widget.as_any_mut()?.downcast_mut();
+            }
+            let children = widget.children_mut().iter_mut();
+            children.map(|c| c.as_mut()).find_map(|c| find(c))
+        }
+        find(self.app.root_mut()).expect("the grid")
     }
 
     /// Where the open editor is, in the grid.

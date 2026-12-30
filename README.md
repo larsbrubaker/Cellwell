@@ -57,6 +57,7 @@ A file can also be dropped on the window.
 | --- | --- |
 | Click or drag cells, or the arrows | put their address in; Shift stretches it, Cmd/Ctrl adds another |
 | Click another sheet's tab first | the same with that sheet's cells |
+| Ctrl/Cmd + Enter | puts what is typed in every selected cell |
 | Tab | takes the function, name or table offered for the word being typed |
 | F4 | goes round `A1`, `$A$1`, `A$1`, `$A1` |
 | F2 | switches the arrows between pointing and moving the caret |
@@ -81,6 +82,9 @@ Page Break Preview shows on the grid where the pages divide.
 A PivotTable sums up a list by its columns. Its field list puts them in rows, columns, values and
 filters, and its own menus appear while the active cell is in it.
 
+View > Macros runs, renames and deletes macros; Record Macro keeps what is done until it is picked again,
+and Ctrl+Shift with a macro's letter runs it. File > Options holds the engine's preferences.
+
 View > Appearance makes the interface light, dark or the same as the system; the sheet stays white.
 That choice, the files opened lately and the engine's preferences are kept in `settings.json` in the
 system's folder for such things, under `Cellwell`.
@@ -97,6 +101,9 @@ engine's limit.
 
 Found while building; the fixes belong in agg-gui.
 
+- **Tab in modal sheets.** `ModalSheet` swallowed Tab, so the keyboard could not leave a dialog's first
+  field, and Ctrl+Tab went on to the widgets behind the sheet. Fixed in agg-gui, not yet released; until
+  then Cellwell moves the keyboard on itself.
 - **A complete data grid widget.** agg-gui's `grid` module works out where the cells are (scrolling
   both ways, frozen panes, hidden lines, zoom), and Cellwell uses it. Selecting ranges, scrolling
   while dragging past an edge and merged cells are still written here.
