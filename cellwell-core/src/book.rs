@@ -295,6 +295,7 @@ impl Book {
                 let initial = (form.initial)(self);
                 self.show(Dialog::Form(OpenForm::new(form, &initial)));
             }
+            _ if id == "link.open" => self.open_link(params),
             _ if id.starts_with("formulas.trace") || id == "formulas.removeArrows" => {
                 self.trace(&id, params);
             }
@@ -348,6 +349,40 @@ impl Book {
             }
             Err(e) => self.message = Some(e.to_string()),
             Ok(_) => self.message = None,
+        }
+    }
+
+    /// Follows a link. One that leaves the workbook first shows where it really goes, since the
+    /// cell's text can say anything.
+    fn open_link(&mut self, params: Json) {
+        use gridcraft_engine::links::{LinkKind, cell_link, classify};
+        if let Some(url) = params["confirmed"].as_str() {
+            match self.session.open_confirmed_link(url) {
+                Ok(_) => {
+                    for request in self.session.take_ui_requests() {
+                        self.answer(request);
+                    }
+                }
+                Err(e) => self.message = Some(e.to_string()),
+            }
+            return;
+        }
+        let cell = params["cell"].as_str().and_then(CellRef::parse);
+        let cell = cell.unwrap_or(self.selection().active);
+        let link = self
+            .workbook()
+            .and_then(|wb| cell_link(wb, self.key().sheet, cell));
+        match link.map(|l| classify(&l.target)) {
+            Some(LinkKind::External(url)) => self.show(Dialog::Confirm {
+                text: format!("Open this address outside Cellwell?\n\n{url}"),
+                yes: "Open",
+                then: Invoke::new("link.open", json!({"confirmed": url})),
+            }),
+            _ => {
+                if self.run("link.open", json!({"cell": cell.a1()})).is_some() {
+                    self.reveal = true;
+                }
+            }
         }
     }
 

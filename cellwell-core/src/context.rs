@@ -120,6 +120,28 @@ pub(crate) const SHEETS: &[&str] = &[
     "sheet.unhide",
 ];
 
+/// What else there is to do with the active cell, going by what is on it.
+pub(crate) fn about_cell(book: &Book) -> Vec<&'static str> {
+    let cell = book.selection().active;
+    let (Some(wb), Some(sheet)) = (book.workbook(), book.sheet()) else {
+        return Vec::new();
+    };
+    let mut ids = Vec::new();
+    if let Some(comment) = sheet.comments.get(&cell) {
+        ids.push(LINE);
+        if comment.threaded {
+            ids.extend(["review.replyComment", "review.resolveComment"]);
+        } else {
+            ids.push("review.showNote");
+        }
+        ids.push("review.deleteComment");
+    }
+    if gridcraft_engine::links::cell_link(wb, book.key().sheet, cell).is_some() {
+        ids.extend([LINE, "link.open", "edit.clearHyperlinks"]);
+    }
+    ids
+}
+
 pub(crate) fn entries(book: &Book, ids: &[&'static str]) -> Vec<MenuEntry> {
     ids.iter()
         .filter_map(|id| match *id {

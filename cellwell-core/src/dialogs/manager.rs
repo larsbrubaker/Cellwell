@@ -1,4 +1,4 @@
-//! The workbook's names, or the sheet's formatting rules, in a list with buttons to add, change
+//! The workbook's names or comments, or the sheet's formatting rules, in a list with buttons to add, change
 //! and remove them.
 
 use std::cell::{Cell, RefCell};
@@ -22,6 +22,31 @@ use crate::strips::{DIM, ERROR, TEXT};
 pub enum Things {
     Names,
     Rules,
+    Comments,
+}
+
+/// What a list looks like.
+struct Style {
+    title: &'static str,
+    headers: [&'static str; 3],
+    first: f64,
+    last: f64,
+}
+
+impl Things {
+    fn style(self) -> Style {
+        let (title, headers, first, last) = match self {
+            Things::Names => ("Names", ["Name", "Refers to", "In"], 170.0, 90.0),
+            Things::Rules => ("Formatting Rules", ["Rule", "Cells", ""], 270.0, 90.0),
+            Things::Comments => ("Comments and Notes", ["Cell", "Says", "By"], 120.0, 130.0),
+        };
+        Style {
+            title,
+            headers,
+            first,
+            last,
+        }
+    }
 }
 
 /// The open list.
@@ -62,6 +87,7 @@ impl OpenManager {
                 };
                 sheet.cond_formats.iter().map(row).collect()
             }),
+            Things::Comments => comments(book).into_iter().map(|c| c.row).collect(),
         };
         *self.rows.borrow_mut() = rows;
         let last = self.rows.borrow().len().saturating_sub(1);
@@ -93,6 +119,7 @@ impl OpenManager {
         let form = match self.things {
             Things::Rules => Some(&forms_rules::NEW),
             Things::Names => form_of("formulas.defineName"),
+            Things::Comments => form_of("review.newComment"),
         };
         if let Some(form) = form {
             let params = (form.initial)(book);
@@ -130,6 +157,7 @@ impl OpenManager {
                     self.open(book, form, &params);
                 }
             }
+            Things::Comments => self.go(book),
         }
     }
 
@@ -150,7 +178,46 @@ impl OpenManager {
                 }
                 book.ask("formulas.deleteName", params)
             }
+            Things::Comments => {
+                let Some(comment) = comments(book).into_iter().nth(index) else {
+                    return;
+                };
+                book.ask("review.deleteComment", comment.place())
+            }
         };
+        self.say(done.err().unwrap_or_default());
+        self.read(book);
+    }
+
+    /// Selects the picked comment's cell.
+    fn go(&self, book: &mut Book) {
+        if let Some(comment) = comments(book).into_iter().nth(self.picked.get()) {
+            book.go_to(&comment.row[0]);
+        }
+    }
+
+    /// Answers the picked comment, in its own cell.
+    fn reply(&self, book: &mut Book) {
+        let Some(comment) = comments(book).into_iter().nth(self.picked.get()) else {
+            return;
+        };
+        if !comment.threaded {
+            return self.say("Notes have no replies. Convert to Comments in the Review menu.");
+        }
+        self.go(book);
+        if let Some(form) = form_of("review.replyComment") {
+            self.open(book, form, &Json::Null);
+        }
+    }
+
+    /// Marks the picked comment as dealt with, or as open again.
+    fn resolve(&self, book: &mut Book) {
+        let Some(comment) = comments(book).into_iter().nth(self.picked.get()) else {
+            return;
+        };
+        let mut params = comment.place();
+        params["resolved"] = json!(!comment.resolved);
+        let done = book.ask("review.resolveComment", params);
         self.say(done.err().unwrap_or_default());
         self.read(book);
     }
@@ -182,6 +249,48 @@ fn form_of(id: &str) -> Option<&'static Form> {
         Some(Reach::Ask(form)) => Some(form),
         _ => None,
     }
+}
+
+/// A comment or note of the workbook, and its row in the list.
+struct Remark {
+    sheet: usize,
+    cell: String,
+    threaded: bool,
+    resolved: bool,
+    row: [String; 3],
+}
+
+impl Remark {
+    fn place(&self) -> Json {
+        json!({"sheet": self.sheet, "cell": self.cell})
+    }
+}
+
+fn comments(book: &Book) -> Vec<Remark> {
+    let sheets = book.workbook().map_or(&[][..], |wb| &wb.sheets);
+    let mut out = Vec::new();
+    for (index, sheet) in sheets.iter().enumerate() {
+        for (cell, c) in &sheet.comments {
+            let mut says = c.text.replace('\n', " ");
+            if c.resolved {
+                says = format!("Resolved: {says}");
+            }
+            match c.replies.len() {
+                0 => {}
+                1 => says += " (1 reply)",
+                n => says += &format!(" ({n} replies)"),
+            }
+            let name = gridcraft_engine::core::quote_sheet(&sheet.name);
+            out.push(Remark {
+                sheet: index,
+                cell: cell.a1(),
+                threaded: c.threaded,
+                resolved: c.resolved,
+                row: [format!("{name}!{}", cell.a1()), says, c.author.clone()],
+            });
+        }
+    }
+    out
 }
 
 struct Name {
@@ -230,17 +339,18 @@ pub(super) fn content(
     let (clicked, moved) = (open.clone(), open.clone());
     let (double, entered) = (open.clone(), open.clone());
     let (to, into) = (Rc::clone(book), Rc::clone(book));
-    let headers = if rules {
-        ["Rule", "Cells", ""]
-    } else {
-        ["Name", "Refers to", "In"]
-    };
+    let Style {
+        title,
+        headers,
+        first,
+        last,
+    } = open.things.style();
     let header_font = Arc::clone(font);
     let table = Table::builder()
         .columns(vec![
-            TableColumn::exact(if rules { 270.0 } else { 170.0 }),
+            TableColumn::exact(first),
             TableColumn::remainder(),
-            TableColumn::exact(90.0),
+            TableColumn::exact(last),
         ])
         .header_height(24.0)
         .header_painter(Box::new(move |cell, ctx| {
@@ -291,9 +401,16 @@ pub(super) fn content(
     let mut tools = FlexRow::new()
         .with_gap(6.0)
         .with_h_anchor(HAnchor::STRETCH)
-        .add(Box::new(press("New...", OpenManager::add)))
-        .add(Box::new(press("Edit...", OpenManager::edit)))
-        .add(Box::new(press("Delete", OpenManager::delete)));
+        .add(Box::new(press("New...", OpenManager::add)));
+    if open.things == Things::Comments {
+        tools = tools
+            .add(Box::new(press("Reply...", OpenManager::reply)))
+            .add(Box::new(press("Resolve", OpenManager::resolve)))
+            .add(Box::new(press("Go To", OpenManager::go)));
+    } else {
+        tools = tools.add(Box::new(press("Edit...", OpenManager::edit)));
+    }
+    tools = tools.add(Box::new(press("Delete", OpenManager::delete)));
     if rules {
         tools = tools
             .add(Box::new(press("Move Up", |o, b| o.shift(b, true))))
@@ -327,7 +444,7 @@ pub(super) fn content(
         .add_flex(Box::new(table.with_name("List")), 1.0)
         .add(Box::new(error));
     let mut buttons = Vec::new();
-    if rules {
+    if open.things != Things::Names {
         let close = Rc::clone(book);
         buttons.push(main_button(font, "Close", move || {
             close.borrow_mut().close_dialog()
@@ -339,7 +456,6 @@ pub(super) fn content(
         }));
         buttons.push(cancel_button(book, font, "Close"));
     }
-    let title = if rules { "Formatting Rules" } else { "Names" };
     (
         frame(font, title, Box::new(body), buttons),
         Size::new(620.0, 420.0),

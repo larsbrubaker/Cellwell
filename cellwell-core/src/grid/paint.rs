@@ -192,6 +192,7 @@ impl Grid {
                 p.fill(square(HANDLE + 1.0), Color::white());
                 p.fill(square(HANDLE), ACCENT);
             }
+            self.paint_marks(&mut p, &view, sheet);
             self.paint_buttons(&mut p, &view, sheet);
             for pane in view.panes() {
                 p.clipped(pane.clip, |p| {
@@ -207,6 +208,9 @@ impl Grid {
             self.paint_references(&mut p);
             if !book.arrows.is_empty() {
                 p.clipped(view.cells(), |p| crate::trace::paint(p.ctx, &view, &book));
+            }
+            if self.edit.is_none() {
+                self.paint_notes(&mut p, &view, sheet);
             }
             if let Some(edit) = &self.edit
                 && book.key().sheet == edit.sheet

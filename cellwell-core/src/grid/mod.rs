@@ -4,6 +4,7 @@
 //! - [`paint`] does the drawing.
 //! - [`input`] handles the pointer and keyboard.
 //! - [`hand`]: resizing, filling and moving with the pointer.
+//! - [`notes`]: notes, comments and links.
 //! - [`point`]: writing a formula by pointing at its cells.
 //! - [`editor`] handles typing in a cell (an agg-gui `TextArea` placed over it).
 
@@ -11,6 +12,7 @@ pub(crate) mod buttons;
 mod editor;
 mod hand;
 mod input;
+mod notes;
 pub(crate) mod outline;
 mod paint;
 mod point;
@@ -61,6 +63,8 @@ pub struct Grid {
     v_bar: ScrollbarAxis,
     h_bar: ScrollbarAxis,
     drag: Option<input::Drag>,
+    /// The cell under the pointer, when it has a note, a comment or a link.
+    hovered: Option<gridcraft_engine::core::CellRef>,
     edit: Option<editor::Edit>,
     menu: ContextMenu,
     /// Where the grid is in the window.
@@ -92,6 +96,7 @@ impl Grid {
             v_bar: bar(),
             h_bar: bar(),
             drag: None,
+            hovered: None,
             edit: None,
         }
     }

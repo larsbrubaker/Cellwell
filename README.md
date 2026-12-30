@@ -47,6 +47,8 @@ A file can also be dropped on the window.
 | The button in a filtered header, or beside a cell with a list | choose the values to show, or the value |
 | The boxes beside the headers of grouped rows or columns | hide or show a group, or all of a level |
 | Click or drag a chart, picture or shape | select or move it; its handles resize it, a double-click opens its dialog |
+| Rest the pointer on a cell with a marked corner or a link | read the note or comment, or see where the link goes |
+| Cmd/Ctrl + click a link | follow it; one that leaves the workbook shows its address and asks first |
 | Cmd/Ctrl + wheel | zoom |
 
 | In a formula | |
@@ -80,7 +82,7 @@ many frames and prints their times. `cargo test --release` drives the whole app 
 
 ## Not drawn yet
 
-Hatched fills (shown as a blend), stacked text, comments, slicers, form controls, equations and
+Hatched fills (shown as a blend), stacked text, slicers, form controls, equations and
 right-to-left sheets. Only one table or list on a sheet can be filtered at a time, which is the
 engine's limit.
 

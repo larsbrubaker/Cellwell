@@ -2,7 +2,7 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**222 of the 295 commands that have a place in the menus can be reached in Cellwell (75%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**225 of the 295 commands that have a place in the menus can be reached in Cellwell (76%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Insert | 12 | 21 |
 | Table | 9 | 10 |
 | Chart Design | 8 | 8 |
-| Review | 12 | 17 |
+| Review | 15 | 17 |
 | Data | 27 | 30 |
 | Formulas | 27 | 28 |
 | View | 9 | 23 |
@@ -24,7 +24,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Draw | 0 | 4 |
 | PivotTable Analyze | 0 | 9 |
 | PivotTable Design | 0 | 5 |
-| Not in a menu | 40 | 103 |
+| Not in a menu | 42 | 103 |
 
 ## File
 
@@ -215,7 +215,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | New Note | `review.newNote` | menu, dialog, Shift+F2 |
 | New Comment | `review.newComment` | menu, dialog, Ctrl+Shift+F2 |
 | Delete Comment | `review.deleteComment` | menu |
-| Show/Hide Note | `review.showNote` | **not yet** |
+| Show/Hide Note | `review.showNote` | menu |
 | Protect Sheet… | `review.protectSheet` | menu, dialog |
 | Unprotect Sheet | `review.unprotectSheet` | menu, dialog |
 | Protect Workbook | `review.protectWorkbook` | menu, dialog |
@@ -224,8 +224,8 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Check Accessibility | `review.checkAccessibility` | menu, shows the result |
 | Previous Comment | `review.previousComment` | menu |
 | Next Comment | `review.nextComment` | menu |
-| Show Comments | `review.showComments` | **not yet** |
-| Show All Notes | `review.showAllNotes` | **not yet** |
+| Show Comments | `review.showComments` | menu |
+| Show All Notes | `review.showAllNotes` | menu |
 | Convert to Comments | `review.convertToComments` | menu |
 | Spelling | `review.spelling` | menu, shows the result, F7 |
 | Thesaurus | `review.thesaurus` | **not yet** |
@@ -443,9 +443,9 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Delete Object | `object.delete` |  |
 | Move Object | `object.move` | dragging it, or the arrow keys |
 | Object Properties | `object.setAnchorMode` | choices |
-| Open Hyperlink | `link.open` | **not yet** |
+| Open Hyperlink | `link.open` |  |
 | Reply | `review.replyComment` | dialog |
-| Resolve Thread | `review.resolveComment` | **not yet** |
+| Resolve Thread | `review.resolveComment` | choices |
 | Format Control | `control.format` | **not yet** |
 | Assign Action | `control.assign` | **not yet** |
 | Change Control Value | `control.setValue` | **not yet** |

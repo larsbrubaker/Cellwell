@@ -11,7 +11,7 @@ use serde_json::json;
 
 use super::editor::After;
 use super::{Grid, y_down};
-use crate::commands::shortcuts;
+use crate::commands::{Invoke, shortcuts};
 use crate::context;
 use crate::geometry::{cell_ref, pos as cell_pos};
 use crate::objects::hand::Held;
@@ -160,6 +160,10 @@ impl Grid {
                     EventResult::Ignored
                 }
             }
+            Event::MouseLeave => {
+                self.hover(None);
+                EventResult::Ignored
+            }
             Event::MouseCaptureLost => {
                 self.end_drag();
                 EventResult::Ignored
@@ -277,7 +281,11 @@ impl Grid {
         book.message = None;
         drop(book);
         self.end_drag();
-        self.menu.open(ids, pos);
+        let mut ids = ids.to_vec();
+        if ids == context::CELLS {
+            ids.extend(context::about_cell(&self.book.borrow()));
+        }
+        self.menu.open(&ids, pos);
         EventResult::Consumed
     }
 
@@ -329,6 +337,15 @@ impl Grid {
         self.book.borrow_mut().select_object(None);
         if !picks && let Some(button) = self.button_at(pos) {
             self.press_button(button);
+            return EventResult::Consumed;
+        }
+        if !picks
+            && command(mods)
+            && let Some(cell) = self.link_at(pos)
+        {
+            let invoke = Invoke::new("link.open", json!({"cell": cell.a1()}));
+            self.book.borrow_mut().queue(invoke);
+            self.run_pending();
             return EventResult::Consumed;
         }
         if !picks
@@ -451,6 +468,7 @@ impl Grid {
                 let on_cells = self
                     .with_view(|v| v.cells().contains(down))
                     .unwrap_or(false);
+                self.hover((!on_bar).then_some(down));
                 let object = self.object_at(down).filter(|_| !on_bar);
                 if let Some(held) = object {
                     set_cursor_icon(held.cursor());

@@ -366,7 +366,15 @@ pub fn reach(id: &str) -> Option<Reach> {
         "review.deleteComment"
         | "review.previousComment"
         | "review.nextComment"
+        | "review.showNote"
+        | "review.showAllNotes"
+        | "link.open"
         | "review.convertToComments" => Run,
+        "review.resolveComment" => Choices(&[
+            ("Resolved", r#"{"resolved":true}"#),
+            ("Open Again", r#"{"resolved":false}"#),
+        ]),
+        "review.showComments" => Reach::Manage(Things::Comments),
         "review.protectSheet" => Ask(&form::PROTECT_SHEET),
         "review.unprotectSheet" => Ask(&form::UNPROTECT_SHEET),
         "review.protectWorkbook" => Ask(&form::PROTECT_WORKBOOK),
