@@ -14,7 +14,7 @@ use gridcraft_engine::model::{Sheet, Workbook};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, UiRequest, display, selection};
 use serde_json::{Value as Json, json};
 
-use crate::commands::{Invoke, Reach, reach};
+use crate::commands::{Invoke, Reach, again, reach};
 use crate::dialogs::{Dialog, OpenForm, OpenFunctions, OpenManager};
 use crate::files::FileAsk;
 use crate::objects::ink::Edge;
@@ -72,6 +72,10 @@ pub struct Book {
     pub(crate) steps_of: Option<String>,
     /// The arrows of traced formulas.
     pub arrows: Vec<crate::trace::Arrow>,
+    /// What moving about does to the selection.
+    pub selecting: crate::grid::modes::Selecting,
+    /// The last change of format or of rows and columns, for doing it again.
+    pub(crate) last: Option<Invoke>,
     /// The room the grid has for cells.
     pub(crate) room: (f64, f64),
     /// The chart, picture or shape that is selected, if one is; see [`Book::object`].
@@ -107,6 +111,8 @@ impl Book {
             session,
             message: None,
             draft: None,
+            selecting: Default::default(),
+            last: None,
             pending: VecDeque::new(),
             edit_request: None,
             edit_caret: None,
@@ -182,7 +188,11 @@ impl Book {
     /// Runs an engine command, keeping a refusal as the message to show, and answers what the
     /// engine asks of the interface while it runs.
     pub fn run(&mut self, id: &str, params: Json) -> Option<Json> {
+        let again = again::repeats(id).then(|| params.clone());
         let result = self.session.run(id, params);
+        if let (Some(params), Ok(_)) = (again, &result) {
+            self.last = Some(again::on_selection(id, params));
+        }
         let result = match result {
             Ok(result) => {
                 self.message = None;
@@ -291,6 +301,10 @@ impl Book {
             return;
         }
         let nothing_given = params.as_object().is_none_or(serde_json::Map::is_empty);
+        if id == "formulas.autoSum" && params.get("enter").is_none() {
+            // One cell's guess is shown first, to be corrected or entered.
+            params["enter"] = json!(false);
+        }
         self.about_object(&id, &mut params);
         match reach(&id) {
             _ if id == "macro.record" && nothing_given && self.session.is_recording() => {
@@ -388,22 +402,6 @@ impl Book {
         if std::mem::take(&mut self.painting) {
             let to = self.selection().current().a1();
             self.run("edit.formatPainter", json!({"apply": to}));
-        }
-    }
-
-    /// Moves cells, asking first when others would be replaced.
-    fn move_cells(&mut self, mut params: Json) {
-        match self.session.execute("range.move", params.clone()) {
-            Err(EngineError::Confirm(text)) => {
-                params["overwrite"] = json!(true);
-                self.show(Dialog::Confirm {
-                    text,
-                    yes: "Replace",
-                    then: Invoke::new("range.move", params),
-                });
-            }
-            Err(e) => self.message = Some(e.to_string()),
-            Ok(_) => self.message = None,
         }
     }
 

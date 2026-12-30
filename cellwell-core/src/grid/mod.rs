@@ -15,6 +15,7 @@ mod editor;
 mod hand;
 mod input;
 mod keys;
+pub mod modes;
 mod notes;
 pub(crate) mod outline;
 mod pages;
@@ -77,6 +78,8 @@ pub struct Grid {
     /// The cell under the pointer, when it has a note, a comment or a link.
     hovered: Option<gridcraft_engine::core::CellRef>,
     edit: Option<editor::Edit>,
+    /// The cell a run of Tabs has come to, and the column it began in.
+    tabs: Option<(gridcraft_engine::core::CellRef, u32)>,
     menu: ContextMenu,
     /// Where the grid is in the window.
     origin: Point,
@@ -113,6 +116,7 @@ impl Grid {
             pointer: Point::default(),
             hovered: None,
             edit: None,
+            tabs: None,
         }
     }
 

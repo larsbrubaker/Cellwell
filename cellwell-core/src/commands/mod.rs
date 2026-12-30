@@ -10,6 +10,7 @@
 //! - [`shortcuts`]: the key each command answers to.
 //! - [`coverage`]: the report of what is reachable and what is not.
 
+pub(crate) mod again;
 pub mod coverage;
 pub mod forms;
 mod forms_analysis;

@@ -90,7 +90,8 @@ impl TabStrip {
         let selection = book.selection();
         let recording = book.session.is_recording();
         let stats = book.session.prefs.status_bar;
-        let area = format!("{} {recording} {stats:?}", selection.a1());
+        let selecting = book.selecting.text();
+        let area = format!("{} {recording} {selecting} {stats:?}", selection.a1());
         let key = book.key();
         if let Some((k, a, text)) = &self.sums
             && *k == key
@@ -135,6 +136,11 @@ impl TabStrip {
             format!("Recording a macro   {text}")
         } else {
             text
+        };
+        let text = if selecting.is_empty() {
+            text
+        } else {
+            format!("{selecting}   {text}")
         };
         drop(book);
         self.sums = Some((key, area, text.clone()));

@@ -282,7 +282,12 @@ impl Grid {
                     handle.is_some_and(|h| (pos.x - h.x).abs() <= on && (pos.y - h.y).abs() <= on);
                 if let Some(cell) = self.nearest(pos).filter(|_| !on_handle) {
                     let mut book = self.book.borrow_mut();
-                    book.select(gridcraft_engine::Selection::at(cell));
+                    let mut selection = gridcraft_engine::Selection::at(cell);
+                    if super::input::command(mods) {
+                        selection = book.selection();
+                        super::modes::toggle(&mut selection, RangeRef::cell(cell));
+                    }
+                    book.select(selection);
                 }
             }
             // Whole columns dropped with Shift go in between the others.
@@ -302,7 +307,12 @@ impl Grid {
             (Drag::Move { source, .. }, Some(target)) if target != source => {
                 self.book.borrow_mut().invoke(Invoke::new(
                     "range.move",
-                    json!({"range": source.a1(), "to": target.start.a1()}),
+                    json!({
+                        "range": source.a1(),
+                        "to": target.start.a1(),
+                        // Ctrl leaves the cells where they were too.
+                        "copy": mods.ctrl || mods.alt,
+                    }),
                 ));
             }
             _ => {}

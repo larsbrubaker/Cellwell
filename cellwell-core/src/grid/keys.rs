@@ -50,7 +50,10 @@ impl Grid {
         if self.object_key(key, mods) {
             return EventResult::Consumed;
         }
-        if self.button_key(key, mods) || self.shortcut(key, mods).is_consumed() {
+        if self.button_key(key, mods)
+            || self.own_key(key, mods)
+            || self.shortcut(key, mods).is_consumed()
+        {
             return EventResult::Consumed;
         }
         let cmd = command(mods);
@@ -59,6 +62,9 @@ impl Grid {
             Key::ArrowDown => self.go(1, 0, mods),
             Key::ArrowLeft => self.go(0, -1, mods),
             Key::ArrowRight => self.go(0, 1, mods),
+            Key::PageUp | Key::PageDown if mods.alt => {
+                self.page_across(*key == Key::PageDown, mods);
+            }
             Key::PageUp => self.page(Motion::PageUp, mods),
             Key::PageDown => self.page(Motion::PageDown, mods),
             Key::Home => {
@@ -95,6 +101,12 @@ impl Grid {
         let edits_text = matches!(key, Key::Char('a' | 'c' | 'v' | 'x' | 'y' | 'z'));
         if self.edit.is_some() && (edits_text || !(mods.ctrl || mods.meta || mods.alt)) {
             return EventResult::Ignored;
+        }
+        // With nothing to redo, the key does the last thing again.
+        let redo = invoke.id == "edit.redo";
+        let nothing = |book: &crate::Book| book.doc().is_some_and(|d| d.redo.is_empty());
+        if redo && self.edit.is_none() && nothing(&self.book.borrow()) && self.repeat() {
+            return EventResult::Consumed;
         }
         self.book.borrow_mut().queue(invoke);
         self.run_pending();
@@ -145,30 +157,29 @@ impl Grid {
         }
     }
 
-    fn moving_end(&self) -> CellRef {
+    pub(super) fn moving_end(&self) -> CellRef {
         self.book.borrow().selection().moving_end()
     }
 
     fn go(&mut self, dr: i64, dc: i64, mods: Modifiers) {
-        self.book.borrow_mut().run(
-            "selection.move",
-            json!({"dr": dr, "dc": dc, "extend": mods.shift, "jump": command(mods)}),
-        );
+        self.moving(mods.shift, |book, extend| {
+            let params = json!({"dr": dr, "dc": dc, "extend": extend, "jump": command(mods)});
+            book.run("selection.move", params);
+        });
         self.reveal_selection();
         agg_gui::animation::request_draw();
     }
 
-    fn go_to(&mut self, cell: CellRef, mods: Modifiers) {
-        {
-            let mut book = self.book.borrow_mut();
+    pub(super) fn go_to(&mut self, cell: CellRef, mods: Modifiers) {
+        self.moving(mods.shift, |book, extend| {
             let mut selection = book.selection();
-            if mods.shift {
+            if extend {
                 selection.extend_to(cell);
             } else {
                 selection = Selection::at(cell);
             }
             book.select(selection);
-        }
+        });
         self.reveal_selection();
         agg_gui::animation::request_draw();
     }
