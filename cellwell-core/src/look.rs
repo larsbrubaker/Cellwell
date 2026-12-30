@@ -268,6 +268,8 @@ fn text_of(
         .then(|| sheet.cell(cell).and_then(|c| c.formula.as_ref()))
         .flatten();
     let code = style.num_fmt.as_str();
+    // What `*` in the format repeats, and where.
+    let mut filler = None;
     let (mut text, format_color, numeric) = match (&value, formula) {
         (_, Some(f)) => (format!("={}", f.text), None, false),
         // General drops decimals until the number fits its column.
@@ -278,6 +280,7 @@ fn text_of(
         }
         _ => {
             let f = display::format(&value, code, wb);
+            filler = f.fill;
             (f.text, f.color.and_then(|c| c.rgb()).map(rgb), f.numeric)
         }
     };
@@ -313,8 +316,9 @@ fn text_of(
         degrees => f64::from(degrees),
     };
     let wraps = rotation == 0.0
+        && style.align.h != HAlign::Fill
         && !stacked
-        && (style.align.wrap || style.align.h == HAlign::Justify)
+        && (style.align.wrap || matches!(style.align.h, HAlign::Justify | HAlign::Distributed))
         && display::cell_can_wrap(wb, sheet, cell, &value);
 
     // Raised or lowered, and smaller.
@@ -352,7 +356,16 @@ fn text_of(
             text = "#".repeat(marks);
             wide = measure(&text, size);
         }
-        vec![Line::new(text, wide)]
+        // As often as it fits, whole.
+        if style.align.h == HAlign::Fill && wide > 0.0 && wide * 2.0 <= room {
+            text = text.repeat((room / wide) as usize);
+            wide = measure(&text, size);
+        }
+        let mut line = Line::new(text, wide);
+        if let Some((filler, at)) = filler.filter(|_| wide < room) {
+            line.spread(filler, at, room, &font, size);
+        }
+        vec![line]
     };
     // Every line runs the way the whole text does.
     let order = if rtl {
@@ -363,6 +376,11 @@ fn text_of(
     for line in &mut lines {
         let slant = (style.font.bold, style.font.italic);
         line.take_apart(fonts, &font, slant, size, Some(order));
+        match style.align.h {
+            HAlign::Justify if wraps && !line.ends => line.justify(room, &font, size),
+            HAlign::Distributed if wraps => line.justify(room, &font, size),
+            _ => {}
+        }
     }
     // A shrunk line is as low as its letters; a raised one keeps its place on the line.
     let line = if raise == 0.0 { size } else { whole };
@@ -403,7 +421,7 @@ fn text_of(
 /// Breaks text at spaces to fit `room`, and inside a word only when the word alone is too wide.
 pub(crate) fn wrap(text: &str, room: f64, measure: impl Fn(&str) -> f64) -> Vec<Line> {
     let mut lines = Vec::new();
-    let mut push = |text: &str| {
+    let push = |lines: &mut Vec<Line>, text: &str| {
         let text = text.trim_end();
         lines.push(Line::new(text.to_string(), measure(text)));
     };
@@ -412,7 +430,7 @@ pub(crate) fn wrap(text: &str, room: f64, measure: impl Fn(&str) -> f64) -> Vec<
         let mut line = String::new();
         for word in paragraph.split_inclusive(' ') {
             if !line.is_empty() && measure(&format!("{line}{}", word.trim_end())) > room {
-                push(&line);
+                push(&mut lines, &line);
                 line.clear();
             }
             if line.is_empty() && measure(word.trim_end()) > room {
@@ -420,7 +438,7 @@ pub(crate) fn wrap(text: &str, room: f64, measure: impl Fn(&str) -> f64) -> Vec<
                     line.push(c);
                     if line.chars().count() > 1 && measure(line.trim_end()) > room {
                         line.pop();
-                        push(&line);
+                        push(&mut lines, &line);
                         line.clear();
                         line.push(c);
                     }
@@ -429,7 +447,10 @@ pub(crate) fn wrap(text: &str, room: f64, measure: impl Fn(&str) -> f64) -> Vec<
                 line.push_str(word);
             }
         }
-        push(&line);
+        push(&mut lines, &line);
+        if let Some(line) = lines.last_mut() {
+            line.ends = true;
+        }
     }
     lines
 }

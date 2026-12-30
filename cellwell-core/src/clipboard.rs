@@ -13,7 +13,19 @@ use crate::book::{Book, SheetKey};
 impl Book {
     /// Runs the commands that use the clipboard; `false` for any other.
     pub(crate) fn clipboard_command(&mut self, id: &str, params: &Json) -> bool {
+        // The engine copies only cells, and those behind a chart are not what is meant.
+        let object = self.object().filter(|_| params["range"].is_null());
         match id {
+            "edit.copy" if object.is_some() => {
+                // The grid draws it, and lets go of the cells copied before.
+                self.picturing.set(object);
+                self.copying = false;
+                self.message = Some("Copied as a picture.".into());
+                agg_gui::animation::request_draw();
+            }
+            "edit.cut" if object.is_some() => {
+                self.message = Some("A chart, picture or shape can be copied, not cut.".into());
+            }
             "edit.copy" | "edit.cut" | "edit.copyMarkdown" => {
                 let mut params = params.clone();
                 if id != "edit.copyMarkdown" && !params.is_string() {

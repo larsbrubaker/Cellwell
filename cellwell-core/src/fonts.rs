@@ -84,10 +84,9 @@ const MATHS: &[&str] = &["STIXTwoMath.otf", "seguisym.ttf", "Symbola.ttf"];
 /// Linux. Only the first face of a collection is used.
 const WIDE: &[&str] = &[
     "Arial Unicode.ttf",
-    // Chinese, Korean and Japanese; the scripts of India; Thai, Lao and Khmer; signs.
+    // Chinese and Japanese; Korean; the scripts of India; Thai, Lao and Khmer; signs.
     "msyh.ttc",
     "malgun.ttf",
-    "YuGothM.ttc",
     "Nirmala.ttf",
     "Nirmala.ttc",
     "LeelawUI.ttf",

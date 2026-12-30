@@ -45,14 +45,67 @@ struct Part {
 pub struct Line {
     pub text: String,
     pub width: f64,
+    /// Whether it is the last of its paragraph.
+    pub ends: bool,
     /// What it is drawn as, from left to right, when it cannot be drawn as one.
     parts: Vec<Part>,
 }
 
 impl Line {
     pub fn new(text: String, width: f64) -> Self {
-        let parts = Vec::new();
-        Self { text, width, parts }
+        Self {
+            text,
+            width,
+            ..Self::default()
+        }
+    }
+
+    /// Makes it as wide as `room` by repeating a character at a place in it, as `*` in a number
+    /// format asks for: `$` at the left of a cell and the number at its right.
+    pub fn spread(&mut self, filler: char, at: usize, room: f64, font: &Arc<Font>, size: f64) {
+        let Some((start, end)) = self.text.split_at_checked(at) else {
+            return;
+        };
+        let wide = |text: &str| measure_advance(font, text, size);
+        let (first, last) = (wide(start), wide(end));
+        let gap = (room - first - last).max(0.0);
+        let one = wide(filler.encode_utf8(&mut [0; 4]));
+        let times = if filler == ' ' || one <= 0.0 {
+            0
+        } else {
+            (gap / one) as usize
+        };
+        let filled = filler.to_string().repeat(times);
+        let parts = [
+            (start.to_string(), first),
+            (filled, gap),
+            (end.to_string(), last),
+        ];
+        let part = |(text, width)| Part {
+            text,
+            width,
+            font: Arc::clone(font),
+        };
+        self.parts = parts.map(part).into();
+        self.width = first + gap + last;
+    }
+
+    /// Makes it as wide as `room` by moving its words apart.
+    pub fn justify(&mut self, room: f64, font: &Arc<Font>, size: f64) {
+        let words: Vec<&str> = self.text.split(' ').filter(|w| !w.is_empty()).collect();
+        let wide = |text: &str| measure_advance(font, text, size);
+        let all: f64 = words.iter().map(|w| wide(w)).sum();
+        if words.len() < 2 || all > room || !self.parts.is_empty() {
+            return;
+        }
+        let gap = (room - all) / (words.len() - 1) as f64;
+        let part = |text: &&str| Part {
+            text: text.to_string(),
+            width: wide(text) + gap,
+            font: Arc::clone(font),
+        };
+        self.parts = words.iter().map(part).collect();
+        self.width = room;
     }
 
     /// Finds the parts it is to be drawn in, in a face that is bold, italic, both or neither.
@@ -64,6 +117,9 @@ impl Line {
         size: f64,
         order: Option<ReadingOrder>,
     ) {
+        if !self.parts.is_empty() {
+            return;
+        }
         let parts = of(&self.text, order, |c| fonts.instead(font, c, slant));
         if parts.is_empty() {
             return;

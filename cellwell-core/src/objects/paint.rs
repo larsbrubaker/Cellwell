@@ -1,5 +1,6 @@
 //! Draws charts, pictures and shapes over the cells, and sparklines in them.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -12,6 +13,8 @@ use gridcraft_engine::model::{
     CellPicture, Chart, Image, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, Sheet,
     Workbook,
 };
+
+use gridcraft_engine::model::ObjRef;
 
 use super::prims::{self, ChartText};
 use super::widgets::{self, Working};
@@ -152,6 +155,8 @@ pub(crate) struct Scene<'a> {
     pub working: Option<Working>,
     /// The rows of tiles scrolled past in each slicer.
     pub slicers: &'a HashMap<u32, usize>,
+    /// The object that a picture is to be copied of.
+    pub picturing: &'a Cell<Option<ObjRef>>,
 }
 
 /// Draws the pictures that are the content of cells, as large as fits with their own shape.
@@ -278,63 +283,74 @@ pub(crate) fn objects(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, drawn: &mut Draw
             || a.left - reach > clip.right
             || a.bottom + reach < clip.top
             || a.top - reach > clip.bottom;
-        if outside {
-            continue;
+        if !outside {
+            self::object(ctx, scene, drawn, object, a);
         }
-        match object.kind {
-            ObjKind::Chart => {
-                let Some(chart) = sheet.charts.iter().find(|c| c.id == object.id) else {
-                    continue;
-                };
-                let shapes = drawn.chart(scene.wb, scene.key.sheet, chart, scene.fonts, view.zoom);
-                prims::paint(
-                    ctx,
-                    scene.fonts,
-                    shapes,
-                    (a.left, view.height - a.top),
-                    view.zoom,
-                );
-            }
-            ObjKind::Image => {
-                let Some(image) = sheet.images.iter().find(|i| i.id == object.id) else {
-                    continue;
-                };
-                let (x, y) = (a.left, view.height - a.bottom);
-                match drawn.picture(image) {
-                    Some((pixels, w, h)) => {
-                        ctx.draw_image_rgba_arc(&pixels, w, h, x, y, a.width(), a.height());
-                    }
-                    // One that cannot be read still shows where it is.
-                    None => {
-                        ctx.set_stroke_color(Color::from_rgb8(0x9a, 0xa2, 0xae));
-                        ctx.set_line_width(1.0);
-                        ctx.begin_path();
-                        ctx.rect(x + 0.5, y + 0.5, a.width() - 1.0, a.height() - 1.0);
-                        ctx.move_to(x, y);
-                        ctx.line_to(a.right, view.height - a.top);
-                        ctx.stroke();
-                    }
+    }
+}
+
+/// Draws one object where it is to be.
+pub(super) fn object(
+    ctx: &mut dyn DrawCtx,
+    scene: &Scene<'_>,
+    drawn: &mut Drawn,
+    object: ObjRef,
+    a: Area,
+) {
+    let (view, sheet) = (scene.view, scene.sheet);
+    match object.kind {
+        ObjKind::Chart => {
+            let Some(chart) = sheet.charts.iter().find(|c| c.id == object.id) else {
+                return;
+            };
+            let shapes = drawn.chart(scene.wb, scene.key.sheet, chart, scene.fonts, view.zoom);
+            prims::paint(
+                ctx,
+                scene.fonts,
+                shapes,
+                (a.left, view.height - a.top),
+                view.zoom,
+            );
+        }
+        ObjKind::Image => {
+            let Some(image) = sheet.images.iter().find(|i| i.id == object.id) else {
+                return;
+            };
+            let (x, y) = (a.left, view.height - a.bottom);
+            match drawn.picture(image) {
+                Some((pixels, w, h)) => {
+                    ctx.draw_image_rgba_arc(&pixels, w, h, x, y, a.width(), a.height());
+                }
+                // One that cannot be read still shows where it is.
+                None => {
+                    ctx.set_stroke_color(Color::from_rgb8(0x9a, 0xa2, 0xae));
+                    ctx.set_line_width(1.0);
+                    ctx.begin_path();
+                    ctx.rect(x + 0.5, y + 0.5, a.width() - 1.0, a.height() - 1.0);
+                    ctx.move_to(x, y);
+                    ctx.line_to(a.right, view.height - a.top);
+                    ctx.stroke();
                 }
             }
-            ObjKind::Slicer => {
-                if let Some(slicer) = sheet.slicers.iter().find(|s| s.id == object.id) {
-                    widgets::paint_slicer(ctx, scene, slicer, a);
-                }
+        }
+        ObjKind::Slicer => {
+            if let Some(slicer) = sheet.slicers.iter().find(|s| s.id == object.id) {
+                widgets::paint_slicer(ctx, scene, slicer, a);
             }
-            ObjKind::Control => {
-                if let Some(control) = sheet.controls.iter().find(|c| c.id == object.id) {
-                    widgets::paint_control(ctx, scene, control, a);
-                }
+        }
+        ObjKind::Control => {
+            if let Some(control) = sheet.controls.iter().find(|c| c.id == object.id) {
+                widgets::paint_control(ctx, scene, control, a);
             }
-            ObjKind::Equation => {
-                if let Some(shape) = sheet.shapes.iter().find(|s| s.id == object.id) {
-                    equation::paint(ctx, scene, shape, a);
-                }
+        }
+        ObjKind::Equation => {
+            if let Some(shape) = sheet.shapes.iter().find(|s| s.id == object.id) {
+                equation::paint(ctx, scene, shape, a);
             }
-            ObjKind::Shape => {
-                if let Some(shape) = sheet.shapes.iter().find(|s| s.id == object.id) {
-                    paint_shape(ctx, scene, shape, a);
-                }
+        }
+        ObjKind::Shape => {
+            if let Some(shape) = sheet.shapes.iter().find(|s| s.id == object.id) {
+                paint_shape(ctx, scene, shape, a);
             }
         }
     }

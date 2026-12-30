@@ -211,7 +211,9 @@ impl Grid {
                     _ => None,
                 },
                 slicers: &self.slicer_rows,
+                picturing: &book.picturing,
             };
+            crate::objects::picture::copy(&scene);
             let copied = book.copied();
             for pane in view.panes() {
                 p.clipped(pane.clip, |p| {

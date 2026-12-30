@@ -142,3 +142,49 @@ fn a_cell_without_a_rule_is_asked_nothing_about_one() {
         assert!(shown.get(key).is_none(), "{key} is for a rule");
     }
 }
+
+#[test]
+fn an_accounting_format_has_its_sign_at_one_side_and_its_number_at_the_other() {
+    let mut rig = Rig::new(Book::new());
+    rig.run("home.columnWidth", json!({"cols": "B:B", "width": 200}));
+    rig.set("B2", "5");
+    rig.run("selection.set", json!({"range": "D9"}));
+    // Whether there is ink near the left, in the middle and near the right of the cell.
+    let ink = |rig: &mut Rig, format: &str| {
+        rig.run(
+            "home.numberFormat",
+            json!({"range": "B2", "format": format}),
+        );
+        rig.frame();
+        let y = at(0.0, 1.0).1;
+        [126.0, 200.0, 274.0].map(|x| share(rig, (x, y), [255; 3]) < 0.99)
+    };
+    assert_eq!(ink(&mut rig, "$0"), [false, false, true]);
+    assert_eq!(ink(&mut rig, "$* 0"), [true, false, true]);
+    assert_eq!(ink(&mut rig, "$*-0"), [true, true, true]);
+}
+
+#[test]
+fn text_is_repeated_or_spread_over_its_cell() {
+    let mut rig = Rig::new(Book::new());
+    rig.run("home.columnWidth", json!({"cols": "B:B", "width": 200}));
+    rig.run("home.rowHeight", json!({"rows": "2:2", "height": 60}));
+    rig.run("selection.set", json!({"range": "D9"}));
+    // Ink near the left, in the middle and near the right, in the first line.
+    let ink = |rig: &mut Rig, h: &str, text: &str| {
+        rig.set("B2", text);
+        let style = json!({"align": {"h": h, "v": "Top", "wrap": true}});
+        rig.run("home.formatCells", json!({"range": "B2", "style": style}));
+        rig.frame();
+        let y = at(0.0, 1.0).1;
+        [126.0, 200.0, 274.0].map(|x| share(rig, (x, y), [255; 3]) < 0.99)
+    };
+    assert_eq!(ink(&mut rig, "Left", "ab"), [true, false, false]);
+    assert_eq!(ink(&mut rig, "Fill", "ab"), [true, true, true]);
+    // The first line reaches the right, and the last is left as it is.
+    let long = "www ww wwwwwwwwwwwwwwww";
+    assert_eq!(ink(&mut rig, "Left", long), [true, false, false]);
+    assert_eq!(ink(&mut rig, "Justify", long), [true, false, true]);
+    assert_eq!(ink(&mut rig, "Justify", "www ww"), [true, false, false]);
+    assert_eq!(ink(&mut rig, "Distributed", "www ww"), [true, false, true]);
+}

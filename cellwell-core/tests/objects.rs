@@ -399,3 +399,40 @@ fn a_command_that_goes_to_cells_lets_go_of_the_chart() {
     assert_eq!(rig.selected(), "B3");
     assert_eq!(place(&rig), before);
 }
+
+#[test]
+fn a_copied_chart_is_a_picture_for_any_program() {
+    let _clipboard = agg_gui::clipboard::simulate();
+    let mut rig = charted();
+    rig.key(Key::Char('c'), CTRL);
+    rig.frame();
+    let picture = agg_gui::clipboard::get_image_rgba().expect("a picture");
+    // Twice as fine as the sheet, upright, and nothing around it.
+    assert_eq!((picture.width(), picture.height()), (600, 400));
+    let bar = |x: usize, y: usize| {
+        let at = (y * 600 + x) * 4;
+        let [r, g, b, a] = picture.rgba()[at..at + 4] else {
+            unreachable!()
+        };
+        a == 255 && b > r && b > g
+    };
+    let blue = |rows: std::ops::Range<usize>| {
+        let all = rows.flat_map(|y| (0..600).map(move |x| (x, y)));
+        all.filter(|(x, y)| bar(*x, *y)).count()
+    };
+    assert!(blue(200..400) > blue(0..200), "bars stand on the ground");
+    assert!(agg_gui::clipboard::get_text().is_none());
+    // Pasting it makes a picture of it.
+    rig.key(Key::Char('v'), CTRL);
+    rig.frame();
+    let made = rig.book.borrow().object().expect("selected");
+    assert_eq!(made.kind, ObjKind::Image);
+    // The chart is not lost to a Cut that could not bring it back.
+    pick(&mut rig, "edit.undo", json!({}));
+    let chart = rig.book.borrow().sheet().unwrap().charts[0].id;
+    let chart = gridcraft_engine::model::ObjRef::new(ObjKind::Chart, chart);
+    rig.book.borrow_mut().select_object(Some(chart));
+    rig.key(Key::Char('x'), CTRL);
+    rig.frame();
+    assert_eq!(rig.book.borrow().sheet().unwrap().charts.len(), 1);
+}

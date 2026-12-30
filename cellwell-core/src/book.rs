@@ -95,6 +95,7 @@ pub struct Book {
     pub selecting: crate::grid::modes::Selecting,
     /// The cells on the clipboard are shown as copied.
     pub(crate) copying: bool,
+    pub(crate) picturing: std::cell::Cell<Option<gridcraft_engine::model::ObjRef>>,
     /// What copying them put on the system's clipboard.
     pub(crate) copied_text: String,
     /// The last change of format or of rows and columns, for doing it again.
@@ -136,6 +137,7 @@ impl Book {
             selecting: Default::default(),
             last: None,
             copying: false,
+            picturing: Default::default(),
             copied_text: String::new(),
             pending: VecDeque::new(),
             edit_request: None,

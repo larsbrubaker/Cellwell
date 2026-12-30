@@ -87,7 +87,7 @@ when the name is new. The menus show the rest.
 
 A selected chart, picture or shape has its commands in the Chart Design and Format menus and on a right
 click. The arrows nudge it (Shift for ten times as far), Tab goes to the next one, Enter opens its
-dialog, Delete removes it and Escape lets go of it. Shift + click takes several, to
+dialog, Delete removes it and Escape lets go of it. Copy puts a picture of it on the clipboard, for any program. Shift + click takes several, to
 move, delete or align (Page Layout > Arrange) together.
 
 Print and Print Preview open the pages as a PDF in the system's viewer, to be printed from there. View >
