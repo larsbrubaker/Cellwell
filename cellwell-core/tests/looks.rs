@@ -206,3 +206,23 @@ fn a_row_makes_room_for_justified_text() {
     );
     assert!(tall(&rig) > one * 2.0, "{} and {one}", tall(&rig));
 }
+
+#[test]
+fn a_header_does_not_show_beside_its_filter_button() {
+    let mut rig = Rig::new(Book::new());
+    rig.set("B2", "WWWWWWWWWWWWWW");
+    rig.run("insert.table", json!({"range": "B2:B4"}));
+    rig.run("home.columnWidth", json!({"cols": "B:B", "width": 64}));
+    rig.run("selection.set", json!({"range": "D9"}));
+    rig.frame();
+    // The strip between the button and the end of the cell is all the header's own colour.
+    let (x, y) = at(1.0, 1.0);
+    let pixels = rig.pixels.pixels_flipped();
+    let of = |dx: f64, dy: f64| {
+        let i = ((y + MENU + dy) as usize * SIZE.width as usize + (x + dx) as usize) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    for dy in -7..7 {
+        assert_eq!(of(29.0, f64::from(dy)), of(29.0, -9.0), "{dy}");
+    }
+}

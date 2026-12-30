@@ -38,7 +38,7 @@ pub(crate) fn is_filtered(sheet: Option<&Sheet>, header: CellRef) -> bool {
 }
 
 /// Where a cell's button is: in its bottom right corner.
-fn inside(a: Area, zoom: f64) -> Area {
+pub(super) fn inside(a: Area, zoom: f64) -> Area {
     let side = (17.0 * zoom)
         .clamp(8.0, 26.0)
         .min(a.width())

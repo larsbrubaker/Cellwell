@@ -7,6 +7,7 @@ use agg_gui::grid::{Area, Pane};
 use gridcraft_engine::core::{CellRef, MAX_COLS};
 use gridcraft_engine::model::{HAlign, Sheet, Underline, VAlign};
 
+use super::buttons::inside;
 use super::paint::{Painter, REACH, Shown, is_blank};
 use crate::geometry::View;
 use crate::look::CellText;
@@ -85,6 +86,12 @@ pub(super) fn paint_text(
                 );
             }
         }
+    }
+
+    // Not past a filter button beside it: the end of a letter there reads as something else.
+    let button = inside(cell, view.zoom);
+    if cell.height() < 2.0 * button.height() && sheet.has_filter_button(s.cell) {
+        clip.right = clip.right.min(button.left);
     }
 
     p.ctx.set_font(Arc::clone(&text.font));
