@@ -174,6 +174,13 @@ impl Grid {
                     };
                     let shown = cells_in(&view, sheet, &pane, &mut resolve);
                     for s in &shown {
+                        if let Some(hatch) = &s.look.hatch {
+                            // The same place on the sheet wherever it is scrolled to.
+                            let origin = (-view.scroll.0, -view.scroll.1);
+                            let a = s.area;
+                            let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
+                            hatch.paint(p.ctx, a, view.height, origin);
+                        }
                         backdrop(p, s, view.zoom);
                     }
                     for s in &shown {

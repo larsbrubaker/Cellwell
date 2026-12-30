@@ -95,7 +95,8 @@ taken out. View > New Window shows another place in the same workbook, and the F
 between windows.
 
 View > Macros runs, renames and deletes macros; Record Macro keeps what is done until it is picked again,
-and Ctrl+Shift with a macro's letter runs it. File > Options holds the engine's preferences.
+and Ctrl+Shift with a macro's letter runs it. Steps... lists what a macro does, to change, reorder or
+turn off, and runs it one step at a time. File > Options holds the engine's preferences.
 
 View > Appearance makes the interface light, dark or the same as the system; the sheet stays white.
 That choice, the files opened lately and the engine's preferences are kept in `settings.json` in the
@@ -106,7 +107,7 @@ many frames and prints their times. `cargo test --release` drives the whole app 
 
 ## Not drawn yet
 
-Hatched fills (shown as a blend), stacked text and right-to-left sheets. Only one table or list on a
+Right-to-left sheets. Only one table or list on a
 sheet can be filtered at a time, which is the engine's limit.
 
 ## What agg-gui lacks for this
@@ -119,6 +120,10 @@ Found while building; the fixes belong in agg-gui.
 - **A complete data grid widget.** agg-gui's `grid` module works out where the cells are (scrolling
   both ways, frozen panes, hidden lines, zoom), and Cellwell uses it. Selecting ranges, scrolling
   while dragging past an edge and merged cells are still written here.
+- **Curves drawn through a scale.** Round shapes made for a zoomed or turned drawing showed corners, and
+  on a 2x screen every curve had half the points it should. Fixed in agg-gui, not yet released.
+- **Space between a grid's lines.** Each row began exactly where the last one ended, so pages could not
+  be shown apart. Fixed in agg-gui, not yet released; the page layout view waits for it.
 - **Smaller scroll bar issues.** `ScrollbarAxis::page_at` checks only the position along the track,
   so a caller that does not also check `pos_in_hover` pages on any click. Offsets are rounded to
   whole pixels.

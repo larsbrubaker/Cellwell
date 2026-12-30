@@ -201,7 +201,8 @@ impl Rig {
     }
 
     pub fn run(&mut self, id: &str, params: serde_json::Value) {
-        self.book.borrow_mut().run(id, params);
+        let done = self.book.borrow_mut().run(id, params);
+        assert!(done.is_some(), "{id}: {:?}", self.book.borrow().message);
         self.frame();
     }
 
@@ -270,6 +271,16 @@ pub fn button(rig: &mut Rig, label: &str) -> Option<Rect> {
         r.width,
         r.height,
     ))
+}
+
+/// Whether a label somewhere says exactly this.
+pub fn says(rig: &mut Rig, text: &str) -> bool {
+    fn search(widget: &dyn Widget, text: &str) -> bool {
+        let said = |p: &(&str, String)| p.0 == "text" && p.1 == text;
+        widget.properties().iter().any(said)
+            || widget.children().iter().any(|c| search(c.as_ref(), text))
+    }
+    search(rig.app.root(), text)
 }
 
 /// Presses at a place in the window, not counted from under the toolbar as [`Rig::click`] does.

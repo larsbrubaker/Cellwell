@@ -21,6 +21,7 @@ use gridcraft_engine::{display, numfmt};
 
 use crate::book::SheetKey;
 use crate::fonts::{FontBook, PX_PER_POINT};
+use crate::hatch::{Hatch, Hatches, parts};
 
 /// Space between a cell's side and its text, at 100% zoom.
 pub const PAD: f64 = 2.5;
@@ -59,6 +60,8 @@ pub type Bar = (f64, Color);
 #[derive(Default)]
 pub struct Look {
     pub fill: Option<Color>,
+    /// A fill of dots or stripes, in place of a plain one.
+    pub hatch: Option<Hatch>,
     /// Left, right, top, bottom.
     pub borders: [Option<(BorderStyle, Color)>; 4],
     pub bar: Option<Bar>,
@@ -73,6 +76,7 @@ pub struct LookCache {
     zoom: f64,
     cells: HashMap<CellRef, Rc<Look>>,
     conditional: CfCache,
+    hatches: Hatches,
 }
 
 impl LookCache {
@@ -111,6 +115,7 @@ impl LookCache {
             size,
             self.zoom,
             &mut self.conditional,
+            &mut self.hatches,
         ));
         self.cells.insert(cell, Rc::clone(&look));
         look
@@ -183,16 +188,20 @@ fn resolve(
     size: (f64, f64),
     zoom: f64,
     cf: &mut CfCache,
+    hatches: &mut Hatches,
 ) -> Look {
     let (style, conditional) = style_of(wb, index, sheet, cell, cf);
     let fill = match style.fill.pattern {
         PatternType::None => None,
         PatternType::Solid => color(style.fill.fg, wb),
-        // Hatched fills are drawn as the blend they read as from a distance.
-        _ => {
-            let fg = color(style.fill.fg, wb).unwrap_or(Color::black());
-            let bg = color(style.fill.bg, wb).unwrap_or(Color::white());
-            Some(bg.lerp(fg, 0.25))
+        _ => None,
+    };
+    let hatch = match style.fill.pattern {
+        PatternType::None | PatternType::Solid => None,
+        pattern => {
+            let ink = color(style.fill.fg, wb).unwrap_or(Color::black());
+            let paper = color(style.fill.bg, wb).unwrap_or(Color::white());
+            Some(hatches.get(pattern, parts(ink), parts(paper)))
         }
     };
     let conditional = conditional.unwrap_or_default();
@@ -206,6 +215,7 @@ fn resolve(
         .map(|(set, i)| (*i, gridcraft_engine::cf::icon_count(set)));
     let icon_room = if icon.is_some() { 15.0 * zoom } else { 0.0 };
     Look {
+        hatch: hatch.filter(|_| conditional.scale_fill.is_none()),
         fill: conditional.scale_fill.map(rgb).or(fill),
         borders: [edge(b.left), edge(b.right), edge(b.top), edge(b.bottom)],
         bar: conditional
@@ -227,7 +237,7 @@ fn text_of(
     fonts: &FontBook,
     cell: CellRef,
     style: &Style,
-    (width, _height): (f64, f64),
+    (width, height): (f64, f64),
     zoom: f64,
     icon_room: f64,
 ) -> Option<CellText> {
@@ -270,16 +280,32 @@ fn text_of(
         (HAlign::General, _) => HAlign::Left,
         (h, _) => h,
     };
-    // 255 asks for stacked letters, which are drawn upright on one line for now.
+    // 255 asks for upright letters one below the other.
+    let stacked = style.align.rotation == 255;
+    let h = match style.align.h {
+        HAlign::General if stacked => HAlign::Center,
+        _ => h,
+    };
     let rotation = match style.align.rotation {
         255 => 0.0,
         degrees => f64::from(degrees),
     };
     let wraps = rotation == 0.0
+        && !stacked
         && (style.align.wrap || style.align.h == HAlign::Justify)
         && display::cell_can_wrap(wb, sheet, cell, &value);
 
-    let lines = if wraps {
+    let lines = if stacked {
+        let letter = |c: char| {
+            let text = c.to_string();
+            let width = measure(&text, size);
+            Line { text, width }
+        };
+        text.chars()
+            .filter(|c| !c.is_control())
+            .map(letter)
+            .collect()
+    } else if wraps {
         wrap(&text, room, |t| measure(t, size))
     } else {
         // With wrapping off a line break takes no space, as in Excel.
@@ -297,8 +323,15 @@ fn text_of(
         vec![Line { text, width: wide }]
     };
     let metrics = measure_text_metrics(&font, "Ag", size);
+    // Letters that do not all fit are read from the first.
+    let v = if stacked && metrics.line_height * lines.len() as f64 > height {
+        VAlign::Top
+    } else {
+        style.align.v
+    };
     Some(CellText {
         overflows: !wraps
+            && !stacked
             && !numeric
             && !matches!(value, Value::Number(_))
             && rotation == 0.0
@@ -309,7 +342,7 @@ fn text_of(
             .or_else(|| color(style.font.color, wb))
             .unwrap_or(Color::black()),
         h,
-        v: style.align.v,
+        v,
         indent,
         pad,
         ascent: metrics.ascent,

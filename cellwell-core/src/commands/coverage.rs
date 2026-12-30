@@ -40,7 +40,14 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("history.list", FOR_PROGRAMS),
     ("pivot.list", FOR_PROGRAMS),
     ("macro.save", FOR_PROGRAMS),
+    (
+        "automate.stopAction",
+        "no action is still running when a menu can be opened",
+    ),
+    ("python.set", NO_PYTHON),
+    ("python.output", NO_PYTHON),
 ];
+const NO_PYTHON: &str = "the engine keeps Python cells but cannot run them";
 const FOR_PROGRAMS: &str = "for programs, not people";
 
 /// The whole report as Markdown.

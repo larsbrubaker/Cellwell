@@ -655,11 +655,3 @@ pub static NEW_STYLE: Form = Form {
     fields: &[field("name", "Name", TEXT)],
     ..PLAIN
 };
-
-pub static ORIENTATION: Form = Form {
-    title: "Orientation",
-    command: "home.orientation",
-    fields: &[field("angle", "Degrees, from -90 to 90", NUMBER)],
-    initial: |_| json!({"angle": 0}),
-    ..PLAIN
-};

@@ -24,7 +24,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Draw | 4 | 4 |
 | PivotTable Analyze | 9 | 9 |
 | PivotTable Design | 5 | 5 |
-| Not in a menu | 87 | 103 |
+| Not in a menu | 89 | 103 |
 
 ## File
 
@@ -110,7 +110,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Wrap Text | `home.wrapText` | menu |
 | Increase Indent | `home.increaseIndent` | menu, Ctrl+Alt+Tab |
 | Decrease Indent | `home.decreaseIndent` | menu, Ctrl+Alt+Shift+Tab |
-| Orientation | `home.orientation` | menu, dialog |
+| Orientation | `home.orientation` | menu, choices |
 | Merge & Center | `home.mergeCenter` | menu |
 | Merge Across | `home.mergeAcross` | menu |
 | Merge Cells | `home.mergeCells` | menu |
@@ -480,7 +480,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Resize Chart Data | `chart.setValuesRange` | Select Data |
 | Run Script | `automate.runScript` | the list of scripts |
 | Delete Script | `automate.deleteScript` | the list of scripts |
-| Stop Action | `automate.stopAction` | **not yet** |
+| Stop Action | `automate.stopAction` | left out: no action is still running when a menu can be opened |
 | Toggle Checkbox | `cell.toggleCheckbox` | Space, or a press on the box |
 | List Macros | `macro.list` | the list of macros |
 | Get Macro | `macro.get` | the list of macros |
@@ -488,8 +488,8 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Delete Macro | `macro.delete` | the list of macros |
 | Rename Macro | `macro.rename` | the list of macros |
 | Run Macro | `macro.run` | the list of macros |
-| Check Macro | `macro.check` | **not yet** |
-| Step Into | `macro.debug` | **not yet** |
+| Check Macro | `macro.check` | the steps of a macro, from Macros |
+| Step Into | `macro.debug` | the steps of a macro, from Macros |
 | Ink Stroke | `draw.stroke` | the pen |
 | Format WordArt | `wordArt.set` | choices |
 | Add to Dictionary | `review.addToDictionary` | the list of misspelled words |
@@ -506,8 +506,8 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Filter Items | `pivot.filter` | dialog |
 | Sort Field | `pivot.sort` | dialog |
 | Show Details | `pivot.showDetails` |  |
-| Set Python Code | `python.set` | **not yet** |
-| Python Output | `python.output` | **not yet** |
+| Set Python Code | `python.set` | left out: the engine keeps Python cells but cannot run them |
+| Python Output | `python.output` | left out: the engine keeps Python cells but cannot run them |
 | Toggle Slicer Value | `slicer.toggle` | pressing its values |
 | Clear Slicer Filter | `slicer.selectAll` | Clear Slicer Filter, which is the same |
 | Clear Slicer Filter | `slicer.clear` |  |

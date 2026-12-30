@@ -68,6 +68,8 @@ pub struct Book {
     pub open_files: Vec<std::path::PathBuf>,
     /// The list to go back to when the open dialog closes.
     pub(crate) under: Option<OpenManager>,
+    /// The macro whose steps are listed.
+    pub(crate) steps_of: Option<String>,
     /// The arrows of traced formulas.
     pub arrows: Vec<crate::trace::Arrow>,
     /// The room the grid has for cells.
@@ -115,6 +117,7 @@ impl Book {
             dialog: None,
             dialog_version: 0,
             under: None,
+            steps_of: None,
             object: None,
             others: Vec::new(),
             border_tool: None,
@@ -477,6 +480,7 @@ impl Book {
         if let Some(list) = self.under.take() {
             return self.show(Dialog::Manager(list));
         }
+        self.stop_stepping();
         self.dialog_version += 1;
         // A dialog can have been open over a cell being typed in.
         agg_gui::focus::request_focus(match self.draft {

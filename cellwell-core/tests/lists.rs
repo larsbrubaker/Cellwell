@@ -6,7 +6,7 @@ use agg_gui::{Key, Modifiers};
 use cellwell_core::Book;
 use cellwell_core::dialogs::Dialog;
 use rig::*;
-use serde_json::json;
+use serde_json::{Value as Json, json};
 
 fn listed(rig: &Rig) -> Vec<[String; 3]> {
     match &rig.book.borrow().dialog {
@@ -104,7 +104,7 @@ fn a_cell_is_watched_from_another_sheet() {
         [["Sheet1!B1", "=A1*2", "8"].map(String::from)]
     );
     press_button(&mut rig, "Close");
-    rig.run("sheet.insert", json!({}));
+    rig.run("home.insertSheet", json!({}));
     pick(&mut rig, "formulas.watchWindow", json!({}));
     press_button(&mut rig, "Go To");
     assert_eq!(rig.selected(), "B1");
@@ -273,4 +273,88 @@ fn tab_goes_round_a_dialogs_fields_and_never_behind_it() {
     rig.type_text("7");
     rig.key(Key::Enter, NONE);
     assert_eq!(rig.text("A1"), "7", "the grid has the keyboard again");
+}
+
+/// A macro of three steps, with its list open.
+fn steps() -> Rig {
+    let mut rig = Rig::new(Book::new());
+    let set = |cell: &str, input: &str| json!({"type": "command", "id": "cell.set", "params": {"cell": cell, "input": input}});
+    let steps = json!([set("A1", "1"), set("A2", "2"), set("A3", "=A1+A2")]);
+    let made = json!({"name": "Sums", "steps": steps, "output": {"onConflict": "overwrite"}});
+    rig.run("macro.save", json!({"macro": made}));
+    pick(&mut rig, "view.macros", json!({}));
+    press_button(&mut rig, "Steps...");
+    rig
+}
+
+fn step_of(rig: &mut Rig, index: usize) -> Json {
+    let mut book = rig.book.borrow_mut();
+    let made = book.run("macro.get", json!({"name": "Sums"}));
+    made.expect("the macro")["steps"][index].clone()
+}
+
+#[test]
+fn a_macros_steps_are_moved_turned_off_changed_and_deleted() {
+    let mut rig = steps();
+    let first = listed(&rig)[0].clone();
+    assert!(
+        first[0].starts_with("1. ") && first[1].contains("cell A1"),
+        "{first:?}"
+    );
+    press_button(&mut rig, "Down");
+    assert_eq!(step_of(&mut rig, 1)["params"]["cell"], "A1");
+    // The step that was moved is still the picked one.
+    press_button(&mut rig, "On or Off");
+    assert_eq!(step_of(&mut rig, 1)["enabled"], false);
+    assert_eq!(listed(&rig)[1][2], "Off");
+    press_button(&mut rig, "Change...");
+    let params = named(&mut rig, "What it is told").expect("a field");
+    press_at(&mut rig, params.x + 5.0, params.y + params.height / 2.0);
+    rig.key(Key::Char('a'), CTRL);
+    rig.type_text(r#"{"cell": "B1", "input": "7"}"#);
+    press_button(&mut rig, "OK");
+    assert_eq!(
+        step_of(&mut rig, 1)["params"],
+        json!({"cell": "B1", "input": "7"})
+    );
+    assert_eq!(listed(&rig).len(), 3, "the list came back");
+    press_button(&mut rig, "Delete");
+    assert_eq!(listed(&rig).len(), 2);
+}
+
+#[test]
+fn a_macro_is_checked_and_run_a_step_at_a_time() {
+    let mut rig = steps();
+    press_button(&mut rig, "Check");
+    let said = "It would run, and change Sheet1!A1:A3.";
+    assert_eq!(rig.text("A1"), "", "checking changes nothing");
+    assert!(says(&mut rig, said), "{said}");
+    press_button(&mut rig, "Run One");
+    if button(&mut rig, "Run").is_some() {
+        press_button(&mut rig, "Run");
+        assert_eq!(listed(&rig)[0][2], "Next");
+        press_button(&mut rig, "Run One");
+    }
+    assert_eq!(
+        (rig.text("A1"), rig.text("A2")),
+        ("1".into(), String::new())
+    );
+    assert_eq!(listed(&rig)[1][2], "Next");
+    // Closing it half way takes it back.
+    press_button(&mut rig, "Close");
+    assert_eq!(rig.text("A1"), "");
+    rig.set("C1", "free to edit again");
+
+    pick(&mut rig, "view.macros", json!({}));
+    press_button(&mut rig, "Steps...");
+    press_button(&mut rig, "Run One");
+    press_button(&mut rig, "Run the Rest");
+    assert_eq!(rig.text("A3"), "3");
+    press_button(&mut rig, "Close");
+    assert_eq!(rig.text("A3"), "3");
+    rig.run("edit.undo", json!({}));
+    assert_eq!(
+        (rig.text("A1"), rig.text("A3")),
+        (String::new(), String::new())
+    );
 }

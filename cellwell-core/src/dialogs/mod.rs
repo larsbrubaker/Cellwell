@@ -8,6 +8,7 @@
 //! - [`search_list`]: what those are made of.
 //! - [`functions`]: Insert Function.
 //! - [`manager`]: the lists of names and of formatting rules.
+//! - `steps`: the steps of a macro.
 //! - [`places`]: the list of what was found.
 
 mod color_field;
@@ -19,6 +20,7 @@ pub mod manager;
 mod places;
 mod popover;
 mod search_list;
+mod steps;
 pub(crate) mod tab;
 
 use std::cell::Cell;

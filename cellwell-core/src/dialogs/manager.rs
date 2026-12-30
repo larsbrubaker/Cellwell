@@ -28,6 +28,8 @@ pub enum Things {
     /// The open workbooks.
     Books,
     Macros,
+    /// The steps of one macro.
+    Steps,
     /// Recorded steps, the engine's older kind of macro.
     Scripts,
     /// Words the spelling dictionary does not have.
@@ -88,6 +90,8 @@ pub struct OpenManager {
     reveal: Rc<Cell<bool>>,
     /// Why the last button did nothing.
     error: Rc<RefCell<String>>,
+    /// What it came to, when that is not a refusal.
+    news: Rc<RefCell<String>>,
 }
 
 impl OpenManager {
@@ -98,6 +102,7 @@ impl OpenManager {
             picked: Rc::default(),
             reveal: Rc::default(),
             error: Rc::default(),
+            news: Rc::default(),
         }
     }
 
@@ -127,7 +132,7 @@ impl OpenManager {
         agg_gui::animation::request_draw();
     }
 
-    fn pick(&self, row: usize) {
+    pub(super) fn pick(&self, row: usize) {
         self.picked.set(row);
         self.reveal.set(true);
         agg_gui::animation::request_layout();
@@ -136,8 +141,15 @@ impl OpenManager {
 
     pub(super) fn say(&self, why: impl Into<String>) {
         *self.error.borrow_mut() = why.into();
+        self.news.borrow_mut().clear();
         agg_gui::animation::request_layout();
         agg_gui::animation::request_draw();
+    }
+
+    /// Says how something went, where refusals are said.
+    pub(super) fn tell(&self, news: impl Into<String>) {
+        self.say("");
+        *self.news.borrow_mut() = news.into();
     }
 
     /// What the engine calls the picked row of a list it keeps.
@@ -622,19 +634,25 @@ pub(super) fn content(
     }
 
     let (error, said) = (Rc::clone(&open.error), Rc::clone(&open.error));
+    let (news, told) = (Rc::clone(&open.news), Rc::clone(&open.news));
     let error_font = Arc::clone(font);
     let error = Rebuilder::new(
         move || {
             use std::hash::{DefaultHasher, Hash, Hasher};
             let mut hash = DefaultHasher::new();
             error.borrow().hash(&mut hash);
+            news.borrow().hash(&mut hash);
             hash.finish()
         },
         move || {
+            let (said, color) = match said.borrow().as_str() {
+                "" => (told.borrow().clone(), TEXT),
+                why => (why.to_string(), ERROR),
+            };
             Box::new(
-                Label::new(said.borrow().clone(), Arc::clone(&error_font))
+                Label::new(said, Arc::clone(&error_font))
                     .with_font_size(TEXT_SIZE)
-                    .with_color(ERROR.now())
+                    .with_color(color.now())
                     .with_wrap(true),
             )
         },
@@ -662,6 +680,14 @@ pub(super) fn content(
     }
     (
         frame(font, title, Box::new(body), buttons),
-        Size::new(620.0, 420.0),
+        // The steps have the most buttons.
+        Size::new(
+            if open.things == Things::Steps {
+                680.0
+            } else {
+                620.0
+            },
+            420.0,
+        ),
     )
 }

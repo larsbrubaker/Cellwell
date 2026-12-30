@@ -1,8 +1,9 @@
 //! The dialogs of the other menus: data, formulas, review, pages, tables.
 
+use gridcraft_engine::model::{CfOperator, ErrorStyle, Validation, ValidationKind};
 use serde_json::{Value as Json, json};
 
-use super::forms::{Field, Form, Kind, PLAIN, field};
+use super::forms::{Field, Form, Kind, PLAIN, field, when};
 use super::forms_home::{CHECK, NUMBER, RANGE, TEXT, absolute, active, selected};
 
 const LIST: Kind = Kind::List;
@@ -104,46 +105,148 @@ pub static VALIDATION: Form = Form {
                 ("Custom", "custom"),
             ]),
         ),
-        field(
-            "operator",
-            "Data",
-            Kind::Choice(&[
-                ("between", "between"),
-                ("not between", "notBetween"),
-                ("equal to", "equal"),
-                ("not equal to", "notEqual"),
-                ("greater than", "greater"),
-                ("less than", "less"),
-                ("greater than or equal to", "greaterOrEqual"),
-                ("less than or equal to", "lessOrEqual"),
-            ]),
+        when(
+            "type",
+            MEASURED,
+            field(
+                "operator",
+                "It has to be",
+                Kind::Choice(&[
+                    ("Between", "between"),
+                    ("Not between", "notBetween"),
+                    ("Equal to", "equal"),
+                    ("Not equal to", "notEqual"),
+                    ("Greater than", "greater"),
+                    ("Less than", "less"),
+                    ("At least", "greaterOrEqual"),
+                    ("At most", "lessOrEqual"),
+                ]),
+            ),
         ),
-        field("formula1", "Minimum, value, list or formula", TEXT),
-        field("formula2", "Maximum", TEXT),
-        field("ignoreBlank", "Ignore blank", CHECK),
-        field("dropdown", "Show the list in the cell", CHECK),
-        field("inputTitle", "Input message title", TEXT),
-        field("inputMessage", "Input message", TEXT),
-        field(
-            "errorStyle",
-            "When it is wrong",
-            Kind::Choice(&[
-                ("Stop", "stop"),
-                ("Warning", "warning"),
-                ("Information", "information"),
-            ]),
+        when("operator", TWO, field("formula1", "This", TEXT)),
+        when("operator", TWO, field("formula2", "And this", TEXT)),
+        when("operator", ONE, field("formula1", "This", TEXT)),
+        when(
+            "type",
+            &["list"],
+            field("formula1", "Of these: Yes, No or =A1:A9", TEXT),
         ),
-        field("errorTitle", "Error title", TEXT),
-        field("errorMessage", "Error message", TEXT),
+        when(
+            "type",
+            &["list"],
+            field("dropdown", "Show the list in the cell", CHECK),
+        ),
+        when(
+            "type",
+            &["custom"],
+            field("formula1", "What this formula finds true", TEXT),
+        ),
+        when(
+            "type",
+            CHECKED,
+            field("ignoreBlank", "Or nothing at all", CHECK),
+        ),
+        when(
+            "type",
+            CHECKED,
+            field(
+                "errorStyle",
+                "Anything else",
+                Kind::Choice(&[
+                    ("Is refused", "stop"),
+                    ("Is asked about", "warning"),
+                    ("Is allowed, with a note", "information"),
+                ]),
+            ),
+        ),
+        when(
+            "type",
+            CHECKED,
+            field("errorTitle", "Title of what it says then", TEXT),
+        ),
+        when(
+            "type",
+            CHECKED,
+            field("errorMessage", "What it says then", TEXT),
+        ),
+        field("inputTitle", "Title of a hint beside the cell", TEXT),
+        field("inputMessage", "The hint", TEXT),
     ],
     initial: |book| {
         let mut params = selected(book);
         params["ignoreBlank"] = json!(true);
         params["dropdown"] = json!(true);
+        let cell = active(book);
+        let rule = book.sheet().and_then(|s| {
+            let covers = |v: &&Validation| v.ranges.iter().any(|r| r.contains(cell));
+            s.validations.iter().find(covers)
+        });
+        if let Some(rule) = rule {
+            // All the cells it is for, so that changing it does not split it.
+            if let ([range], true) = (rule.ranges.as_slice(), book.selection().is_single_cell()) {
+                params["range"] = json!(range.a1());
+            }
+            params["type"] = json!(match rule.kind {
+                ValidationKind::Any => "any",
+                ValidationKind::Whole => "whole",
+                ValidationKind::Decimal => "decimal",
+                ValidationKind::List => "list",
+                ValidationKind::Date => "date",
+                ValidationKind::Time => "time",
+                ValidationKind::TextLength => "textLength",
+                ValidationKind::Custom => "custom",
+            });
+            params["operator"] = json!(match rule.op {
+                CfOperator::Between => "between",
+                CfOperator::NotBetween => "notBetween",
+                CfOperator::Equal => "equal",
+                CfOperator::NotEqual => "notEqual",
+                CfOperator::Greater => "greater",
+                CfOperator::Less => "less",
+                CfOperator::GreaterOrEqual => "greaterOrEqual",
+                CfOperator::LessOrEqual => "lessOrEqual",
+            });
+            params["errorStyle"] = json!(match rule.error_style {
+                ErrorStyle::Stop => "stop",
+                ErrorStyle::Warning => "warning",
+                ErrorStyle::Information => "information",
+            });
+            // A list written out is kept in quotes.
+            let written = rule.f1.strip_prefix('"').and_then(|t| t.strip_suffix('"'));
+            params["formula1"] = json!(written.unwrap_or(&rule.f1));
+            params["formula2"] = json!(rule.f2);
+            params["ignoreBlank"] = json!(rule.allow_blank);
+            params["dropdown"] = json!(rule.in_cell_dropdown);
+            params["inputTitle"] = json!(rule.input_title);
+            params["inputMessage"] = json!(rule.input_message);
+            params["errorTitle"] = json!(rule.error_title);
+            params["errorMessage"] = json!(rule.error_message);
+        }
         params
     },
     ..PLAIN
 };
+
+/// What a cell may hold that is compared with something.
+const MEASURED: &[&str] = &["whole", "decimal", "date", "time", "textLength"];
+const CHECKED: &[&str] = &[
+    "whole",
+    "decimal",
+    "list",
+    "date",
+    "time",
+    "textLength",
+    "custom",
+];
+const TWO: &[&str] = &["between", "notBetween"];
+const ONE: &[&str] = &[
+    "equal",
+    "notEqual",
+    "greater",
+    "less",
+    "greaterOrEqual",
+    "lessOrEqual",
+];
 
 pub static SUBTOTAL: Form = Form {
     title: "Subtotal",

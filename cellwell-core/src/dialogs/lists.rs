@@ -5,6 +5,7 @@
 use gridcraft_engine::model::{ObjKind, ObjRef};
 use serde_json::{Value as Json, json};
 
+use super::Dialog;
 use super::manager::{OpenManager, Style, Things};
 use crate::Book;
 use crate::commands::{Form, Invoke, forms_lists as forms};
@@ -17,14 +18,14 @@ pub struct Entry {
 }
 
 /// What a button does with the picked row; `Null` when the list is empty.
-type Act = fn(&OpenManager, &mut Book, &Json);
+pub(super) type Act = fn(&OpenManager, &mut Book, &Json);
 
 /// A kind of list the engine keeps.
 pub(super) struct Listing {
     pub style: Style,
     /// The command that gives the rows, and what is taken of each.
-    command: &'static str,
-    entry: fn(&Json) -> Entry,
+    pub command: &'static str,
+    pub entry: fn(&Json) -> Entry,
     /// The buttons over the list.
     pub buttons: &'static [(&'static str, Act)],
     /// What a double click or Enter does.
@@ -59,7 +60,7 @@ fn leave(book: &mut Book, key: &Json, id: &str, params: Json) {
     book.queue(Invoke::new(id, params));
 }
 
-fn ask(open: &OpenManager, book: &mut Book, form: &'static Form, mut given: Json) {
+pub(super) fn ask(open: &OpenManager, book: &mut Book, form: &'static Form, mut given: Json) {
     let initial = (form.initial)(book);
     if let (Some(all), Json::Object(more)) = (given.as_object_mut(), initial) {
         for (name, value) in more {
@@ -123,6 +124,12 @@ const MACROS: Listing = Listing {
     },
     buttons: &[
         ("Run", run_macro),
+        ("Steps...", |_, book, key| {
+            if let Some(name) = key.as_str() {
+                book.steps_of = Some(name.to_string());
+                book.show(Dialog::Manager(OpenManager::new(Things::Steps)));
+            }
+        }),
         ("Record...", |_, book, _| {
             book.close_dialog();
             book.queue(Invoke::new("macro.record", json!({})));
@@ -446,6 +453,7 @@ impl Things {
         Some(match self {
             Things::Books => &BOOKS,
             Things::Macros => &MACROS,
+            Things::Steps => &super::steps::STEPS,
             Things::Misspelled => &MISSPELLED,
             Things::Scripts => &SCRIPTS,
             Things::Watches => &WATCHES,
@@ -463,6 +471,9 @@ impl Book {
     pub(crate) fn read_list(&mut self, things: Things) {
         if things == Things::Fields {
             return self.read_pivot_fields();
+        }
+        if things == Things::Steps {
+            return self.read_steps();
         }
         let Some(listing) = things.listing() else {
             return;

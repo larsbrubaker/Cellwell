@@ -37,6 +37,32 @@ pub static RENAME_MACRO: Form = Form {
     ..PLAIN
 };
 
+/// One step of a macro. What it is told is written as the engine keeps it.
+pub static CHANGE_STEP: Form = Form {
+    title: "Change Step",
+    note: "What the step is told is written as JSON, each name and its value.",
+    fields: &[
+        field("step", "", Kind::Given),
+        field("id", "Command", TEXT),
+        field("params", "What it is told", TEXT),
+        field("note", "Note", TEXT),
+        field("breakpoint", "Stop before it when running the rest", CHECK),
+    ],
+    run: Some(|book, params| {
+        let told: Json = serde_json::from_str(params["params"].as_str().unwrap_or("{}"))
+            .map_err(|e| format!("What it is told cannot be read: {e}"))?;
+        book.edit_step(&params["step"], |steps, at| {
+            let step = &mut steps[at];
+            step["id"] = params["id"].clone();
+            step["params"] = told;
+            step["note"] = json!(params["note"].as_str().unwrap_or_default());
+            step["breakpoint"] = json!(params["breakpoint"] == true);
+        })
+        .map(|()| Json::Null)
+    }),
+    ..PLAIN
+};
+
 pub static CHANGE_WORD: Form = Form {
     title: "Change Word",
     command: "review.changeSpelling",
