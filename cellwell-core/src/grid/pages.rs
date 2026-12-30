@@ -6,13 +6,29 @@ use std::sync::Arc;
 use agg_gui::grid::{Area, CellRange};
 use agg_gui::text::measure_advance;
 use agg_gui::{Color, DrawCtx};
-use gridcraft_engine::cmd::print::{PrintOptions, SheetLayout, layouts, page_break_bands};
+use gridcraft_engine::cmd::print::{
+    PrintOptions, SheetLayout, layout_sheet, page_break_bands, print_range,
+};
 use gridcraft_engine::model::{Sheet, SheetViewMode, Workbook};
 
 use super::paint::Painter;
 use crate::book::SheetKey;
 use crate::fonts::FontBook;
 use crate::geometry::{View, block};
+
+/// The most cells whose text is measured again after every edit.
+const MEASURED: usize = 10_000;
+
+/// How a sheet is divided into pages, for the grid, which asks again after every edit.
+///
+/// The engine measures the text of every cell, for what runs out over the last column. On a long
+/// sheet that takes most of a second, so there it is left out: a page that only such text reaches
+/// is not counted on screen. It is still printed, as printing does not come through here.
+pub(super) fn layout_on_screen(wb: &Workbook, index: usize, sheet: &Sheet) -> Option<SheetLayout> {
+    let long = sheet.cells.len() > MEASURED;
+    let range = if long { print_range(sheet) } else { None };
+    layout_sheet(wb, index, &PrintOptions::default(), range)
+}
 
 const AUTOMATIC: Color = Color::from_rgb8(0x8a, 0x93, 0xa3);
 const LINE: Color = Color::from_rgb8(0x1a, 0x73, 0xe8);
@@ -39,7 +55,7 @@ impl Pages {
             return;
         }
         self.key = Some(key);
-        self.parts = layouts(wb, &PrintOptions::default())
+        self.parts = layout_on_screen(wb, key.sheet, sheet)
             .into_iter()
             .map(|layout| {
                 let (rows, cols) = page_break_bands(sheet, &layout);
@@ -210,4 +226,27 @@ fn stroke(p: &mut Painter<'_>, from: (f64, f64), to: (f64, f64), color: Color, w
     ctx.move_to(from.0, height - from.1);
     ctx.line_to(to.0, height - to.1);
     ctx.stroke();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::book::Book;
+
+    #[test]
+    fn a_long_sheet_is_divided_as_the_engine_divides_it() {
+        for rows in [100, 5_000] {
+            let book = Book::large(rows);
+            let wb = book.workbook().expect("a workbook");
+            let sheet = &wb.sheets[0];
+            let quick = layout_on_screen(wb, 0, sheet).expect("a layout");
+            let full = layout_sheet(wb, 0, &PrintOptions::default(), None).expect("a layout");
+            assert_eq!(quick.area, full.area);
+            assert_eq!(quick.pages, full.pages);
+            assert_eq!(quick.row_bands, full.row_bands);
+            assert_eq!(quick.col_bands, full.col_bands);
+            // Both ways through are tried.
+            assert_eq!(sheet.cells.len() > MEASURED, rows == 5_000);
+        }
+    }
 }
