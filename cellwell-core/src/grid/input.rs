@@ -9,6 +9,8 @@ use serde_json::json;
 
 use super::breaks::Break;
 use super::editor::After;
+use super::hand::Grip;
+use super::modes::{Selecting, toggle};
 use super::{Grid, y_down};
 use crate::commands::Invoke;
 use crate::context;
@@ -153,6 +155,16 @@ impl Grid {
                 ..
             } => self.open_menu(*pos),
             Event::MouseUp {
+                button: MouseButton::Right,
+                pos,
+                ..
+            } if self.asks => {
+                if !self.ask_where_dropped(*pos) {
+                    return self.open_menu(*pos);
+                }
+                EventResult::Consumed
+            }
+            Event::MouseUp {
                 button: MouseButton::Left,
                 modifiers,
                 ..
@@ -236,6 +248,7 @@ impl Grid {
     pub(super) fn end_drag(&mut self) {
         self.v_bar.dragging = false;
         self.h_bar.dragging = false;
+        self.asks = false;
         if self.drag.take().is_some() {
             agg_gui::animation::request_draw();
         }
@@ -270,6 +283,14 @@ impl Grid {
             self.menu.open(held.menu(), pos);
             return EventResult::Consumed;
         }
+        if !self.asks
+            && let Some(grip @ (Grip::Fill | Grip::Border)) = self.grip(down)
+        {
+            // Dragged on, it asks what to do; let go here, it is a plain right click.
+            self.take_to_ask(grip, down);
+            return EventResult::Consumed;
+        }
+        self.asks = false;
         let Some(Some(hit)) = self.with_view(|v| v.hit(down)) else {
             return EventResult::Ignored;
         };
@@ -298,24 +319,14 @@ impl Grid {
                     book.select(Selection::at(cell));
                 }
                 // On whole rows or columns, inserting and deleting mean those.
-                let now = book.selection().current();
-                if now.height() == MAX_ROWS && now.width() < MAX_COLS {
-                    context::COLS
-                } else if now.width() == MAX_COLS && now.height() < MAX_ROWS {
-                    context::ROWS
-                } else {
-                    context::CELLS
-                }
+                context::of_cells(book.selection().current())
             }
             _ => return EventResult::Ignored,
         };
         book.message = None;
         drop(book);
         self.end_drag();
-        let mut ids = ids.to_vec();
-        if ids == context::CELLS {
-            ids.extend(context::about_cell(&self.book.borrow()));
-        }
+        let ids = context::with_cell(&self.book.borrow(), ids);
         self.menu.open(&ids, pos);
         EventResult::Consumed
     }
@@ -422,8 +433,10 @@ impl Grid {
         }
         if !picks
             && !mods.shift
-            && !command(mods)
+            && self.book.borrow().selecting == Selecting::Plain
             && let Some(grip) = self.grip(pos)
+            // Ctrl on the border copies the cells.
+            && (!command(mods) || grip == Grip::Border)
         {
             self.take(grip, pos);
             self.book.borrow_mut().message = None;
@@ -432,15 +445,27 @@ impl Grid {
         let Some(hit) = self.with_view(|v| v.hit(pos)) else {
             return EventResult::Ignored;
         };
+        let mods = if picks { mods } else { self.as_selecting(mods) };
         let mut book = self.book.borrow_mut();
         let mut selection = book.selection();
         let anchor = selection.anchor;
+        let adds = command(mods) && !mods.shift;
         // Shift extends from the anchor's line; without it the pressed one is the anchor.
         let from = |anchor: u32, pressed: u32| if mods.shift { anchor } else { pressed };
         match hit {
             Some(GridHit::Corner) => {
                 book.run("selection.set", json!({"range": "A1:XFD1048576"}));
                 self.drag = None;
+            }
+            Some(GridHit::RowHeader(row)) if adds => {
+                let added = toggle(&mut selection, whole_rows(row as u32, row as u32));
+                book.select(selection);
+                self.drag = added.then_some(Drag::Rows { pos });
+            }
+            Some(GridHit::ColHeader(col)) if adds => {
+                let added = toggle(&mut selection, whole_cols(col as u32, col as u32));
+                book.select(selection);
+                self.drag = added.then_some(Drag::Cols { pos });
             }
             Some(GridHit::RowHeader(row)) => {
                 let from = from(anchor.row, row as u32);
@@ -458,9 +483,13 @@ impl Grid {
                 let cell = cell_ref(cell);
                 if mods.shift {
                     selection.extend_to(cell);
-                } else if command(mods) {
-                    selection.ranges.push(RangeRef::cell(cell));
-                    (selection.active, selection.anchor) = (cell, cell);
+                } else if adds {
+                    if !toggle(&mut selection, RangeRef::cell(cell)) {
+                        book.select(selection);
+                        drop(book);
+                        agg_gui::animation::request_draw();
+                        return EventResult::Consumed;
+                    }
                 } else {
                     selection = Selection::at(cell);
                 }

@@ -10,6 +10,7 @@
 //! - [`shortcuts`]: the key each command answers to.
 //! - [`coverage`]: the report of what is reachable and what is not.
 
+pub(crate) mod again;
 pub mod coverage;
 pub mod forms;
 mod forms_analysis;
@@ -76,6 +77,8 @@ pub enum Reach {
     Ask(&'static Form),
     /// Opens the list of the workbook's names, or of the sheet's formatting rules.
     Manage(crate::dialogs::manager::Things),
+    /// Shows the styles as pictures to pick from.
+    Gallery(crate::dialogs::gallery::Styles),
     /// Opens Insert Function on one kind of function; all of them for an empty name.
     Functions(&'static str),
     /// Runs it and shows what it found, under this title.

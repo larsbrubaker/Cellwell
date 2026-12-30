@@ -117,6 +117,20 @@ impl Rig {
         self.frame();
     }
 
+    /// Drags with the right button, passing between the two places.
+    pub fn right_drag(&mut self, from: (f64, f64), to: (f64, f64)) {
+        self.move_to(from.0, from.1);
+        self.app
+            .on_mouse_down(from.0, from.1 + MENU, MouseButton::Right, NONE);
+        self.move_to((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+        self.frame();
+        self.move_to(to.0, to.1);
+        self.frame();
+        self.app
+            .on_mouse_up(to.0, to.1 + MENU, MouseButton::Right, NONE);
+        self.frame();
+    }
+
     pub fn right_click(&mut self, x: f64, y: f64) {
         self.move_to(x, y);
         self.app

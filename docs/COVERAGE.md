@@ -121,7 +121,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Comma Style | `home.comma` | menu |
 | Increase Decimal | `home.increaseDecimal` | menu |
 | Decrease Decimal | `home.decreaseDecimal` | menu |
-| Cell Styles | `home.cellStyle` | menu, choices |
+| Cell Styles | `home.cellStyle` | menu, pictures |
 | Row Height… | `home.rowHeight` | menu, dialog |
 | Column Width… | `home.columnWidth` | menu, dialog |
 | AutoFit Row Height | `home.autofitRowHeight` | menu |
@@ -146,7 +146,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Tab Color | `sheet.tabColor` | menu, choices |
 | Hide Sheet | `sheet.hide` | menu |
 | Unhide Sheet… | `sheet.unhide` | menu, dialog |
-| Format as Table | `home.formatAsTable` | menu, choices |
+| Format as Table | `home.formatAsTable` | menu, pictures |
 | Conditional Formatting | `home.conditionalFormat` | menu, choices |
 | Clear Rules | `home.clearRules` | menu, choices |
 | Manage Rules… | `home.manageRules` | menu |
@@ -190,7 +190,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Header Row | `table.headerRow` | menu |
 | First Column | `table.firstColumn` | menu |
 | Last Column | `table.lastColumn` | menu |
-| Table Styles | `table.style` | menu, choices |
+| Table Styles | `table.style` | menu, pictures |
 | Table Name | `table.rename` | menu, dialog |
 | Convert to Range | `table.convertToRange` | menu |
 | Insert Slicer | `table.insertSlicer` | menu, dialog |
@@ -409,7 +409,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Grand Totals | `pivot.grandTotals` | menu, choices |
 | Subtotals | `pivot.subtotals` | menu, choices |
 | Report Layout | `pivot.reportLayout` | menu, choices |
-| PivotTable Styles | `pivot.style` | menu, choices |
+| PivotTable Styles | `pivot.style` | menu, pictures |
 
 ## Not in a menu
 

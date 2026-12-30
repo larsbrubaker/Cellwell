@@ -7,6 +7,7 @@
 //! - [`popover`]: what those are on.
 //! - [`search_list`]: what those are made of.
 //! - [`functions`]: Insert Function.
+//! - [`gallery`]: the styles, as pictures.
 //! - [`manager`]: the lists of names and of formatting rules.
 //! - `steps`: the steps of a macro.
 //! - [`places`]: the list of what was found.
@@ -15,6 +16,7 @@ mod color_field;
 pub mod filter;
 pub mod form;
 pub mod functions;
+pub mod gallery;
 pub(crate) mod lists;
 pub mod manager;
 mod places;
@@ -36,10 +38,12 @@ use serde_json::Value as Json;
 use crate::book::SharedBook;
 use crate::commands::Invoke;
 use crate::files::{FileAsk, Then};
+use crate::fonts::FontBook;
 
 pub use filter::{OpenFilter, OpenList};
 pub use form::OpenForm;
 pub use functions::OpenFunctions;
+pub use gallery::OpenGallery;
 pub use manager::OpenManager;
 
 const TITLE_SIZE: f64 = 16.0;
@@ -72,6 +76,7 @@ pub enum Dialog {
     Form(OpenForm),
     Functions(OpenFunctions),
     Manager(OpenManager),
+    Gallery(OpenGallery),
     Filter(OpenFilter),
     List(OpenList),
     /// Any colour, for a command that takes one.
@@ -88,19 +93,19 @@ pub struct Layer {
     /// The sheet, while a dialog is open.
     children: Vec<Box<dyn Widget>>,
     book: SharedBook,
-    font: Arc<Font>,
+    fonts: Arc<FontBook>,
     /// The open one is a window beside the grid, not a sheet over the app.
     floats: bool,
     /// The dialog the sheet was built for.
     version: u64,
 }
 
-pub fn layer(book: &SharedBook, font: Arc<Font>) -> Box<dyn Widget> {
+pub fn layer(book: &SharedBook, fonts: Arc<FontBook>) -> Box<dyn Widget> {
     Box::new(Layer {
         bounds: Rect::default(),
         children: Vec::new(),
         book: Rc::clone(book),
-        font,
+        fonts,
         floats: false,
         version: 0,
     })
@@ -135,9 +140,9 @@ impl Widget for Layer {
             self.version = version;
             self.floats = self.book.borrow().floating().is_some();
             self.children = if self.floats {
-                floating(&self.book, &self.font, available)
+                floating(&self.book, &self.fonts.ui(), available)
             } else {
-                sheet(&self.book, &self.font)
+                sheet(&self.book, &self.fonts)
             }
             .into_iter()
             .collect();
@@ -187,7 +192,8 @@ fn floating(book: &SharedBook, font: &Arc<Font>, room: Size) -> Option<Box<dyn W
     ))
 }
 
-fn sheet(book: &SharedBook, font: &Arc<Font>) -> Option<Box<dyn Widget>> {
+fn sheet(book: &SharedBook, fonts: &Arc<FontBook>) -> Option<Box<dyn Widget>> {
+    let font = &fonts.ui();
     let borrowed = book.borrow();
     let hanging = match &borrowed.dialog {
         Some(Dialog::Filter(open)) => Some(filter::filter(book, font, open)),
@@ -207,6 +213,7 @@ fn sheet(book: &SharedBook, font: &Arc<Font>) -> Option<Box<dyn Widget>> {
         Some(Dialog::Form(open)) => form::content(book, font, open),
         Some(Dialog::Manager(open)) => manager::content(book, font, open),
         Some(Dialog::Functions(open)) => functions::content(book, font, open),
+        Some(Dialog::Gallery(open)) => gallery::content(book, fonts, open),
         Some(Dialog::Color { command, from }) => color(book, font, command, *from),
     };
     let cancel = Rc::clone(book);

@@ -214,6 +214,34 @@ pub fn function(name: &str) -> Option<&'static Function> {
         .find(|f| f.name.eq_ignore_ascii_case(name))
 }
 
+/// The names of a function's arguments, for a caret right after its name or its bracket: the text
+/// to put there, and where in it the first one is.
+pub fn arguments_at(text: &str, caret: usize) -> Option<(String, Range<usize>)> {
+    let before = text.get(..caret)?;
+    // Only at the end, or before what closes the call around it.
+    let after = text.get(caret..)?.trim_start();
+    if !(after.is_empty() || after.starts_with([')', ','])) {
+        return None;
+    }
+    let open = before.ends_with('(');
+    let name = before.strip_suffix('(').unwrap_or(before);
+    let start = name
+        .rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_')))
+        .filter(|_| is_formula(text))?;
+    let function = function(&name[start + 1..])?;
+    let params = Params::parse(&function.signature).params;
+    let names: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
+    let bracket = if open { "" } else { "(" };
+    let first = names.first().map_or(0, |n| n.len());
+    let close = if after.starts_with(')') && open {
+        ""
+    } else {
+        ")"
+    };
+    let written = format!("{bracket}{}{close}", names.join(","));
+    Some((written, bracket.len()..bracket.len() + first))
+}
+
 /// What is shown while a function's arguments are typed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hint {
@@ -452,6 +480,21 @@ mod tests {
         let outer = at_end("=IF((1+SUM(A1,B1)").expect("a hint");
         assert!(outer.parts[0].starts_with("IF("), "{outer:?}");
         assert_eq!(at_end("=SUM(A1)"), None);
+    }
+
+    #[test]
+    fn the_names_of_arguments_are_written_out() {
+        let written = |text: &str| {
+            let (new, first) = arguments_at(text, text.len())?;
+            Some(format!("{text}{new} {}", &new[first]))
+        };
+        let sumif = "=SUMIF(range,criteria,sum_range) range";
+        assert_eq!(written("=SUMIF(").as_deref(), Some(sumif));
+        assert_eq!(written("=SUMIF").as_deref(), Some(sumif));
+        assert_eq!(written("=1+PI").as_deref(), Some("=1+PI() "));
+        assert_eq!(written("=1+2"), None);
+        assert_eq!(written("SUMIF("), None, "not a formula");
+        assert_eq!(arguments_at("=ABS()", 5), Some(("number".into(), 0..6)));
     }
 
     #[test]

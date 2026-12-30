@@ -76,7 +76,7 @@ pub fn build_app(book: SharedBook, fonts: Arc<FontBook>) -> App {
             Box::new(root),
             Rc::clone(&book),
         )))
-        .add(dialogs::layer(&book, fonts.ui()));
+        .add(dialogs::layer(&book, Arc::clone(&fonts)));
     agg_gui::focus::request_focus(grid::GRID_FOCUS);
     App::new(Box::new(root))
 }

@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agg_gui::text::measure_advance;
+use agg_gui::widgets::menu::{MenuEntry, MenuItem};
 use agg_gui::{Color, DrawCtx, Event, EventResult, Font, MouseButton, Point, Rect, Size, Widget};
 use gridcraft_engine::display;
 use gridcraft_engine::model::Visibility;
@@ -90,7 +91,8 @@ impl TabStrip {
         let selection = book.selection();
         let recording = book.session.is_recording();
         let stats = book.session.prefs.status_bar;
-        let area = format!("{} {recording} {stats:?}", selection.a1());
+        let selecting = book.selecting.text();
+        let area = format!("{} {recording} {selecting} {stats:?}", selection.a1());
         let key = book.key();
         if let Some((k, a, text)) = &self.sums
             && *k == key
@@ -136,9 +138,27 @@ impl TabStrip {
         } else {
             text
         };
+        let text = if selecting.is_empty() {
+            text
+        } else {
+            format!("{selecting}   {text}")
+        };
         drop(book);
         self.sums = Some((key, area, text.clone()));
         text
+    }
+
+    /// Which sums are shown, each a row that turns it on or off.
+    fn sums_menu(&self) -> Vec<MenuEntry> {
+        let form = &crate::commands::forms_lists::STATUS_BAR;
+        let now = (form.initial)(&self.book.borrow());
+        let row = |field: &crate::commands::Field| {
+            let on = now[field.key].as_bool().unwrap_or(false);
+            let act = Invoke::new(form.command, json!({field.key: !on}));
+            let item = MenuItem::action(field.label, act.to_action());
+            item.checked(on).into()
+        };
+        form.fields.iter().map(row).collect()
     }
 
     /// Where the zoom starts.
@@ -243,10 +263,8 @@ impl TabStrip {
 
     /// The next step of zoom in tens.
     fn zoom_step(&self, up: bool) {
-        let zoom = self.book.borrow().sheet().map_or(100, |s| s.zoom);
-        let zoom = i64::from(zoom);
-        let to = if up { zoom / 10 + 1 } else { (zoom - 1) / 10 };
-        self.run("view.zoom", json!({"percent": (to * 10).clamp(10, 400)}));
+        let mut book = self.book.borrow_mut();
+        book.zoom_step(up);
     }
 
     fn press(&mut self, pos: Point) -> EventResult {
@@ -400,7 +418,12 @@ impl Widget for TabStrip {
                 ..
             } => {
                 self.place();
-                let Some(Part::Tab(sheet)) = self.part(pos.x) else {
+                let part = self.part(pos.x);
+                if part.is_none() {
+                    self.menu.open_with(self.sums_menu(), *pos);
+                    return EventResult::Consumed;
+                }
+                let Some(Part::Tab(sheet)) = part else {
                     return EventResult::Ignored;
                 };
                 agg_gui::focus::request_focus(crate::grid::GRID_FOCUS);

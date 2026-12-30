@@ -67,10 +67,11 @@ was seen working in the real window.
 - [x] **3. Entering formulas.** Formula bar and Name Box, pointing at cells, coloured references,
   completion, argument hints, Insert Function; composed input (Japanese, Chinese) begun on a cell. *Left: composed input
   is tested without a window, and still has to be tried with a real input method.*
-- [ ] **4. Toolbar and formatting.** One toolbar under the menus, in place of a ribbon with tabs: the
+- [x] **4. Toolbar and formatting.** One toolbar under the menus, in place of a ribbon with tabs: the
   menus already reach every command, and a ribbon would take four times the height from the grid.
   *Done: the toolbar, colours, format painter, Paste Special, Find and Replace, dialog fields that
-  pick ranges on the grid, Format Cells, light and dark.* To do: a styles gallery with pictures.
+  pick ranges on the grid, Format Cells, light and dark, and the styles of cells, tables and
+  PivotTables picked from pictures.*
 - [x] **5. Data.** Sort, filters, tables, validation, conditional format rules, names, outline,
   remove duplicates, text to columns. *Done: filter buttons with their list, search and conditions;
   the lists of cells whose values come from one; the outline beside the headers;

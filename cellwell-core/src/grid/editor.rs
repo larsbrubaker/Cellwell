@@ -13,6 +13,7 @@ use agg_gui::widgets::{
     TextArea, TextFieldTheme, TextSuggestion, TextSuggestionController, TextSuggestionList,
 };
 use agg_gui::{Color, Event, EventResult, Font, Key, Modifiers, Rect, Size, TextEditState, Widget};
+use gridcraft_engine::Selection;
 use gridcraft_engine::core::{CellRef, RangeRef};
 use gridcraft_engine::model::{Alignment, VAlign};
 use serde_json::json;
@@ -87,16 +88,29 @@ fn completions(book: &SharedBook, text: &str, caret: usize) -> TextSuggestionLis
 #[derive(Clone, Copy)]
 pub(super) enum After {
     Stay,
-    Move { dr: i64, dc: i64 },
+    Move {
+        dr: i64,
+        dc: i64,
+    },
+    /// An arrow: one cell on, as when nothing is typed.
+    Go {
+        dr: i64,
+        dc: i64,
+    },
 }
 
 impl Grid {
+    pub fn menu_is_open(&self) -> bool {
+        self.menu.is_open()
+    }
+
     pub fn is_editing(&self) -> bool {
         self.edit.is_some()
     }
 
     /// Opens the editor on the active cell, holding `typed` or else the cell's own text.
     pub(super) fn begin_edit(&mut self, typed: Option<&str>) {
+        self.stop_selecting();
         self.reveal_selection();
         let (sheet, cell, original, style) = {
             let mut book = self.book.borrow_mut();
@@ -325,8 +339,14 @@ impl Grid {
             }
             self.close_editor();
         }
-        if let After::Move { dr, dc } = after {
-            self.step(dr, dc);
+        match after {
+            After::Stay => {}
+            After::Move { dr, dc } => self.step(dr, dc),
+            After::Go { dr, dc } => {
+                self.tabs = None;
+                self.step(dr, dc);
+                self.tabs = None;
+            }
         }
         true
     }
@@ -362,7 +382,16 @@ impl Grid {
                     .sheet()
                     .is_some_and(|s| selection.is_one_merged_cell(s));
             if one {
+                // Enter after a run of Tabs starts the next row where the run began.
+                let run = self.tabs.take().filter(|(at, _)| *at == selection.active);
+                let began = run.map_or(selection.active.col, |(_, col)| col);
+                if dr > 0 && began != selection.active.col {
+                    book.select(Selection::at(CellRef::new(selection.active.row, began)));
+                }
                 book.run("selection.move", json!({"dr": dr, "dc": dc}));
+                if dc != 0 {
+                    self.tabs = Some((book.selection().active, began));
+                }
             } else {
                 book.run(
                     "selection.next",
@@ -428,6 +457,10 @@ impl Grid {
             }
             _ => {}
         }
+        let names = matches!(key, Key::Char('a' | 'A')) && mods.shift;
+        if names && mods.ctrl && !mods.alt {
+            return self.write_arguments();
+        }
         if edit.typed_over && !mods.alt && self.pointing() && self.point_key(key, mods) {
             return EventResult::Consumed;
         }
@@ -448,10 +481,10 @@ impl Grid {
                 dr: 0,
                 dc: if mods.shift { -1 } else { 1 },
             },
-            Key::ArrowUp if arrows => After::Move { dr: -1, dc: 0 },
-            Key::ArrowDown if arrows => After::Move { dr: 1, dc: 0 },
-            Key::ArrowLeft if arrows => After::Move { dr: 0, dc: -1 },
-            Key::ArrowRight if arrows => After::Move { dr: 0, dc: 1 },
+            Key::ArrowUp if arrows => After::Go { dr: -1, dc: 0 },
+            Key::ArrowDown if arrows => After::Go { dr: 1, dc: 0 },
+            Key::ArrowLeft if arrows => After::Go { dr: 0, dc: -1 },
+            Key::ArrowRight if arrows => After::Go { dr: 0, dc: 1 },
             Key::Escape => {
                 self.give_up();
                 return EventResult::Consumed;

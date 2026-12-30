@@ -13,6 +13,7 @@ use gridcraft_engine::core::{CellRef, MAX_COLS, RangeRef, Value};
 use gridcraft_engine::model::{BorderStyle, HAlign, Sheet, Underline, VAlign};
 
 use super::hand::HANDLE;
+use super::headings::Headings;
 use super::input::Drag;
 use super::{ACCENT, Grid, HEADER_FONT_SIZE};
 use crate::geometry::{View, block, col_name, pos};
@@ -298,6 +299,7 @@ impl Grid {
     pub(super) fn paint_headers(&mut self, ctx: &mut dyn DrawCtx) {
         let Some(view) = self.view() else { return };
         let ranges = self.book.borrow().selection().ranges;
+        let table = Headings::of(&self.book.borrow(), &view);
         let font = self.fonts.ui();
         let mut p = Painter {
             ctx,
@@ -328,7 +330,11 @@ impl Grid {
                     } else {
                         HEADER_TEXT.now()
                     });
-                    if named {
+                    let headed = named
+                        && table.as_ref().is_some_and(|t| {
+                            t.paint(p, &font, HEADER_FONT_SIZE, col, (left, right, h))
+                        });
+                    if named && !headed {
                         p.text(&name, (left + right - wide) / 2.0, h - 7.0);
                     }
                 }
