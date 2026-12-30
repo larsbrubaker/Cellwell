@@ -2,6 +2,7 @@
 
 mod rig;
 
+use agg_gui::Key;
 use cellwell_core::Book;
 use cellwell_core::dialogs::Dialog;
 use gridcraft_engine::core::RangeRef;
@@ -87,10 +88,11 @@ fn sorting_one_column_asks_about_those_beside_it() {
         assert_eq!(rig.book.borrow().dialog.is_some(), answer.is_some());
         if let Some(answer) = answer {
             if answer == "alone" {
-                let list = named(&mut rig, "What to sort").expect("the choice");
-                let (x, y) = (list.x + 10.0, list.y + list.height / 2.0);
-                press_at(&mut rig, x, y);
-                press_at(&mut rig, x, y + 2.2 * list.height);
+                // By keyboard: to the choice, which opens and takes the next one.
+                rig.key(Key::Tab, NONE);
+                rig.key(Key::Char(' '), NONE);
+                rig.key(Key::ArrowDown, NONE);
+                rig.key(Key::Enter, NONE);
             }
             press_button(&mut rig, "Sort");
             assert!(rig.book.borrow().dialog.is_none());

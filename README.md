@@ -41,6 +41,7 @@ A file can also be dropped on the window.
 | Alt/Option + Down | open the button of a filtered header or a cell with a list |
 | Cmd/Ctrl + O, S, N, W | open, save, new, close |
 | Cmd/Ctrl + C, X, V, Z, Y, A | copy, cut, paste, undo, redo, select all |
+| Cmd/Ctrl + Shift + V | paste only the values |
 | Cmd/Ctrl + B, I, U, 1 | bold, italic, underline, Format Cells |
 | F6 | to the Name Box, and from there with Shift + Tab to the tools; F6 or Escape goes back |
 
@@ -94,6 +95,15 @@ move, delete or align (Page Layout > Arrange) together.
 Print and Print Preview open the pages as a PDF in the system's viewer, to be printed from there. View >
 Page Break Preview shows on the grid where the pages divide.
 
+In a filtered list what is done goes to the rows shown: they are cleared, filled, copied, formatted and
+deleted without the hidden ones between them, and AutoSum adds up only them. What would lose or mix up
+something without showing it asks first: merging cells that hold something, sorting one column of a list,
+splitting text over other cells, saving to a file that cannot hold everything.
+
+A formula typed in a table goes down its whole column, a number typed right above a total is counted in it,
+and web and mail addresses become links, each as a step of its own to undo. An entry below a list looks
+like the list.
+
 A PivotTable sums up a list by its columns. Its field list puts them in rows, columns, values and
 filters, and its own menus appear while the active cell is in it.
 
@@ -139,6 +149,8 @@ Found while building; the fixes belong in agg-gui.
   while dragging past an edge and merged cells are still written here.
 - **Curves drawn through a scale.** Round shapes made for a zoomed or turned drawing showed corners, and
   on a 2x screen every curve had half the points it should. Fixed in agg-gui, not yet released.
+- **Turned text.** Text at an angle had no smoothed edges on the graphics card. Fixed in agg-gui, not yet
+  released.
 - **Space between a grid's lines.** Each row began exactly where the last one ended, so pages could not
   be shown apart. Fixed in agg-gui, not yet released; the page layout view waits for it.
 - **Lines in two directions.** agg-gui draws a line the way its first letter runs, so the digits in a

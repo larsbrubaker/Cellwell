@@ -10,7 +10,42 @@ use gridcraft_engine::{Session, display};
 use serde_json::json;
 
 use crate::Book;
+use crate::extending::follow_format;
 use crate::formula::is_formula;
+
+/// `Dec 15`, `15 December` or `January 2026` with the dash the engine wants between the two.
+fn spaced_date(input: &str, wb: &Workbook) -> Option<String> {
+    let (a, b) = input.trim().split_once(' ')?;
+    let (word, number) = if a.starts_with(|c: char| c.is_ascii_digit()) {
+        (b.trim(), a)
+    } else {
+        (a, b.trim())
+    };
+    if !number.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let word = word.trim_end_matches('.').to_lowercase();
+    let is = |name: &str| name.trim_end_matches('.').to_lowercase() == word;
+    let region = wb.region;
+    let names = [
+        Some(region.months),
+        Some(region.months_abbr),
+        region.months_genitive,
+    ];
+    let month = names
+        .into_iter()
+        .flatten()
+        .find_map(|n| n.iter().position(|n| is(n)))?;
+    let month = crate::region("en-US").months_abbr[month];
+    let dashed = match (number.len(), number == a) {
+        (1 | 2, _) => format!("{number}-{month}"),
+        (4, false) => format!("{month}-{number}"),
+        _ => return None,
+    };
+    // Not the 30th of February.
+    let date = matches!(parse_input(&dashed, wb.date_system).value, Value::Number(_));
+    date.then_some(dashed)
+}
 
 /// A value as a formula writes it. Lines of an array end in semicolons.
 fn literal(value: &Value) -> String {
@@ -107,6 +142,7 @@ impl Book {
                 return None;
             }
             canonical_typed_input(input, wb.date_system, wb.region)
+                .or_else(|| spaced_date(input, wb))
         });
         translated.unwrap_or_else(|| input.to_string())
     }
@@ -122,7 +158,14 @@ impl Book {
                 matches!(parse_input(&input, wb.date_system).value, Value::Number(_))
             });
         if !number {
-            let done = self.run("cell.set", set).is_some();
+            let done = self.together("Enter Cell", "cell.set", |session| {
+                if !input.is_empty() {
+                    follow_format(session, sheet, cell);
+                }
+                session.execute("cell.set", set)
+            });
+            self.message = done.err();
+            let done = self.message.is_none();
             if done && let Some(target) = address(&input) {
                 self.link(sheet, cell, &target);
             }
@@ -139,12 +182,24 @@ impl Book {
                 let _ = session.execute("home.numberFormat", given);
             }
         };
+        let fresh = self
+            .workbook()
+            .and_then(|wb| wb.sheet(sheet))
+            .is_some_and(|s| {
+                let held = s.cell(cell);
+                held.is_none_or(|c| !c.has_content())
+            });
         let calculated = is_formula(&input) && self.is_calculated(sheet, cell);
         let done = self.together("Enter Cell", "cell.set", |session| {
+            follow_format(session, sheet, cell);
             session.execute("cell.set", set)?;
             widen(session);
             Ok(())
         });
+        // A formula may be made from that total, which would then count itself.
+        if done.is_ok() && fresh && !is_formula(&input) {
+            self.extend_totals(sheet, cell);
+        }
         if done.is_ok() && is_formula(&input) {
             self.fill_column(sheet, cell, calculated);
         }

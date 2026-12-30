@@ -27,6 +27,7 @@ pub mod commands;
 mod complete;
 mod context;
 pub mod dialogs;
+mod extending;
 pub mod files;
 mod filtered;
 pub mod fonts;

@@ -12,6 +12,7 @@ use super::{Invoke, reach};
 /// Ctrl elsewhere, `Ctrl` is Ctrl everywhere.
 const MORE: &[(&str, &str, &str)] = &[
     ("Cmd+Shift+Z", "edit.redo", "{}"),
+    ("Cmd+Shift+V", "edit.pasteSpecial", r#"{"what":"values"}"#),
     ("Ctrl+Shift+U", crate::settings::TALL_BAR, "{}"),
     (
         "Ctrl+Shift+~",

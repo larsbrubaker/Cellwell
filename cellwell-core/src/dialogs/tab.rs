@@ -1,7 +1,7 @@
 //! Tab in a dialog. The released agg-gui's modal sheet swallows the key, and its traversal would
 //! walk on behind the sheet; both are fixed in agg-gui, and these go once that is released.
 
-use agg_gui::{DrawCtx, Event, EventResult, Key, Rect, Size, Widget};
+use agg_gui::{DrawCtx, Event, EventResult, Key, Modifiers, Rect, Size, Widget};
 
 use crate::book::SharedBook;
 
@@ -77,6 +77,14 @@ impl Widget for Tabs {
             }
             _ => EventResult::Ignored,
         }
+    }
+    /// When nothing in the sheet has the keyboard yet, as in one without a text field.
+    fn on_unconsumed_key(&mut self, key: &Key, modifiers: Modifiers) -> EventResult {
+        let event = Event::KeyDown {
+            key: key.clone(),
+            modifiers,
+        };
+        self.on_event(&event)
     }
 }
 
