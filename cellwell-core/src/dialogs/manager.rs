@@ -62,7 +62,7 @@ impl Things {
         }
         let (title, headers, first, last) = match self {
             Things::Names => ("Names", ["Name", "Refers to", "In"], 170.0, 90.0),
-            Things::Rules => ("Formatting Rules", ["Rule", "Cells", ""], 270.0, 90.0),
+            Things::Rules => ("Formatting Rules", ["Rule", "Cells", "After it"], 270.0, 90.0),
             Things::Fields => (
                 "PivotTable Fields",
                 ["Field", "Where it is", "Summed up as"],
