@@ -77,8 +77,13 @@ impl Book {
             .session
             .execute("edit.copy", json!({"range": from.a1()}));
         let done = copied.and_then(|_| {
-            let at = json!({"at": to.start.a1()});
-            self.session.execute("edit.paste", at)
+            let mut how = json!({"at": to.start.a1(), "what": "all"});
+            for key in ["what", "link"] {
+                if let Some(value) = params.get(key) {
+                    how[key] = value.clone();
+                }
+            }
+            self.session.execute("edit.pasteSpecial", how)
         });
         self.session.clipboard = kept;
         done

@@ -50,6 +50,8 @@ const MORE: &[(&str, &str, &str)] = &[
     ("Alt+=", "formulas.autoSum", r#"{"function":"SUM"}"#),
     ("Alt+F1", "insert.chart", r#"{"type":"column"}"#),
     ("Alt+Shift+F1", "home.insertSheet", "{}"),
+    ("Shift+F5", "edit.find", "{}"),
+    ("Ctrl+Alt+F9", "formulas.calculateNow", "{}"),
     ("Ctrl+Shift+&", "home.borders", r#"{"preset":"outside"}"#),
     ("Ctrl+Shift+_", "home.borders", r#"{"preset":"none"}"#),
 ];

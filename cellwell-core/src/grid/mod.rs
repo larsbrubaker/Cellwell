@@ -13,6 +13,7 @@ mod breaks;
 pub(crate) mod buttons;
 mod editor;
 mod hand;
+mod headings;
 mod input;
 mod keys;
 pub mod modes;
@@ -77,6 +78,8 @@ pub struct Grid {
     pointer: Point,
     /// The cell under the pointer, when it has a note, a comment or a link.
     hovered: Option<gridcraft_engine::core::CellRef>,
+    /// The drag is with the right button, which asks what to do where it ends.
+    asks: bool,
     edit: Option<editor::Edit>,
     /// The cell a run of Tabs has come to, and the column it began in.
     tabs: Option<(gridcraft_engine::core::CellRef, u32)>,
@@ -115,6 +118,7 @@ impl Grid {
             slicer_rows: std::collections::HashMap::new(),
             pointer: Point::default(),
             hovered: None,
+            asks: false,
             edit: None,
             tabs: None,
         }

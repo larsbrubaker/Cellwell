@@ -718,6 +718,14 @@ impl Book {
         }
     }
 
+    /// Zooms to the next ten percent.
+    pub(crate) fn zoom_step(&mut self, up: bool) {
+        let zoom = i64::from(self.sheet().map_or(100, |s| s.zoom));
+        let to = if up { zoom / 10 + 1 } else { (zoom - 1) / 10 };
+        let percent = (to * 10).clamp(10, 400);
+        self.queue(Invoke::new("view.zoom", json!({"percent": percent})));
+    }
+
     /// The text a cell shows.
     pub fn cell_text(&self, cell: CellRef) -> String {
         match (self.workbook(), self.sheet()) {

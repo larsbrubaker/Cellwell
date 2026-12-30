@@ -15,6 +15,8 @@ use crate::geometry::{View, block};
 pub(super) enum CellButton {
     Filter(CellRef),
     List(CellRef),
+    /// The filter button of a table's header cell, shown in its column's header.
+    Heading(CellRef, Area),
 }
 
 /// Whether the column under a header is filtered.
@@ -71,7 +73,7 @@ fn headers(view: &View<'_>, sheet: &Sheet) -> Vec<CellRef> {
     out
 }
 
-fn draw(p: &mut Painter<'_>, a: Area, on: bool) {
+pub(super) fn draw(p: &mut Painter<'_>, a: Area, on: bool) {
     p.fill(a, if on { ACCENT } else { Color::white() });
     p.frame(
         a,
@@ -170,6 +172,9 @@ impl Grid {
     pub(super) fn button_at(&mut self, pos: Point) -> Option<CellButton> {
         self.sync();
         let view = self.view()?;
+        if let Some((cell, area)) = self.heading_button(&view, pos) {
+            return Some(CellButton::Heading(cell, area));
+        }
         if !view.cells().contains(pos) {
             return None;
         }
@@ -191,10 +196,14 @@ impl Grid {
 
     /// Opens what a button opens, below its cell.
     pub(super) fn press_button(&mut self, button: CellButton) {
-        let (CellButton::Filter(cell) | CellButton::List(cell)) = button;
-        let Some(a) = self.with_view(|v| v.range(block(RangeRef::cell(cell)))) else {
-            return;
+        let (cell, area) = match button {
+            CellButton::Filter(cell) | CellButton::List(cell) => {
+                let area = self.with_view(|v| v.range(block(RangeRef::cell(cell))));
+                (cell, area)
+            }
+            CellButton::Heading(cell, area) => (cell, Some(area)),
         };
+        let Some(a) = area else { return };
         let anchor = Rect::new(
             self.origin.x + a.left,
             self.origin.y + self.bounds.height - a.bottom,
@@ -203,7 +212,7 @@ impl Grid {
         );
         let mut book = self.book.borrow_mut();
         match button {
-            CellButton::Filter(_) => book.open_filter(cell, anchor),
+            CellButton::Filter(_) | CellButton::Heading(..) => book.open_filter(cell, anchor),
             CellButton::List(_) => book.open_list(cell, anchor),
         }
         agg_gui::animation::request_draw();

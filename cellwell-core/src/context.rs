@@ -6,6 +6,8 @@ use agg_gui::widget::current_viewport;
 use agg_gui::widgets::menu::{MenuEntry, MenuResponse, MenuWidth};
 use agg_gui::{DrawCtx, Event, EventResult, Font, Point, PopupMenu};
 
+use gridcraft_engine::core::{MAX_COLS, MAX_ROWS, RangeRef};
+
 use crate::book::{Book, SharedBook};
 use crate::commands::Invoke;
 use crate::menus::row;
@@ -187,6 +189,26 @@ pub(crate) fn entries(book: &Book, ids: &[&'static str]) -> Vec<MenuEntry> {
 }
 
 const TEXT_SIZE: f64 = 13.0;
+
+/// The menu for selected cells: whole rows and columns have their own.
+pub(crate) fn of_cells(now: RangeRef) -> &'static [&'static str] {
+    if now.height() == MAX_ROWS && now.width() < MAX_COLS {
+        COLS
+    } else if now.width() == MAX_COLS && now.height() < MAX_ROWS {
+        ROWS
+    } else {
+        CELLS
+    }
+}
+
+/// A menu's commands, with those that are about what the active cell holds.
+pub(crate) fn with_cell(book: &Book, ids: &[&'static str]) -> Vec<&'static str> {
+    let mut all = ids.to_vec();
+    if ids == CELLS {
+        all.extend(about_cell(book));
+    }
+    all
+}
 
 /// An open menu, held by the widget that was clicked. That widget passes its events here while
 /// the menu is open, and draws it over everything else.

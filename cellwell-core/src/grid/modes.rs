@@ -183,6 +183,10 @@ impl Grid {
             Key::Char('q') if mods.ctrl && !mods.alt && !mods.shift && !mods.meta => {
                 self.menu_at_selection(Some(QUICK));
             }
+            Key::Char('=' | '+' | '-') if cmd && mods.alt => {
+                self.book.borrow_mut().zoom_step(*key != Key::Char('-'));
+                self.run_pending();
+            }
             Key::Char('-') if cmd && !mods.alt && !mods.shift => {
                 self.lines_or_cells(["home.deleteRows", "home.deleteColumns", "home.deleteCells"]);
             }
@@ -270,7 +274,7 @@ impl Grid {
         match ids {
             Some(ids) => self.menu.open(ids, at),
             None => {
-                let ids = context::about_cell(&self.book.borrow());
+                let ids = context::with_cell(&self.book.borrow(), context::of_cells(range));
                 self.menu.open(&ids, at);
             }
         }

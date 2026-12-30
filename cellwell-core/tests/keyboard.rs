@@ -251,6 +251,12 @@ fn quick_analysis_and_the_cell_menu_open_from_the_keyboard() {
     assert!(!rig.grid().menu_is_open());
     rig.key(Key::F(10), SHIFT);
     assert!(rig.grid().menu_is_open());
+    // The first row is Cut, as after a right click.
+    rig.key(Key::ArrowDown, NONE);
+    rig.key(Key::Enter, NONE);
+    rig.frame();
+    let cut = rig.book.borrow().session.clipboard.as_ref().map(|c| c.cut);
+    assert_eq!(cut, Some(true));
 }
 
 #[test]
@@ -278,4 +284,33 @@ fn copying_onto_data_asks_first_and_keeps_the_clipboard() {
     rig.key(Key::Char('z'), CTRL);
     rig.key(Key::Char('z'), CTRL);
     assert_eq!(rig.text("C4"), "4", "one step back");
+}
+
+#[test]
+fn symbols_typed_with_altgr_are_text() {
+    let mut rig = data();
+    let altgr = Modifiers {
+        ctrl: true,
+        alt: true,
+        ..NONE
+    };
+    rig.key(Key::Char('@'), altgr);
+    rig.key(Key::Char('['), altgr);
+    assert_eq!(draft(&rig), "@[");
+}
+
+#[test]
+fn ctrl_alt_plus_and_minus_zoom() {
+    let mut rig = data();
+    let both = Modifiers {
+        ctrl: true,
+        alt: true,
+        ..NONE
+    };
+    let zoom = |rig: &Rig| rig.book.borrow().sheet().unwrap().zoom;
+    rig.key(Key::Char('='), both);
+    assert_eq!(zoom(&rig), 110);
+    rig.key(Key::Char('-'), both);
+    rig.key(Key::Char('-'), both);
+    assert_eq!(zoom(&rig), 90);
 }

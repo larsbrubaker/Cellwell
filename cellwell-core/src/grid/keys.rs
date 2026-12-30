@@ -13,7 +13,12 @@ use crate::commands::shortcuts;
 use crate::geometry::{cell_ref, pos as cell_pos};
 
 impl Grid {
-    pub(super) fn key(&mut self, key: &Key, mods: Modifiers) -> EventResult {
+    pub(super) fn key(&mut self, key: &Key, mut mods: Modifiers) -> EventResult {
+        // Windows reports AltGr, which types the symbols of many keyboards, as Ctrl and Alt.
+        let symbol = |c: char| !c.is_alphanumeric() && !matches!(c, ' ' | '=' | '+' | '-');
+        if matches!(key, Key::Char(c) if symbol(*c)) && mods.ctrl && mods.alt && !mods.meta {
+            (mods.ctrl, mods.alt) = (false, false);
+        }
         if *key == Key::Escape && self.drag.is_some() {
             self.end_drag();
             return EventResult::Consumed;

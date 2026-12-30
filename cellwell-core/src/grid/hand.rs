@@ -3,9 +3,10 @@
 //! is let go; until then only a preview is drawn. Escape gives up.
 
 use agg_gui::grid::{Area, GridHit, LineSizes};
+use agg_gui::widgets::menu::{MenuEntry, MenuItem};
 use agg_gui::{CursorIcon, Modifiers, Point};
 use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
-use serde_json::json;
+use serde_json::{Value as Json, json};
 
 use super::Grid;
 use super::input::Drag;
@@ -208,6 +209,85 @@ impl Grid {
             }),
         };
         agg_gui::animation::request_draw();
+    }
+
+    /// Takes hold with the right button.
+    pub(super) fn take_to_ask(&mut self, grip: Grip, pos: Point) {
+        self.take(grip, pos);
+        self.asks = self.drag.is_some();
+    }
+
+    /// Asks what to do where a drag with the right button ended. Says whether it was one.
+    pub(super) fn ask_where_dropped(&mut self, pos: Point) -> bool {
+        let target = self.drop_range();
+        let drag = self.drag.take();
+        agg_gui::animation::request_draw();
+        let rows = match (drag, target) {
+            (Some(Drag::Fill { source, .. }), Some(target)) if target != source => {
+                self.ways_to_fill(source, target)
+            }
+            (Some(Drag::Move { source, .. }), Some(target)) if target != source => {
+                let to = target.start.a1();
+                let row = |label: &str, more: Json| {
+                    let mut params = json!({"range": source.a1(), "to": to});
+                    if let (Some(params), Some(more)) = (params.as_object_mut(), more.as_object()) {
+                        params.extend(more.clone());
+                    }
+                    MenuItem::action(label, Invoke::new("range.move", params).to_action()).into()
+                };
+                vec![
+                    row("Move Here", json!({})),
+                    row("Copy Here", json!({"copy": true})),
+                    row(
+                        "Copy Here as Values Only",
+                        json!({"copy": true, "what": "values"}),
+                    ),
+                    row(
+                        "Copy Here as Formats Only",
+                        json!({"copy": true, "what": "formats"}),
+                    ),
+                    row("Link Here", json!({"copy": true, "link": true})),
+                ]
+            }
+            _ => return false,
+        };
+        self.asks = false;
+        self.menu.open_with(rows, pos);
+        true
+    }
+
+    /// The ways to fill cells, those for dates only when there is one to go on from.
+    fn ways_to_fill(&self, source: RangeRef, target: RangeRef) -> Vec<MenuEntry> {
+        let row = |label: &str, mode: &str| {
+            let params = json!({"source": source.a1(), "target": target.a1(), "mode": mode});
+            MenuItem::action(label, Invoke::new("edit.autoFill", params).to_action()).into()
+        };
+        let mut rows = vec![
+            row("Copy Cells", "copy"),
+            row("Fill Series", "extend"),
+            row("Fill Formatting Only", "formats"),
+            row("Fill Without Formatting", "values"),
+        ];
+        let book = self.book.borrow();
+        let number = |cell| book.sheet().is_some_and(|s| s.value(cell).is_number());
+        let dates = number(source.start)
+            && book.workbook().zip(book.sheet()).is_some_and(|(wb, s)| {
+                let style = wb.styles.get(s.style_id(source.start));
+                gridcraft_engine::display::number_format(style.num_fmt.as_str()).is_date()
+            });
+        if dates {
+            rows.push(MenuEntry::Separator);
+            rows.push(row("Fill Days", "days"));
+            rows.push(row("Fill Weekdays", "weekdays"));
+            rows.push(row("Fill Months", "months"));
+            rows.push(row("Fill Years", "years"));
+        }
+        if !source.is_single() && number(source.start) && number(source.end) {
+            rows.push(MenuEntry::Separator);
+            rows.push(row("Linear Trend", "linearTrend"));
+            rows.push(row("Growth Trend", "growthTrend"));
+        }
+        rows
     }
 
     /// The cell at a position, or the nearest in view.

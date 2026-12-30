@@ -28,7 +28,7 @@ use crate::geometry::col_name;
 #[derive(Clone)]
 pub struct OpenFilter {
     /// The header cell with the button.
-    header: CellRef,
+    pub header: CellRef,
     /// All of the filtered cells, headers included.
     range: RangeRef,
     name: String,
