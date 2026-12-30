@@ -3,7 +3,7 @@
 
 use gridcraft_engine::calc::recalc::evaluate_expr;
 use gridcraft_engine::core::parse::{canonical_typed_input, parse_input};
-use gridcraft_engine::core::{CellRef, Value, number_to_text};
+use gridcraft_engine::core::{CellError, CellRef, Value, number_to_text};
 use gridcraft_engine::links::{LinkKind, classify};
 use gridcraft_engine::model::{Sheet, Workbook};
 use gridcraft_engine::{Session, display};
@@ -12,6 +12,26 @@ use serde_json::json;
 use crate::Book;
 use crate::extending::follow_format;
 use crate::formula::is_formula;
+
+/// Whether the last digits of a whole number are others once it is entered.
+pub(crate) fn loses_digits(input: &str) -> bool {
+    let digits = input.trim().trim_start_matches(['-', '+', '0']);
+    digits.len() > 15
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && digits.parse::<f64>().is_ok_and(|n| n.to_string() != digits)
+}
+
+/// A long whole number with all its digits, which the engine would round to 15 of them.
+fn all_digits(wb: &Workbook, sheet: &Sheet, cell: CellRef) -> Option<String> {
+    let held = sheet.cell(cell).filter(|c| c.formula.is_none())?;
+    let Value::Number(n) = held.value else {
+        return None;
+    };
+    // Up to here every whole number is held exactly.
+    let long = n.fract() == 0.0 && (1e15..9_007_199_254_740_992.0).contains(&n.abs());
+    let plain = ["General", "0"].contains(&wb.styles.get(sheet.style_id(cell)).num_fmt.as_str());
+    (long && plain).then(|| n.to_string())
+}
 
 /// `Dec 15`, `15 December` or `January 2026` with the dash the engine wants between the two.
 fn spaced_date(input: &str, wb: &Workbook) -> Option<String> {
@@ -204,7 +224,27 @@ impl Book {
             self.fill_column(sheet, cell, calculated);
         }
         self.message = done.err();
-        self.message.is_none()
+        let done = self.message.is_none();
+        if done && is_formula(&input) && self.is_circular(sheet, cell) {
+            let why = "This formula needs its own result, directly or through other cells.";
+            self.message = Some(why.into());
+        } else if done && loses_digits(&input) && self.holds_number(sheet, cell) {
+            let why = "A number keeps about 15 digits, and this one has more. To keep them all, \
+                       type an apostrophe (') before it.";
+            self.message = Some(why.into());
+        }
+        done
+    }
+
+    /// A cell of text keeps digits as they are.
+    fn holds_number(&self, sheet: usize, cell: CellRef) -> bool {
+        let sheet = self.workbook().and_then(|wb| wb.sheet(sheet));
+        sheet.is_some_and(|s| matches!(s.value(cell), Value::Number(_)))
+    }
+
+    fn is_circular(&self, sheet: usize, cell: CellRef) -> bool {
+        let sheet = self.workbook().and_then(|wb| wb.sheet(sheet));
+        sheet.is_some_and(|s| matches!(s.value(cell), Value::Error(CellError::Circ)))
     }
 
     /// Makes a link of the address just entered, as a step of its own: undo leaves the text.
@@ -240,7 +280,8 @@ impl Book {
     pub fn edit_text(&self, cell: CellRef) -> String {
         match (self.workbook(), self.sheet()) {
             (Some(wb), Some(sheet)) if !display::formula_hidden(wb, sheet, cell) => {
-                percent(wb, sheet, cell).unwrap_or_else(|| display::edit_text(wb, sheet, cell))
+                let own = percent(wb, sheet, cell).or_else(|| all_digits(wb, sheet, cell));
+                own.unwrap_or_else(|| display::edit_text(wb, sheet, cell))
             }
             _ => String::new(),
         }

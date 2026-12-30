@@ -70,6 +70,7 @@ fn information_only_tells() {
     rig.type_text("50");
     rig.key(Key::Enter, NONE);
     assert_eq!((rig.text("A1"), rig.selected()), ("50".into(), "A2".into()));
+    assert!(rig.book.borrow().message.is_some(), "and tells");
 }
 
 #[test]

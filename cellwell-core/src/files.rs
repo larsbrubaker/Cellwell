@@ -209,9 +209,11 @@ impl Book {
         // One that was open already is only shown, and not read again.
         if self.doc().is_some_and(|d| !before.contains(&d.uid))
             && let Some(uid) = self.note_file()
-            && secret
         {
-            self.kept.secret.insert(uid);
+            if secret {
+                self.kept.secret.insert(uid);
+            }
+            self.keep_as_written();
         }
         if let Some(uid) = unused
             && self.doc().is_some_and(|d| d.uid != uid)

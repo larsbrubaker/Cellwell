@@ -382,11 +382,11 @@ impl Grid {
     /// Enters what was typed. When the engine refuses it (a formula that does not parse), the
     /// editor stays open with the reason beside it.
     pub(super) fn commit_edit(&mut self, after: After) -> bool {
+        let mut told = None;
         if let Some(edit) = &self.edit {
             let text = edit.entered();
             let changed = text != edit.original;
             let (sheet, cell) = (edit.sheet, edit.cell);
-            let mut told = None;
             if changed {
                 match self.object_to(&text) {
                     Ok(note) => told = note,
@@ -398,9 +398,7 @@ impl Grid {
                 return self.refuse(why);
             }
             self.close_editor();
-            if told.is_some() {
-                self.book.borrow_mut().message = told;
-            }
+            told = told.or(self.book.borrow_mut().message.take());
         }
         match after {
             After::Stay => {}
@@ -411,6 +409,10 @@ impl Grid {
                 self.step(dr, dc);
                 self.tabs = None;
             }
+        }
+        // Moving on takes the message away.
+        if told.is_some() {
+            self.book.borrow_mut().message = told;
         }
         true
     }

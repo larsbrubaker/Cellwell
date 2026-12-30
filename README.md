@@ -100,6 +100,10 @@ deleted without the hidden ones between them, and AutoSum adds up only them. Wha
 something without showing it asks first: merging cells that hold something, sorting one column of a list,
 splitting text over other cells, saving to a file that cannot hold everything.
 
+Codes in a CSV file, such as `00123` or an ID of 20 digits, stay as the file has them: read as numbers they
+would lose their zeros or last digits, and saving would lose them from the file. So does `3-4`, which would
+become a day of this year.
+
 A formula typed in a table goes down its whole column, a number typed right above a total is counted in it,
 and web and mail addresses become links, each as a step of its own to undo. An entry below a list looks
 like the list.
