@@ -262,3 +262,30 @@ pub static OPTIONS: Form = Form {
     }),
     ..PLAIN
 };
+
+pub static OPEN_PASSWORD: Form = Form {
+    title: "Password",
+    ok: "Open",
+    note: "This workbook is protected. Saving it here takes its password away.",
+    fields: &[
+        field("path", "", Kind::Given),
+        field("password", "Password", Kind::Password),
+    ],
+    run: Some(|book, params| book.unlock(params)),
+    ..PLAIN
+};
+
+pub static MODIFY_PASSWORD: Form = Form {
+    title: "Password to Change It",
+    ok: "Open",
+    note: "Its author asks for a password from those who change this workbook. It can be opened \
+           only to read without one.",
+    fields: &[
+        field("path", "", Kind::Given),
+        field("password", "", Kind::Given),
+        field("readOnly", "Only to read", CHECK),
+        field("modifyPassword", "Password", Kind::Password),
+    ],
+    run: Some(|book, params| book.unlock(params)),
+    ..PLAIN
+};

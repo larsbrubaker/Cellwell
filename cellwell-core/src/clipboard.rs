@@ -15,20 +15,57 @@ impl Book {
     pub(crate) fn clipboard_command(&mut self, id: &str, params: &Json) -> bool {
         match id {
             "edit.copy" | "edit.cut" | "edit.copyMarkdown" => {
-                let copied = self.run(id, params.clone());
+                let mut params = params.clone();
+                if id != "edit.copyMarkdown" && !params.is_string() {
+                    if !params.is_object() {
+                        params = json!({});
+                    }
+                    params["html"] = json!(true);
+                }
+                let copied = self.run(id, params);
                 if let Some(text) = copied.as_ref().and_then(|r| r["text"].as_str()) {
-                    agg_gui::clipboard::set_text(text);
+                    match copied.as_ref().and_then(|r| r["html"].as_str()) {
+                        // Other programs get the cells with their looks.
+                        Some(html) => agg_gui::clipboard::set_rich_text(text, html),
+                        None => agg_gui::clipboard::set_text(text),
+                    }
                     self.copied_text = text.to_string();
                 }
             }
             "edit.paste" => {
                 let mut params = params.clone();
-                if let Some(text) = agg_gui::clipboard::get_text() {
+                if !params.is_object() {
+                    params = json!({});
+                }
+                let text = agg_gui::clipboard::get_text().filter(|t| !t.is_empty());
+                if text.is_none() && self.paste_picture() {
+                    return true;
+                }
+                if let Some(text) = text {
+                    if let Some(html) = agg_gui::clipboard::get_html() {
+                        params["html"] = json!(html);
+                    }
                     params["text"] = json!(self.as_pasted(text));
                 }
                 self.run(id, params);
             }
             _ => return false,
+        }
+        true
+    }
+
+    /// Puts a picture another program copied over the cells, selected.
+    fn paste_picture(&mut self) -> bool {
+        let Some(image) = agg_gui::clipboard::get_image_rgba() else {
+            return false;
+        };
+        let (rgba, width, height) = (image.rgba(), image.width(), image.height());
+        let Ok(png) = agg_gui::screenshot::encode_png_rgba(rgba, width, height) else {
+            return false;
+        };
+        let picture = json!({"base64": gridcraft_engine::io::base64_encode(&png)});
+        if let Some(made) = self.run("insert.picture", picture) {
+            self.select_made(&made);
         }
         true
     }

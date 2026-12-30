@@ -11,7 +11,9 @@ use gridcraft_engine::cmd::file::save_losses;
 use serde_json::{Value as Json, json};
 
 use crate::Book;
+use crate::commands::forms_lists as lists;
 use crate::dialogs::Dialog;
+use gridcraft_engine::io;
 
 /// What follows a save.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,26 +71,56 @@ impl Book {
     /// [`message`](Self::message) says why.
     pub fn open(&mut self, path: &Path) -> bool {
         let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        let given = json!({"path": path.to_string_lossy()});
+        match self.open_given(given.clone()) {
+            Ok(()) => true,
+            Err(why) => {
+                if !self.ask_to_unlock(&why, given) {
+                    self.message = Some(why);
+                }
+                false
+            }
+        }
+    }
+
+    /// Asks for the password a file needs, when that is why it did not open.
+    fn ask_to_unlock(&mut self, why: &str, given: Json) -> bool {
+        let form = if why.contains(io::PASSWORD_REQUIRED) {
+            &lists::OPEN_PASSWORD
+        } else if why.contains(io::MODIFY_PASSWORD_REQUIRED) {
+            &lists::MODIFY_PASSWORD
+        } else {
+            return false;
+        };
+        self.show(Dialog::Form(crate::dialogs::OpenForm::new(form, &given)));
+        true
+    }
+
+    /// Opens a file with what a form about its password was given. A file can ask for one to
+    /// open it and then for another to change it.
+    pub(crate) fn unlock(&mut self, params: Json) -> Result<Json, String> {
+        match self.open_given(params.clone()) {
+            Err(why) if !self.ask_to_unlock(&why, params) => Err(why),
+            _ => Ok(Json::Null),
+        }
+    }
+
+    fn open_given(&mut self, params: Json) -> Result<(), String> {
         // A new workbook nobody touched makes way for the file.
         let unused = self
             .doc()
             .filter(|d| d.path.is_none() && !d.is_dirty() && d.undo.is_empty())
             .filter(|d| d.wb.sheets.iter().all(|s| s.used_range().is_none()))
             .map(|d| d.uid);
-        let opened = self
-            .run("file.open", json!({"path": path.to_string_lossy()}))
-            .is_some();
-        if opened
-            && let Some(uid) = unused
+        self.ask("file.open", params)?;
+        if let Some(uid) = unused
             && self.doc().is_some_and(|d| d.uid != uid)
             && let Some(index) = self.session.document_index(uid)
         {
             self.session.close_document(index);
         }
-        if opened {
-            self.note_recent();
-        }
-        opened
+        self.note_recent();
+        Ok(())
     }
 
     /// Carries out the commands about files; `false` for any other.
