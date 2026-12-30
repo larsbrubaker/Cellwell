@@ -121,7 +121,9 @@ many frames and prints their times. `cargo test --release` drives the whole app 
 ## Not drawn yet
 
 Right-to-left sheets. Colour emoji: agg-gui draws letters from their outlines, and those are
-pictures. Only one table or list on a
+pictures. In PDFs, and so in print, letters that are not Western, Chinese or Japanese can come out as
+others (Russian, Greek, Hebrew, Korean, Thai): the engine has no fonts for them yet, and Cellwell says so when it
+happens. Only one table or list on a
 sheet can be filtered at a time, which is the engine's limit.
 
 ## What agg-gui lacks for this

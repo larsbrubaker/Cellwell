@@ -71,6 +71,23 @@ fn printing_makes_a_pdf_for_the_systems_viewer() {
     let _ = files[0].parent().map(std::fs::remove_dir);
 }
 
+#[test]
+fn a_pdf_that_shows_letters_as_others_says_so() {
+    let mut rig = filled();
+    let mut said = |text: &str| {
+        rig.set("B3", text);
+        rig.book.borrow_mut().queue(Invoke::plain("file.print"));
+        rig.frame();
+        for file in std::mem::take(&mut rig.book.borrow_mut().open_files) {
+            let _ = std::fs::remove_file(&file);
+            let _ = file.parent().map(std::fs::remove_dir);
+        }
+        rig.book.borrow_mut().message.take()
+    };
+    assert_eq!(said("Größe, œuvre, 日本語"), None);
+    assert!(said("Русский").is_some_and(|m| m.contains("B3")));
+}
+
 /// Nothing in this workbook is as a new one has it.
 fn set_up() -> Rig {
     let mut rig = filled();

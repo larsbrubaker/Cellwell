@@ -14,8 +14,9 @@ use serde_json::{Value as Json, json};
 use crate::Book;
 use crate::commands::forms_lists as lists;
 use crate::dialogs::Dialog;
+use gridcraft_engine::core::Value;
 use gridcraft_engine::io;
-use gridcraft_engine::model::Workbook;
+use gridcraft_engine::model::{Cell, Workbook};
 
 /// The extensions of the copies kept in case of a crash.
 pub const COPIES: [&str; 2] = ["xlsx", "json"];
@@ -298,6 +299,30 @@ impl Book {
             .is_some()
         {
             self.open_files.push(path);
+            self.warn_of_misprints();
+        }
+    }
+
+    /// Says when the PDF just made shows letters as others. The engine writes what its Western
+    /// faces lack in a Chinese one that the reader is to have, and does not say so.
+    fn warn_of_misprints(&mut self) {
+        let Some(sheet) = self.sheet() else { return };
+        let wrong = |c: char| match c {
+            // Signs, and all letters but the Chinese and Japanese ones and those it has a face
+            // or a warning of its own for.
+            '\u{2190}'..='\u{2bff}' => true,
+            '\u{600}'..='\u{6ff}' | '\u{900}'..='\u{97f}' | '\u{a80}'..='\u{aff}' => false,
+            '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' => false,
+            c => c > '\u{17f}' && c.is_alphabetic(),
+        };
+        let text = |cell: &Cell| matches!(&cell.value, Value::Text(t) if t.chars().any(wrong));
+        let first = sheet.cells.iter().find(|(_, cell)| text(cell));
+        if let Some(at) = first.map(|(at, _)| at) {
+            self.message = Some(format!(
+                "The PDF may show some letters wrongly, as those in {}: it has only Western, \
+                 Chinese and Japanese ones.",
+                at.a1()
+            ));
         }
     }
 
@@ -501,7 +526,10 @@ impl Book {
                 }
             }
             FileAsk::Export { command, .. } => {
-                self.run(&command, json!({"path": text}));
+                let made = self.run(&command, json!({"path": text})).is_some();
+                if made && command == "file.exportPdf" {
+                    self.warn_of_misprints();
+                }
             }
         }
         agg_gui::animation::request_layout();
