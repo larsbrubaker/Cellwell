@@ -248,6 +248,7 @@ impl Grid {
         let others: Vec<ObjRef> = self.book.borrow().objects().into_iter().skip(1).collect();
         if held.side == WHOLE && !others.is_empty() {
             let (dx, dy) = (to.left - held.area.left, to.top - held.area.top);
+            let dx = self.along(dx);
             return self.nudge_all(dx / view.zoom, dy / view.zoom);
         }
         let mut params = held.origin.place(&view, to);
@@ -300,7 +301,7 @@ impl Grid {
         if mods.ctrl || mods.meta || mods.alt {
             return false;
         }
-        self.nudge_all(dx, dy);
+        self.nudge_all(self.along(dx), dy);
         true
     }
 

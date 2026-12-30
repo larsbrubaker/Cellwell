@@ -218,6 +218,7 @@ impl Grid {
         view.scroll = scroll;
         view.zoom = lines.zoom;
         view.scale = scale;
+        view.mirrored = lines.mirrored;
         Some(view)
     }
 
@@ -256,6 +257,28 @@ impl Grid {
     /// Where the grid is scrolled to, in logical pixels.
     pub fn scroll(&self) -> (f64, f64) {
         self.scroll
+    }
+
+    /// Whether the sheet's columns run from right to left.
+    pub(super) fn mirrored(&self) -> bool {
+        self.lines.as_ref().is_some_and(|l| l.2.mirrored)
+    }
+
+    /// A step to the right as one along the columns.
+    pub(super) fn along(&self, dx: f64) -> f64 {
+        if self.mirrored() { -dx } else { dx }
+    }
+
+    /// How far the sheet is scrolled for a place of the horizontal bar, and the other way round:
+    /// on a mirrored sheet the bar starts at its right end.
+    pub(super) fn bar_scroll(&self, offset: f64) -> f64 {
+        match self.view() {
+            Some(view) if view.mirrored => {
+                let room = view.scrolled().width().max(0.0);
+                (self.h_bar.content - room - offset).max(0.0)
+            }
+            _ => offset,
+        }
     }
 
     pub fn scroll_by(&mut self, dx: f64, dy: f64) -> bool {
@@ -317,15 +340,24 @@ impl Grid {
                     ScrollbarOrientation::Vertical,
                     14.0,
                     view.height - area.top,
-                    view.width - 2.0,
+                    // Clear of the names of the rows, wherever those are.
+                    if view.mirrored {
+                        BAR_ROOM - 2.0
+                    } else {
+                        view.width - 2.0
+                    },
                 ),
             ),
             (
                 area.width(),
                 geometry(
                     ScrollbarOrientation::Horizontal,
-                    area.left,
-                    view.width - 14.0,
+                    if view.mirrored { BAR_ROOM } else { area.left },
+                    if view.mirrored {
+                        area.right
+                    } else {
+                        view.width - BAR_ROOM
+                    },
                     2.0,
                 ),
             ),
@@ -341,7 +373,8 @@ impl Grid {
         let Some((w, h)) = self.view().map(|v| bar_extents(&v, used)) else {
             return;
         };
-        (self.h_bar.offset, self.h_bar.content) = (self.scroll.0, w);
+        self.h_bar.content = w;
+        self.h_bar.offset = self.bar_scroll(self.scroll.0);
         (self.v_bar.offset, self.v_bar.content) = (self.scroll.1, h);
     }
 
@@ -383,9 +416,14 @@ impl Grid {
         {
             let area = view.scrolled();
             let (w, h) = (view.width - 14.0, view.height - area.top);
+            let (upright, from) = if view.mirrored {
+                (0.0, 14.0)
+            } else {
+                (w, area.left)
+            };
             let track = crate::strips::STRIP.now();
-            crate::strips::fill(ctx, track, w, 0.0, 14.0, h);
-            crate::strips::fill(ctx, track, area.left, 0.0, w - area.left, 14.0);
+            crate::strips::fill(ctx, track, upright, 0.0, 14.0, h);
+            crate::strips::fill(ctx, track, from, 0.0, area.width() - 14.0, 14.0);
         }
         for bar in bars.into_iter().flatten() {
             paint_prepared_scrollbar(ctx, bar);

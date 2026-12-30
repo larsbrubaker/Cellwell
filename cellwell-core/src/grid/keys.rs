@@ -63,11 +63,13 @@ impl Grid {
             return EventResult::Consumed;
         }
         let cmd = command(mods);
+        // The next column can be on the left.
+        let right = if self.mirrored() { -1 } else { 1 };
         match key {
             Key::ArrowUp => self.go(-1, 0, mods),
             Key::ArrowDown => self.go(1, 0, mods),
-            Key::ArrowLeft => self.go(0, -1, mods),
-            Key::ArrowRight => self.go(0, 1, mods),
+            Key::ArrowLeft => self.go(0, -right, mods),
+            Key::ArrowRight => self.go(0, right, mods),
             Key::PageUp | Key::PageDown if mods.alt => {
                 self.page_across(*key == Key::PageDown, mods);
             }

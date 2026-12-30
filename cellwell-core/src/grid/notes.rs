@@ -111,12 +111,17 @@ impl Grid {
                     }
                     let a = area_of(view, sheet, *cell);
                     let side = (6.5 * view.zoom).clamp(4.0, 12.0).min(a.width());
-                    let (right, top) = (a.right - 1.0, p.height - a.top);
+                    let top = p.height - a.top;
+                    let (corner, along) = if view.mirrored {
+                        (a.left, a.left + side)
+                    } else {
+                        (a.right - 1.0, a.right - 1.0 - side)
+                    };
                     p.ctx.set_fill_color(color(comment));
                     p.ctx.begin_path();
-                    p.ctx.move_to(right - side, top);
-                    p.ctx.line_to(right, top);
-                    p.ctx.line_to(right, top - side);
+                    p.ctx.move_to(along, top);
+                    p.ctx.line_to(corner, top);
+                    p.ctx.line_to(corner, top - side);
                     p.ctx.close_path();
                     p.ctx.fill();
                 }
@@ -254,8 +259,8 @@ impl Grid {
         // Beside the cell; on its left where the right has no room.
         let mut left = cell.right + 10.0;
         let mut from = cell.right;
-        if left + wide > view.width - 16.0 {
-            left = (cell.left - 10.0 - wide).max(view.header_w);
+        if left + wide > view.cells().right - 16.0 {
+            left = (cell.left - 10.0 - wide).max(view.cells().left);
             from = cell.left;
         }
         let mut top = (cell.top - 4.0)
@@ -264,8 +269,8 @@ impl Grid {
         let under = matches!(paper, Paper::Under);
         if under {
             left = (cell.left + 12.0)
-                .min(view.width - 16.0 - wide)
-                .max(view.header_w);
+                .min(view.cells().right - 16.0 - wide)
+                .max(view.cells().left);
             top = cell.bottom + 6.0;
             if top + tall > view.height - 16.0 {
                 top = (cell.top - 6.0 - tall).max(view.header_h);

@@ -37,13 +37,18 @@ pub(crate) fn is_filtered(sheet: Option<&Sheet>, header: CellRef) -> bool {
             .any(|t| t.filter.iter().any(|c| on(t.range, c.0)))
 }
 
-/// Where a cell's button is: in its bottom right corner.
-fn inside(a: Area, zoom: f64) -> Area {
+/// Where a cell's button is: in its bottom right corner, or the left one on a mirrored sheet.
+fn inside(a: Area, zoom: f64, mirrored: bool) -> Area {
     let side = (17.0 * zoom)
         .clamp(8.0, 26.0)
         .min(a.width())
         .min(a.height());
-    let (right, bottom) = (a.right - 2.0, a.bottom - 2.0);
+    let right = if mirrored {
+        a.left + side
+    } else {
+        a.right - 2.0
+    };
+    let bottom = a.bottom - 2.0;
     Area::new(
         right - side + 1.0,
         (bottom - side + 1.0).max(a.top),
@@ -138,7 +143,10 @@ impl Grid {
         let a = view.range(block(range));
         let side = (18.0 * view.zoom).clamp(12.0, 26.0);
         // Outside the cell, unless that is out of the window.
-        let left = if a.right + side + 14.0 < view.width {
+        let left = if view.mirrored {
+            let outside = a.left - side;
+            if outside > 14.0 { outside } else { a.left }
+        } else if a.right + side + 14.0 < view.width {
             a.right
         } else {
             a.right - side
@@ -173,7 +181,11 @@ impl Grid {
 
     pub(super) fn paint_buttons(&self, p: &mut Painter<'_>, view: &View<'_>, sheet: &Sheet) {
         for cell in headers(view, sheet) {
-            let a = inside(view.range(block(RangeRef::cell(cell))), view.zoom);
+            let a = inside(
+                view.range(block(RangeRef::cell(cell))),
+                view.zoom,
+                view.mirrored,
+            );
             let on = is_filtered(Some(sheet), cell);
             let pane = view.panes().into_iter().find(|pane| {
                 pane.rows.contains(&(cell.row as usize)) && pane.cols.contains(&(cell.col as usize))
@@ -238,7 +250,7 @@ impl Grid {
         let cell = crate::geometry::cell_ref(cell);
         let sheet = book.sheet()?;
         let a = view.range(block(RangeRef::cell(cell)));
-        (sheet.has_filter_button(cell) && inside(a, view.zoom).contains(pos))
+        (sheet.has_filter_button(cell) && inside(a, view.zoom, view.mirrored).contains(pos))
             .then_some(CellButton::Filter(cell))
     }
 

@@ -23,22 +23,26 @@ use serde_json::{Value as Json, json};
 use crate::Book;
 use crate::geometry::View;
 
-/// A sheet's own coordinates on screen: where its top left corner would be.
+/// A sheet's own coordinates on screen: where its first corner would be, the top left one, or
+/// the top right one where the columns run from right to left.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Origin {
     x: f64,
     y: f64,
     zoom: f64,
+    mirrored: bool,
 }
 
 impl Origin {
     /// Of one part of the grid: the frozen ones do not scroll.
     pub fn of(view: &View<'_>, pane: &Pane) -> Self {
         let (row, col) = (pane.rows.start, pane.cols.start);
+        let turn = |x: f64| if view.mirrored { -x } else { x };
         Self {
-            x: view.col_span(col).0 - view.cols.start(col) * view.zoom,
+            x: crate::geometry::col_ends(view, col).0 - turn(view.cols.start(col) * view.zoom),
             y: view.row_span(row).0 - view.rows.start(row) * view.zoom,
             zoom: view.zoom,
+            mirrored: view.mirrored,
         }
     }
 
@@ -46,9 +50,13 @@ impl Origin {
     pub fn area(&self, view: &View<'_>, anchor: &Anchor) -> Area {
         let left = view.cols.start(anchor.cell.col as usize) + f64::from(anchor.dx);
         let top = view.rows.start(anchor.cell.row as usize) + f64::from(anchor.dy);
-        let left = (self.x + left * self.zoom).round();
         let top = (self.y + top * self.zoom).round();
         let size = |s: f32| f64::from(s.max(0.0)) * self.zoom;
+        let left = if self.mirrored {
+            (self.x - left * self.zoom).round() - size(anchor.width)
+        } else {
+            (self.x + left * self.zoom).round()
+        };
         Area::new(
             left,
             top,
@@ -57,11 +65,20 @@ impl Origin {
         )
     }
 
+    /// How far along the columns something on screen begins, in the sheet's units.
+    fn begins_at(&self, left: f64, right: f64) -> f64 {
+        if self.mirrored {
+            (self.x - right) / self.zoom
+        } else {
+            (left - self.x) / self.zoom
+        }
+    }
+
     /// The other way: the parameters that put an object at a place on screen.
     fn place(&self, view: &View<'_>, area: Area) -> Json {
         let mut params = place_at(
             view,
-            (area.left - self.x) / self.zoom,
+            self.begins_at(area.left, area.right),
             (area.top - self.y) / self.zoom,
         );
         params["width"] = json!(tenths(area.width() / self.zoom));

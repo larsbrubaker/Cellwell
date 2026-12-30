@@ -9,6 +9,7 @@ use serde_json::json;
 
 use super::Grid;
 use super::input::Drag;
+use crate::geometry::col_ends;
 
 /// How near a line the pointer has to come.
 const NEAR: f64 = 3.0;
@@ -50,7 +51,8 @@ impl Grid {
         let a = view.scrolled();
         let on = |frozen: usize, line: f64, at: f64| frozen > 0 && (line - at).abs() <= NEAR;
         let rows = on(view.frozen_rows, a.top, pos.y);
-        (rows || on(view.frozen_cols, a.left, pos.x)).then_some(Freeze {
+        let side = if view.mirrored { a.right } else { a.left };
+        (rows || on(view.frozen_cols, side, pos.x)).then_some(Freeze {
             rows,
             pos,
             moved: false,
@@ -70,7 +72,8 @@ impl Grid {
             let col = view.nearest_col(at)?;
             (at, col, view.col_span(col))
         };
-        Some(line + usize::from(at > (span.0 + span.1) / 2.0))
+        let past = (at > (span.0 + span.1) / 2.0) != (view.mirrored && !held.rows);
+        Some(line + usize::from(past))
     }
 
     /// Freezes up to where the line was dropped.
@@ -120,15 +123,22 @@ impl Grid {
         };
         // The far edge of the line before it, as the next one can be scrolled out of view.
         let cells = view.cells();
-        let edge = |start: f64, span: &dyn Fn(usize) -> (f64, f64)| match to {
-            0 => start,
-            to => span(to - 1).1.max(start),
-        };
         let a = if held.rows {
-            let y = edge(cells.top, &|row| view.row_span(row));
+            let y = to
+                .checked_sub(1)
+                .map_or(cells.top, |row| view.row_span(row).1);
+            let y = y.max(cells.top);
             Area::new(0.0, y - 1.5, view.width, y + 1.5)
         } else {
-            let x = edge(cells.left, &|col| view.col_span(col));
+            let start = if view.mirrored {
+                cells.right
+            } else {
+                cells.left
+            };
+            let x = to
+                .checked_sub(1)
+                .map_or(start, |col| col_ends(&view, col).1);
+            let x = x.clamp(cells.left, cells.right);
             Area::new(x - 1.5, 0.0, x + 1.5, view.height)
         };
         ctx.set_fill_color(agg_gui::current_visuals().accent);

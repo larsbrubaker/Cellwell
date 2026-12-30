@@ -9,6 +9,7 @@ use serde_json::json;
 
 use super::Grid;
 use super::input::Drag;
+use crate::geometry::col_ends;
 
 /// How near a line the pointer has to come.
 const NEAR: f64 = 4.0;
@@ -58,7 +59,7 @@ impl Grid {
             let found = if rows {
                 near(view.row_span(line as usize).0, pos.y) && (a.left..=a.right).contains(&pos.x)
             } else {
-                near(view.col_span(line as usize).0, pos.x) && (a.top..=a.bottom).contains(&pos.y)
+                near(col_ends(&view, line as usize).0, pos.x) && (a.top..=a.bottom).contains(&pos.y)
             };
             let by_hand = if rows {
                 sheet.print.row_breaks.contains(&line)
@@ -88,7 +89,8 @@ impl Grid {
         } else {
             view.col_span(lines)
         };
-        let line = lines as u32 + u32::from(at > (start + end) / 2.0);
+        let past = (at > (start + end) / 2.0) != (view.mirrored && !held.rows);
+        let line = lines as u32 + u32::from(past);
         self.pages.holds(held.rows, line).then_some(line)
     }
 
@@ -139,7 +141,7 @@ impl Grid {
             let y = view.row_span(line).0;
             Area::new(cells.left, y - 1.5, cells.right, y + 1.5)
         } else {
-            let x = view.col_span(line).0;
+            let x = col_ends(&view, line).0;
             Area::new(x - 1.5, cells.top, x + 1.5, cells.bottom)
         };
         ctx.set_fill_color(MOVING);

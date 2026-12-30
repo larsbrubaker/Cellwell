@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
 use super::Grid;
 use super::input::Drag;
 use crate::commands::Invoke;
-use crate::geometry::{View, block, cell_ref, col_name};
+use crate::geometry::{View, block, cell_ref, col_ends, col_name};
 
 /// How near a header's edge counts as on it.
 const EDGE: f64 = 4.0;
@@ -54,10 +54,25 @@ fn single(selection: &gridcraft_engine::Selection) -> Option<RangeRef> {
 /// Where the fill handle is drawn, when the selection's last cell is in view.
 pub(super) fn handle_at(view: &View<'_>, range: RangeRef) -> Option<Point> {
     let a = view.range(block(range));
-    let corner = Point::new(a.right - 1.0, a.bottom - 1.0);
-    let shown = view.hit(Point::new(corner.x - 0.5, corner.y - 0.5));
+    let (x, inside) = if view.mirrored {
+        (a.left, 0.5)
+    } else {
+        (a.right - 1.0, -0.5)
+    };
+    let corner = Point::new(x, a.bottom - 1.0);
+    let shown = view.hit(Point::new(corner.x + inside, corner.y - 0.5));
     let is_end = |cell| range.contains(cell_ref(cell));
     matches!(shown, Some(GridHit::Cell(cell)) if is_end(cell)).then_some(corner)
+}
+
+/// A column's start and end, counted along the columns: below zero where they run to the left.
+fn along_cols(view: &View<'_>, col: usize) -> (f64, f64) {
+    let (start, end) = col_ends(view, col);
+    if view.mirrored {
+        (-start, -end)
+    } else {
+        (start, end)
+    }
 }
 
 /// The far edge of a line under a header position: its own, or that of the line before it.
@@ -125,8 +140,10 @@ impl Grid {
         let range = single(&self.book.borrow().selection());
         let editing = self.edit.is_some();
         self.with_view(|v| match v.hit(pos)? {
-            GridHit::ColHeader(col) => edge_line(v.cols, col, v.col_span(col), pos.x)
-                .map(|line| Grip::Edge { rows: false, line }),
+            GridHit::ColHeader(col) => edge_line(v.cols, col, along_cols(v, col), {
+                if v.mirrored { -pos.x } else { pos.x }
+            })
+            .map(|line| Grip::Edge { rows: false, line }),
             GridHit::RowHeader(row) => edge_line(v.rows, row, v.row_span(row), pos.y)
                 .map(|line| Grip::Edge { rows: true, line }),
             GridHit::Cell(_) => {
@@ -169,11 +186,11 @@ impl Grid {
                     if rows {
                         v.row_span(line as usize)
                     } else {
-                        v.col_span(line as usize)
+                        along_cols(v, line as usize)
                     }
                 });
                 span.map(|(start, end)| {
-                    let at = if rows { pos.y } else { pos.x };
+                    let at = if rows { pos.y } else { self.along(pos.x) };
                     Drag::Size {
                         rows,
                         line,

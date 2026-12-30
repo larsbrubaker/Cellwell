@@ -16,7 +16,7 @@ use super::headings::Headings;
 use super::input::Drag;
 use super::words::paint_text;
 use super::{ACCENT, Grid, HEADER_FONT_SIZE};
-use crate::geometry::{View, block, col_name, pos};
+use crate::geometry::{View, block, col_name, pos, row_headers};
 use crate::look::Look;
 use crate::objects::paint as objects;
 use crate::strips::Ink;
@@ -251,7 +251,7 @@ impl Grid {
                         if let Some(check) = s.look.check {
                             check.paint(p, s.area, view.zoom);
                         }
-                        borders(p, s);
+                        borders(p, s, view.mirrored);
                     }
                     objects::cell_pictures(p.ctx, &scene, &mut drawn, &pane);
                     objects::sparklines(p.ctx, &scene, &mut drawn, &pane);
@@ -359,13 +359,20 @@ impl Grid {
                 let along = if across { line.bottom } else { line.right };
                 Some((across, along, label))
             }
-            (Some(Drag::Size { rows, end, .. }), Some(label)) => Some((rows, end, label)),
+            (Some(Drag::Size { rows, end, .. }), Some(label)) => {
+                let end = if view.mirrored && !rows {
+                    1.0 - end
+                } else {
+                    end
+                };
+                Some((rows, end, label))
+            }
             _ => None,
         };
         if let Some((rows, end, label)) = line {
             let (at, line) = if rows {
                 let line = Area::new(0.0, end - 1.0, view.width, end);
-                ((view.header_w + 6.0, end + 6.0), line)
+                ((view.cells().left + 6.0, end + 6.0), line)
             } else {
                 let line = Area::new(end - 1.0, 0.0, end, view.height);
                 ((end + 6.0, view.header_h + 6.0), line)
@@ -391,13 +398,16 @@ impl Grid {
             ctx,
             height: view.height,
         };
-        let (w, h) = (view.header_w, view.header_h);
+        let h = view.header_h;
+        // The strip that names the rows, and its side by the cells.
+        let (from, to) = row_headers(&view);
+        let rule = if view.mirrored { from } else { to - 1.0 };
         let named = self.lines.as_ref().is_some_and(|l| l.2.headings);
         p.ctx.set_font(Arc::clone(&font));
         p.ctx.set_font_size(HEADER_FONT_SIZE);
 
         p.fill(Area::new(0.0, 0.0, view.width, h), HEADER.now());
-        p.fill(Area::new(0.0, h, w, view.height), HEADER.now());
+        p.fill(Area::new(from, h, to, view.height), HEADER.now());
         for (cols, left, right) in view.col_bands() {
             p.clipped(Area::new(left, 0.0, right, h), |p| {
                 for (col, left, right) in view.col_spans(cols) {
@@ -427,16 +437,16 @@ impl Grid {
             });
         }
         for (rows, top, bottom) in view.row_bands() {
-            p.clipped(Area::new(0.0, top, w, bottom), |p| {
+            p.clipped(Area::new(from, top, to, bottom), |p| {
                 for (row, top, bottom) in view.row_spans(rows) {
                     let row = row as u32;
                     let on = ranges
                         .iter()
                         .any(|r| r.start.row <= row && row <= r.end.row);
                     if on {
-                        p.fill(Area::new(0.0, top, w, bottom), HEADER_ON.now());
+                        p.fill(Area::new(from, top, to, bottom), HEADER_ON.now());
                     }
-                    p.fill(Area::new(0.0, bottom - 1.0, w, bottom), HEADER_RULE.now());
+                    p.fill(Area::new(from, bottom - 1.0, to, bottom), HEADER_RULE.now());
                     let name = (row + 1).to_string();
                     let wide = measure_advance(&font, &name, HEADER_FONT_SIZE);
                     p.ctx.set_fill_color(if on {
@@ -445,14 +455,22 @@ impl Grid {
                         HEADER_TEXT.now()
                     });
                     if named {
-                        p.text(&name, w - wide - 6.0, (top + bottom) / 2.0 + 4.0);
+                        let x = if view.mirrored {
+                            from + 6.0
+                        } else {
+                            to - wide - 6.0
+                        };
+                        p.text(&name, x, (top + bottom) / 2.0 + 4.0);
                     }
                 }
             });
         }
-        p.fill(Area::new(0.0, 0.0, w, h), HEADER.now());
+        p.fill(Area::new(from, 0.0, to, h), HEADER.now());
         p.fill(Area::new(0.0, h - 1.0, view.width, h), HEADER_RULE.now());
-        p.fill(Area::new(w - 1.0, 0.0, w, view.height), HEADER_RULE.now());
+        p.fill(
+            Area::new(rule, 0.0, rule + 1.0, view.height),
+            HEADER_RULE.now(),
+        );
     }
 }
 
@@ -545,7 +563,7 @@ fn paint_again(p: &mut Painter<'_>, view: &View<'_>, sheet: &Sheet, cells: &[Sho
         }
     }
     for s in cells {
-        borders(p, s);
+        borders(p, s, view.mirrored);
     }
 }
 
@@ -553,7 +571,12 @@ fn backdrop(p: &mut Painter<'_>, s: &Shown, view: &View<'_>) {
     let a = s.area;
     if let Some(hatch) = &s.look.hatch {
         // The same place on the sheet wherever it is scrolled to.
-        let origin = (-view.scroll.0, -view.scroll.1);
+        let across = if view.mirrored {
+            view.scroll.0
+        } else {
+            -view.scroll.0
+        };
+        let origin = (across, -view.scroll.1);
         let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
         hatch.paint(p.ctx, a, view.height, origin);
     }
@@ -567,36 +590,48 @@ fn backdrop(p: &mut Painter<'_>, s: &Shown, view: &View<'_>) {
         return;
     }
     if let Some((part, color)) = s.look.bar {
-        let room = (a.width() - 5.0).max(0.0);
+        let room = (a.width() - 5.0).max(0.0) * part;
+        let left = if view.mirrored {
+            a.right - 3.0 - room
+        } else {
+            a.left + 2.0
+        };
         p.fill(
-            Area::new(
-                a.left + 2.0,
-                a.top + 2.0,
-                a.left + 2.0 + room * part,
-                a.bottom - 3.0,
-            ),
+            Area::new(left, a.top + 2.0, left + room, a.bottom - 3.0),
             color,
         );
     }
     if let Some((set, index, count)) = &s.look.icon {
         let r = 5.0 * view.zoom;
-        let at = (a.left + 3.0 + r, p.height - (a.top + a.bottom) / 2.0);
+        let x = if view.mirrored {
+            a.right - 3.0 - r
+        } else {
+            a.left + 3.0 + r
+        };
+        let at = (x, p.height - (a.top + a.bottom) / 2.0);
         super::icons::paint(p.ctx, (set, *index, *count), at, r);
     }
 }
 
-fn borders(p: &mut Painter<'_>, s: &Shown) {
+fn borders(p: &mut Painter<'_>, s: &Shown, mirrored: bool) {
     let a = s.area;
     if a.is_empty() {
         return;
     }
-    let corners = [(a.top, a.bottom), (a.bottom, a.top)];
+    // A mirrored sheet has its borders turned over with its cells, as the engine prints them.
+    let mut corners = [(a.top, a.bottom), (a.bottom, a.top)];
+    if mirrored {
+        corners.swap(0, 1);
+    }
     for (line, (from, to)) in s.look.diagonals.into_iter().zip(corners) {
         if let Some((style, color)) = line {
             p.diagonal(a, (from, to), style, color);
         }
     }
-    let [left, right, top, bottom] = s.look.borders;
+    let [mut left, mut right, top, bottom] = s.look.borders;
+    if mirrored {
+        std::mem::swap(&mut left, &mut right);
+    }
     for (edge, vertical, at) in [
         (left, true, a.left),
         (right, true, a.right),
@@ -692,9 +727,7 @@ fn freeze_lines(p: &mut Painter<'_>, view: &View<'_>) {
         p.fill(Area::new(0.0, a.top - 1.0, view.width, a.top), FREEZE_LINE);
     }
     if fc > 0 {
-        p.fill(
-            Area::new(a.left - 1.0, 0.0, a.left, view.height),
-            FREEZE_LINE,
-        );
+        let x = if view.mirrored { a.right } else { a.left };
+        p.fill(Area::new(x - 1.0, 0.0, x, view.height), FREEZE_LINE);
     }
 }

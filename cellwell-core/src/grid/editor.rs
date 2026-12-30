@@ -281,8 +281,16 @@ impl Grid {
                     .map(|line| measure_advance(&edit.font, line, edit.size))
                     .fold(0.0, f64::max);
                 // Room for the caret and the next letter.
-                let wide = (area.left + widest + edit.size + 2.0 * PAD).min(cells.right - BAR_ROOM);
-                area.right = area.right.max(wide);
+                let wide = widest + edit.size + 2.0 * PAD;
+                if view.mirrored {
+                    area.left = area
+                        .left
+                        .min((area.right - wide).max(cells.left + BAR_ROOM));
+                } else {
+                    area.right = area
+                        .right
+                        .max((area.left + wide).min(cells.right - BAR_ROOM));
+                }
             }
         }
         area.right = area.right.max(area.left + 24.0);
@@ -628,6 +636,8 @@ impl Grid {
             return EventResult::Consumed;
         }
         let arrows = self.edit.as_ref().is_some_and(|e| e.typed_over) && plain;
+        // The next column can be on the left.
+        let right = if self.mirrored() { -1 } else { 1 };
         let after = match key {
             // The editor's own Enter: a line break.
             Key::Enter if mods.alt => return EventResult::Ignored,
@@ -652,8 +662,8 @@ impl Grid {
             },
             Key::ArrowUp if arrows => After::Go { dr: -1, dc: 0 },
             Key::ArrowDown if arrows => After::Go { dr: 1, dc: 0 },
-            Key::ArrowLeft if arrows => After::Go { dr: 0, dc: -1 },
-            Key::ArrowRight if arrows => After::Go { dr: 0, dc: 1 },
+            Key::ArrowLeft if arrows => After::Go { dr: 0, dc: -right },
+            Key::ArrowRight if arrows => After::Go { dr: 0, dc: right },
             Key::Escape => {
                 self.give_up();
                 return EventResult::Consumed;

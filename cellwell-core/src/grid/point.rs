@@ -211,11 +211,12 @@ impl Grid {
 
     /// The arrow keys, while a reference can go in the formula.
     pub(super) fn point_key(&mut self, key: &Key, mods: Modifiers) -> bool {
+        let right = if self.mirrored() { -1 } else { 1 };
         let (dr, dc) = match key {
             Key::ArrowUp => (-1, 0),
             Key::ArrowDown => (1, 0),
-            Key::ArrowLeft => (0, -1),
-            Key::ArrowRight => (0, 1),
+            Key::ArrowLeft => (0, -right),
+            Key::ArrowRight => (0, right),
             _ => return false,
         };
         let Some(edit) = &self.edit else { return false };

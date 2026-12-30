@@ -189,6 +189,8 @@ pub struct Lines {
     pub paper: Option<Paper>,
     /// Whether there are rulers along them.
     pub ruler: bool,
+    /// Whether the columns run from right to left.
+    pub mirrored: bool,
 }
 
 impl Lines {
@@ -198,6 +200,8 @@ impl Lines {
         self.cols.paginate(&paper.cols);
         // Rows held in place would hang over the pages.
         self.freeze = (0, 0);
+        // Nor do pages run from right to left here yet.
+        self.mirrored = false;
         self.paper = Some(paper);
     }
 
@@ -218,6 +222,7 @@ impl Lines {
             zoom: (f64::from(sheet.zoom) / 100.0).clamp(0.1, 4.0),
             headings: sheet.show_headings,
             outline: Outline::of(sheet),
+            mirrored: sheet.right_to_left,
         }
     }
 
@@ -292,6 +297,27 @@ pub fn bar_extents(view: &View<'_>, used: Option<RangeRef>) -> (f64, f64) {
             max_y,
         ),
     )
+}
+
+/// Where a column starts and ends on screen: its left and its right side, or its right and its
+/// left on a sheet that runs from right to left.
+pub fn col_ends(view: &View<'_>, col: usize) -> (f64, f64) {
+    let (left, right) = view.col_span(col);
+    if view.mirrored {
+        (right, left)
+    } else {
+        (left, right)
+    }
+}
+
+/// The left and right of the strip beside the rows that names them.
+pub fn row_headers(view: &View<'_>) -> (f64, f64) {
+    let cells = view.cells();
+    if view.mirrored {
+        (cells.right, view.width)
+    } else {
+        (0.0, cells.left)
+    }
 }
 
 /// A column's letters: A, Z, AA…

@@ -108,12 +108,17 @@ impl Grid {
                     }
                     let a = view.range(block(RangeRef::cell(cell)));
                     let side = (5.5 * view.zoom).clamp(3.5, 10.0).min(a.width());
-                    let (left, top) = (a.left, p.height - a.top);
+                    let top = p.height - a.top;
+                    let (corner, along) = if view.mirrored {
+                        (a.right - 1.0, a.right - 1.0 - side)
+                    } else {
+                        (a.left, a.left + side)
+                    };
                     p.ctx.set_fill_color(GREEN);
                     p.ctx.begin_path();
-                    p.ctx.move_to(left, top);
-                    p.ctx.line_to(left + side, top);
-                    p.ctx.line_to(left, top - side);
+                    p.ctx.move_to(corner, top);
+                    p.ctx.line_to(along, top);
+                    p.ctx.line_to(corner, top - side);
                     p.ctx.close_path();
                     p.ctx.fill();
                 }

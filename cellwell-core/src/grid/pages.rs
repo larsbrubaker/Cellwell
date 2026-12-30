@@ -9,12 +9,13 @@ use agg_gui::{Color, DrawCtx};
 use gridcraft_engine::cmd::print::{
     PrintOptions, SheetLayout, layout_sheet, page_break_bands, print_range,
 };
+use gridcraft_engine::core::{CellRef, RangeRef};
 use gridcraft_engine::model::{Sheet, SheetViewMode, Workbook};
 
 use super::paint::{Painter, WIDEST, skip_to_window};
 use crate::book::SheetKey;
 use crate::fonts::FontBook;
-use crate::geometry::{View, block};
+use crate::geometry::{View, block, col_ends};
 
 /// The most cells whose text is measured again after every edit.
 const MEASURED: usize = 10_000;
@@ -121,7 +122,7 @@ impl Pages {
                 dashed(p, (clip.left, y), (clip.right, y), AUTOMATIC);
             }
             for (_, last) in &part.cols {
-                let x = view.col_span(*last as usize).1;
+                let x = col_ends(view, *last as usize).1;
                 dashed(p, (x, clip.top), (x, clip.bottom), AUTOMATIC);
             }
         }
@@ -156,12 +157,10 @@ impl Pages {
                 else {
                     continue;
                 };
-                let page = Area::new(
-                    view.col_span(cols.0 as usize).0,
-                    view.row_span(rows.0 as usize).0,
-                    view.col_span(cols.1 as usize).1,
-                    view.row_span(rows.1 as usize).1,
-                );
+                let page = view.range(block(RangeRef::new(
+                    CellRef::new(rows.0, cols.0),
+                    CellRef::new(rows.1, cols.1),
+                )));
                 let hidden = page.bottom < cells.top
                     || page.top > cells.bottom
                     || page.right < cells.left
@@ -176,7 +175,7 @@ impl Pages {
                 page_line(p, (a.left, y), (a.right, y), by_hand);
             }
             for (first, _) in layout.col_bands.iter().skip(1) {
-                let x = view.col_span(*first as usize).0;
+                let x = col_ends(view, *first as usize).0;
                 let by_hand = sheet.print.col_breaks.contains(first);
                 page_line(p, (x, a.top), (x, a.bottom), by_hand);
             }

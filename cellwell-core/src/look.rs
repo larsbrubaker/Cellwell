@@ -295,6 +295,14 @@ fn text_of(
         (HAlign::General, _) => HAlign::Left,
         (h, _) => h,
     };
+    // Where the columns run from right to left, so does what has no side of its own; Left and
+    // Right stay the sides they name.
+    let h = match (h, style.align.h) {
+        (h, _) if !sheet.right_to_left => h,
+        (HAlign::Right, HAlign::General) => HAlign::Left,
+        (HAlign::Left, HAlign::General) | (HAlign::Fill | HAlign::Justify, _) => HAlign::Right,
+        (h, _) => h,
+    };
     // 255 asks for upright letters one below the other.
     let stacked = style.align.rotation == 255;
     let h = match style.align.h {

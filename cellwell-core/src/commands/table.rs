@@ -384,6 +384,7 @@ pub fn reach(id: &str) -> Option<Reach> {
         | "view.gridlines"
         | "view.headings"
         | "view.ruler"
+        | "view.rightToLeft"
         | "view.showOutlineSymbols"
         | "view.zoomToSelection"
         | "view.showZeros"

@@ -8,7 +8,7 @@ use gridcraft_engine::core::{CellRef, MAX_COLS};
 use gridcraft_engine::model::{HAlign, Sheet, Underline, VAlign};
 
 use super::paint::{Painter, REACH, Shown, is_blank};
-use crate::geometry::View;
+use crate::geometry::{View, col_ends};
 use crate::look::CellText;
 
 pub(super) fn paint_text(
@@ -44,15 +44,24 @@ pub(super) fn paint_text(
             })
             .last();
         if let Some(col) = wb_run {
-            home.right = view.col_span(col as usize).1;
+            let end = col_ends(view, col as usize).1;
+            if view.mirrored {
+                home.left = end;
+            } else {
+                home.right = end;
+            }
         }
     }
+    // The icon is on the side the columns start at.
+    let (left, right) = if view.mirrored {
+        (home.left, home.right - icon_room)
+    } else {
+        (home.left + icon_room, home.right)
+    };
     let left_of = |width: f64| match text.h {
-        HAlign::Center | HAlign::CenterAcross | HAlign::Distributed => {
-            (home.left + icon_room + home.right - width) / 2.0
-        }
-        HAlign::Right => home.right - text.pad - text.indent - width,
-        _ => home.left + icon_room + text.pad + text.indent,
+        HAlign::Center | HAlign::CenterAcross | HAlign::Distributed => (left + right - width) / 2.0,
+        HAlign::Right => right - text.pad - text.indent - width,
+        _ => left + text.pad + text.indent,
     };
 
     // Long text runs on over blank cells of its own pane, as far as it needs.
@@ -65,28 +74,35 @@ pub(super) fn paint_text(
         } else {
             MAX_COLS
         };
+        // Whether the clip has yet to reach a side of the text and of the pane.
+        let lacks = |clip: &Area, right: bool| {
+            if right {
+                clip.right < to && clip.right < pane.clip.right
+            } else {
+                clip.left > from && clip.left > pane.clip.left
+            }
+        };
+        let grow = |clip: &mut Area, right: bool, col: u32| {
+            let (left, end) = view.col_span(col as usize);
+            if right {
+                clip.right = end;
+            } else {
+                clip.left = left;
+            }
+        };
+        let onward = !view.mirrored;
         let mut col = s.cell.col + 1;
         // Not onto the next page.
         let together = |col: u32| view.cols.space_before(col as usize) == 0.0;
-        while clip.right < to
-            && clip.right < pane.clip.right
-            && col < end
-            && free(col)
-            && together(col)
-        {
-            clip.right = view.col_span(col as usize).1;
+        while lacks(&clip, onward) && col < end && free(col) && together(col) {
+            grow(&mut clip, onward, col);
             col += 1;
         }
         let start = if s.cell.col < frozen { 0 } else { frozen };
         let mut col = s.cell.col;
-        while clip.left > from
-            && clip.left > pane.clip.left
-            && col > start
-            && free(col - 1)
-            && together(col)
-        {
+        while lacks(&clip, !onward) && col > start && free(col - 1) && together(col) {
             col -= 1;
-            clip.left = view.col_span(col as usize).0;
+            grow(&mut clip, !onward, col);
         }
         // The gridlines it crosses would strike through it.
         for (from, to) in [(clip.left, cell.left), (cell.right - 1.0, clip.right - 1.0)] {

@@ -151,11 +151,16 @@ impl Grid {
             return;
         };
         let origin = Origin::of(&view, pane);
+        // The stroke keeps its shape, and lies as far along the columns as it was drawn.
+        let xs = || points.iter().map(|p| p.x);
+        let left = xs().fold(f64::INFINITY, f64::min);
+        let right = xs().fold(f64::NEG_INFINITY, f64::max);
+        let start = origin.begins_at(left, right);
         let points: Vec<Json> = points
             .iter()
             .map(|p| {
                 json!([
-                    (p.x - origin.x) / origin.zoom,
+                    start + (p.x - left) / origin.zoom,
                     (p.y - origin.y) / origin.zoom
                 ])
             })

@@ -50,7 +50,8 @@ pub(super) enum Drag {
     Freeze(Freeze),
     /// A corner of the cells a chart is drawn from.
     Source(Source),
-    /// A row's or column's far edge: from `start` to `end`, once it has `moved`.
+    /// A row's or column's far edge: from `start` to `end`, once it has `moved`. Counted along
+    /// the lines, so down from zero where the columns run from right to left.
     Size {
         rows: bool,
         line: u32,
@@ -152,7 +153,7 @@ impl Grid {
                     return EventResult::Consumed;
                 }
                 let step = agg_gui::wheel::PIXELS_PER_NOTCH;
-                self.scroll_by(-dx * step, -dy * step);
+                self.scroll_by(self.along(-dx * step), -dy * step);
                 EventResult::Consumed
             }
             Event::MouseDown {
@@ -375,7 +376,7 @@ impl Grid {
                 || (self.h_bar.pos_in_hover(pos, style, h) && self.h_bar.page_at(pos, vw, style, h))
             {
                 self.drag = self.h_bar.dragging.then_some(Drag::HBar);
-                self.set_scroll((self.h_bar.offset, self.scroll.1));
+                self.set_scroll((self.bar_scroll(self.h_bar.offset), self.scroll.1));
                 return EventResult::Consumed;
             }
         }
@@ -576,6 +577,7 @@ impl Grid {
         let bars = self.bars();
         let down = y_down(pos, self.bounds.height);
         self.pointer = down;
+        let mirrored = self.mirrored();
         match (&mut self.drag, bars) {
             (Some(Drag::VBar), Some([(vh, v), _])) => {
                 self.v_bar.drag_to(pos, vh, style, v);
@@ -583,7 +585,7 @@ impl Grid {
             }
             (Some(Drag::HBar), Some([_, (vw, h)])) => {
                 self.h_bar.drag_to(pos, vw, style, h);
-                self.set_scroll((self.h_bar.offset, self.scroll.1));
+                self.set_scroll((self.bar_scroll(self.h_bar.offset), self.scroll.1));
             }
             (Some(Drag::Cells { pos } | Drag::Rows { pos } | Drag::Cols { pos }), _) => {
                 *pos = down;
@@ -638,7 +640,8 @@ impl Grid {
                 }),
                 _,
             ) => {
-                let to = (if *rows { down.y } else { down.x } + *grab).max(*start);
+                let across = if mirrored { -down.x } else { down.x };
+                let to = (if *rows { down.y } else { across } + *grab).max(*start);
                 *moved |= (to - *end).abs() >= 1.0;
                 if *moved {
                     *end = to;
@@ -778,6 +781,7 @@ impl Grid {
         } else {
             dy
         };
+        let dx = self.along(dx);
         if (dx, dy) != (0.0, 0.0) && self.scroll_by(dx, dy) {
             self.drag_selection();
             agg_gui::animation::request_draw();

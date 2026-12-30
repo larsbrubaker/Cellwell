@@ -2,7 +2,7 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**288 of the 295 commands that have a place in the menus can be reached in Cellwell (97%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**289 of the 295 commands that have a place in the menus can be reached in Cellwell (97%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Data | 30 | 30 |
 | Formulas | 28 | 28 |
 | View | 22 | 23 |
-| Page Layout | 19 | 22 |
+| Page Layout | 20 | 22 |
 | Format | 3 | 3 |
 | Table Design | 3 | 3 |
 | Automate | 3 | 4 |
@@ -330,7 +330,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 
 | Command | Id | How |
 | --- | --- | --- |
-| Sheet Right-to-Left | `view.rightToLeft` | **not yet** |
+| Sheet Right-to-Left | `view.rightToLeft` | menu |
 | Orientation | `pageLayout.orientation` | menu, choices |
 | Size | `pageLayout.size` | menu, choices |
 | Margins | `pageLayout.margins` | menu, choices |

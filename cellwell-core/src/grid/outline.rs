@@ -72,9 +72,19 @@ fn turned(rows: bool, along: (f64, f64), across: (f64, f64)) -> Area {
     }
 }
 
-fn button(rows: bool, along: f64, level: u8) -> Area {
+fn button(view: &View<'_>, rows: bool, along: f64, level: u8) -> Area {
     let mid = across(level);
-    turned(rows, (along - HALF, along + HALF), (mid - HALF, mid + HALF))
+    let area = turned(rows, (along - HALF, along + HALF), (mid - HALF, mid + HALF));
+    outward(view, rows, area)
+}
+
+/// The gutter of the rows is at the outer side of their names, which can be the right one.
+fn outward(view: &View<'_>, rows: bool, a: Area) -> Area {
+    if rows && view.mirrored {
+        Area::new(view.width - a.right, a.top, view.width - a.left, a.bottom)
+    } else {
+        a
+    }
 }
 
 /// The middle of the button of a group, along the gutter; `None` when its summary line is hidden
@@ -118,14 +128,16 @@ impl Grid {
                 continue;
             }
             let length = if rows { view.height } else { view.width };
-            p.fill(turned(rows, (0.0, length), (0.0, wide)), STRIP.now());
-            p.fill(turned(rows, (0.0, length), (wide - 1.0, wide)), RULE.now());
+            let strip =
+                |from: (f64, f64), to: (f64, f64)| outward(&view, rows, turned(rows, from, to));
+            p.fill(strip((0.0, length), (0.0, wide)), STRIP.now());
+            p.fill(strip((0.0, length), (wide - 1.0, wide)), RULE.now());
             for (lines, from, to) in bands(&view, rows) {
-                p.clipped(turned(rows, (from, to), (0.0, wide)), |p| {
+                p.clipped(strip((from, to), (0.0, wide)), |p| {
                     for group in &outline.side(rows).0 {
                         bracket(p, &view, rows, group, &lines);
                         if let Some(at) = handle(&view, rows, group) {
-                            sign(p, button(rows, at, group.level), group.collapsed);
+                            sign(p, button(&view, rows, at, group.level), group.collapsed);
                         }
                     }
                 });
@@ -134,7 +146,7 @@ impl Grid {
             p.ctx.set_font(std::sync::Arc::clone(&font));
             p.ctx.set_font_size(10.0);
             for level in 1..=outline.side(rows).1 + 1 {
-                let a = button(rows, self.levels_at(&view, rows), level);
+                let a = button(&view, rows, self.levels_at(&view, rows), level);
                 p.fill(a, FIELD.now());
                 p.frame(a, 1.0, DIM.now());
                 let name = level.to_string();
@@ -150,7 +162,12 @@ impl Grid {
         if rows {
             view.header_h - HEADER_H / 2.0
         } else {
-            view.header_w - 14.0
+            let along = view.header_w - 14.0;
+            if view.mirrored {
+                view.width - along
+            } else {
+                along
+            }
         }
     }
 
@@ -158,7 +175,12 @@ impl Grid {
     pub(super) fn outline_press(&mut self, pos: Point) -> Option<Option<Invoke>> {
         self.sync();
         let (view, outline) = (self.view()?, self.outline()?);
-        let rows = if pos.x < outline.gutter(true) {
+        let outer = if view.mirrored {
+            view.width - pos.x
+        } else {
+            pos.x
+        };
+        let rows = if outer < outline.gutter(true) {
             true
         } else if pos.y < outline.gutter(false) {
             false
@@ -167,7 +189,7 @@ impl Grid {
         };
         // A little more than the button, for an easier target.
         let hit = |along: f64, level: u8| {
-            let a = button(rows, along, level);
+            let a = button(&view, rows, along, level);
             Area::new(a.left - 2.0, a.top - 2.0, a.right + 2.0, a.bottom + 2.0).contains(pos)
         };
         let name = if rows { "rows" } else { "cols" };
@@ -218,15 +240,23 @@ fn bracket(
             view.col_span(line)
         }
     };
-    let (start, end) = (span(from).0 + 2.0, span(to).1);
+    let turned_over = view.mirrored && !rows;
+    let (first, last) = if turned_over { (to, from) } else { (from, to) };
+    let (start, end) = (span(first).0 + 2.0, span(last).1);
     let mid = across(group.level).floor();
-    p.fill(turned(rows, (start, end), (mid, mid + 1.0)), DIM.now());
-    let tip = if group.summary_before {
+    p.fill(
+        outward(view, rows, turned(rows, (start, end), (mid, mid + 1.0))),
+        DIM.now(),
+    );
+    let tip = if group.summary_before != turned_over {
         end - 1.0
     } else {
         start
     };
-    p.fill(turned(rows, (tip, tip + 1.0), (mid, mid + 5.0)), DIM.now());
+    p.fill(
+        outward(view, rows, turned(rows, (tip, tip + 1.0), (mid, mid + 5.0))),
+        DIM.now(),
+    );
 }
 
 /// A plus or a minus in a box.

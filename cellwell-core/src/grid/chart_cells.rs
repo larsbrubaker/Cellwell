@@ -83,6 +83,8 @@ impl Grid {
             return held;
         };
         let (right, bottom) = held.side;
+        // Whether that side is the one the columns end at.
+        let right = right != self.mirrored();
         // The corner is between two cells, and a small slip crosses to the next one.
         let went = |a: f64, b: f64| (a - b).abs() > REACH;
         let other = CellRef::new(
