@@ -132,6 +132,13 @@ fn entries(book: &Book, name: &str) -> Vec<MenuEntry> {
         let Some((tab, path)) = spec.menu.split_first() else {
             continue;
         };
+        // The pen's few commands are a submenu, not a menu of their own.
+        if *tab == "Draw" && name == "Insert" {
+            if let Some(row) = row(book, spec.id) {
+                place(&mut out, &["Draw"], row);
+            }
+            continue;
+        }
         if *tab == name
             && let Some(row) = row(book, spec.id)
         {

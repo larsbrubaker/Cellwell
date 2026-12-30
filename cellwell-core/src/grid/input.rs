@@ -15,6 +15,7 @@ use crate::commands::{Invoke, shortcuts};
 use crate::context;
 use crate::geometry::{cell_ref, pos as cell_pos};
 use crate::objects::hand::Held;
+use crate::objects::ink::Tool;
 use crate::objects::widgets::{Press, Working};
 
 /// What a held left button is doing.
@@ -35,6 +36,8 @@ pub(super) enum Drag {
     Object(Held),
     /// A button or slider on the sheet.
     Work(Working),
+    /// The pen or the eraser.
+    Draw(Tool),
     /// A row's or column's far edge: from `start` to `end`, once it has `moved`.
     Size {
         rows: bool,
@@ -68,7 +71,12 @@ impl Drag {
             | Drag::Cols { pos }
             | Drag::Fill { pos, .. }
             | Drag::Move { pos, .. } => Some(pos),
-            Drag::VBar | Drag::HBar | Drag::Size { .. } | Drag::Object(_) | Drag::Work(_) => None,
+            Drag::VBar
+            | Drag::HBar
+            | Drag::Size { .. }
+            | Drag::Object(_)
+            | Drag::Work(_)
+            | Drag::Draw(_) => None,
         }
     }
 }
@@ -154,6 +162,11 @@ impl Grid {
                 );
                 if let Some(Drag::Object(held)) = self.drag {
                     self.drop_object(held);
+                }
+                if let Some(Drag::Draw(_)) = self.drag {
+                    self.drag = None;
+                    self.finish_stroke();
+                    return EventResult::Consumed;
                 }
                 if let Some(Drag::Work(working)) = self.drag {
                     self.drag = None;
@@ -340,6 +353,15 @@ impl Grid {
             }
             return EventResult::Consumed;
         }
+        if !picks
+            && let Some(tool) = self.tool()
+            && self.view().is_some_and(|v| v.cells().contains(pos))
+        {
+            self.book.borrow_mut().select_object(None);
+            self.drag = Some(Drag::Draw(tool));
+            self.draw_to(tool, pos);
+            return EventResult::Consumed;
+        }
         if !picks && let Some(held) = self.object_at(pos) {
             match self.press_on(held, pos, command(mods)) {
                 Press::Hold(held) => self.drag = self.take_object(held).map(Drag::Object),
@@ -463,6 +485,10 @@ impl Grid {
                 self.drag = Some(Drag::Work(self.work(working, down)));
                 agg_gui::animation::request_draw();
             }
+            (Some(Drag::Draw(tool)), _) => {
+                let tool = *tool;
+                self.draw_to(tool, down);
+            }
             (Some(Drag::Object(held)), _) => {
                 held.to = down;
                 agg_gui::animation::request_draw();
@@ -501,6 +527,10 @@ impl Grid {
                     .with_view(|v| v.cells().contains(down))
                     .unwrap_or(false);
                 self.hover((!on_bar).then_some(down));
+                if self.tool().is_some() && on_cells && !on_bar {
+                    set_cursor_icon(CursorIcon::Crosshair);
+                    return EventResult::Consumed;
+                }
                 let object = self.object_at(down).filter(|_| !on_bar);
                 if let Some(held) = object {
                     let hold = matches!(self.press_on(held, down, false), Press::Hold(_));
@@ -606,6 +636,9 @@ impl Grid {
     fn key(&mut self, key: &Key, mods: Modifiers) -> EventResult {
         if *key == Key::Escape && self.drag.is_some() {
             self.end_drag();
+            return EventResult::Consumed;
+        }
+        if *key == Key::Escape && self.edit.is_none() && self.put_down() {
             return EventResult::Consumed;
         }
         if *key == Key::Escape && std::mem::take(&mut self.book.borrow_mut().painting) {

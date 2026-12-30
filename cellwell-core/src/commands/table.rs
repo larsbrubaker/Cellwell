@@ -514,6 +514,23 @@ pub fn reach(id: &str) -> Option<Reach> {
         "data.getData" => Run,
         "data.queriesConnections" => Show("Imported Tables"),
 
+        "pageLayout.background" => Choices(&[
+            ("Choose a Picture...", r##"{"pick":true}"##),
+            ("Remove", r##"{"clear":true}"##),
+        ]),
+        // The pen. Escape puts it down.
+        "draw.pen" => Choices(&[
+            ("Black", r##"{"on":true,"color":"#000000"}"##),
+            ("Blue", r##"{"on":true,"color":"#1F5FC9"}"##),
+            ("Red", r##"{"on":true,"color":"#D32F2F"}"##),
+            ("Green", r##"{"on":true,"color":"#2E7D32"}"##),
+            ("Thin", r##"{"on":true,"width":1}"##),
+            ("Medium", r##"{"on":true,"width":2}"##),
+            ("Thick", r##"{"on":true,"width":5}"##),
+        ]),
+        "draw.eraser" | "draw.lasso" | "draw.inkToShape" => Run,
+        "draw.stroke" => Direct("the pen"),
+
         // What is shown, and preferences.
         "view.formulaBar"
         | "view.split"

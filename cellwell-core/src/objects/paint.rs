@@ -23,10 +23,13 @@ use crate::look::color;
 /// The most values of a sparkline that are drawn.
 const MOST_VALUES: usize = 10_000;
 
+/// Decoded pixels, and how many across and down.
+type Pixels = (Arc<Vec<u8>>, u32, u32);
+
 /// A picture ready to draw, and the encoded bytes it came from, which are how it is found.
 struct Picture {
     source: Arc<Vec<u8>>,
-    pixels: Option<(Arc<Vec<u8>>, u32, u32)>,
+    pixels: Option<Pixels>,
 }
 
 /// What the engine made of the charts and sparklines, kept until the sheet changes.
@@ -36,6 +39,8 @@ pub(crate) struct Drawn {
     charts: HashMap<u32, Vec<Prim>>,
     sparks: HashMap<CellRef, ((f64, f64), Vec<Prim>)>,
     pictures: Vec<Picture>,
+    /// The background repeated into a larger tile, and the encoded bytes it came from.
+    tiled: Option<(Arc<Vec<u8>>, Pixels)>,
 }
 
 impl Drawn {
@@ -65,7 +70,7 @@ impl Drawn {
         })
     }
 
-    fn picture(&mut self, image: &Image) -> Option<(Arc<Vec<u8>>, u32, u32)> {
+    fn picture(&mut self, image: &Image) -> Option<Pixels> {
         let found = self
             .pictures
             .iter()
@@ -79,6 +84,31 @@ impl Drawn {
             self.pictures.len() - 1
         });
         self.pictures[index].pixels.clone()
+    }
+
+    /// A picture to be laid side by side. One of a few pixels is first repeated into a larger
+    /// one, as it would take thousands of copies to cover the sheet.
+    fn tile(&mut self, image: &Image) -> Option<Pixels> {
+        const ENOUGH: u32 = 256;
+        let (pixels, w, h) = self.picture(image)?;
+        if w >= ENOUGH && h >= ENOUGH {
+            return Some((pixels, w, h));
+        }
+        if let Some((source, tile)) = &self.tiled
+            && Arc::ptr_eq(source, &image.data)
+        {
+            return Some(tile.clone());
+        }
+        let (across, down) = (ENOUGH.div_ceil(w.max(1)), ENOUGH.div_ceil(h.max(1)));
+        let mut wide = Vec::with_capacity(pixels.len() * across as usize);
+        for row in pixels.chunks_exact(w.max(1) as usize * 4) {
+            for _ in 0..across {
+                wide.extend_from_slice(row);
+            }
+        }
+        let tile = (Arc::new(wide.repeat(down as usize)), w * across, h * down);
+        self.tiled = Some((Arc::clone(&image.data), tile.clone()));
+        Some(tile)
     }
 
     /// Lets go of pictures no longer in the workbook.
@@ -143,6 +173,31 @@ pub(crate) fn sparklines(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, drawn: &mut D
                 view.zoom,
             );
         }
+    }
+}
+
+/// The sheet's background picture, side by side at its own size, under the cells.
+pub(crate) fn background(ctx: &mut dyn DrawCtx, scene: &Scene<'_>, drawn: &mut Drawn, pane: &Pane) {
+    let (view, clip) = (scene.view, pane.clip);
+    let mut images = scene.sheet.images.iter();
+    let Some(image) = images.find(|i| super::is_background(i)) else {
+        return;
+    };
+    let Some((pixels, w, h)) = drawn.tile(image) else {
+        return;
+    };
+    let origin = Origin::of(view, pane);
+    let (wide, tall) = (f64::from(w) * view.zoom, f64::from(h) * view.zoom);
+    let first = |from: f64, start: f64, size: f64| start + ((from - start) / size).floor() * size;
+    let mut top = first(clip.top, origin.y, tall);
+    while top < clip.bottom {
+        let mut left = first(clip.left, origin.x, wide);
+        while left < clip.right {
+            let bottom = view.height - top - tall;
+            ctx.draw_image_rgba_arc(&pixels, w, h, left, bottom, wide, tall);
+            left += wide;
+        }
+        top += tall;
     }
 }
 

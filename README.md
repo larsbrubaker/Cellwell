@@ -82,6 +82,9 @@ Page Break Preview shows on the grid where the pages divide.
 A PivotTable sums up a list by its columns. Its field list puts them in rows, columns, values and
 filters, and its own menus appear while the active cell is in it.
 
+Insert > Draw has a pen and an eraser; Escape puts them down. Page Layout > Background lays a picture
+under the cells.
+
 View > Macros runs, renames and deletes macros; Record Macro keeps what is done until it is picked again,
 and Ctrl+Shift with a macro's letter runs it. File > Options holds the engine's preferences.
 

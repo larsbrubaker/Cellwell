@@ -66,6 +66,8 @@ pub struct Grid {
     h_bar: ScrollbarAxis,
     drag: Option<input::Drag>,
     pages: pages::Pages,
+    /// The stroke being drawn, on screen.
+    pub(crate) ink: Vec<Point>,
     /// The rows of tiles scrolled past in each slicer.
     pub(crate) slicer_rows: std::collections::HashMap<u32, usize>,
     /// Where the pointer was last, for the wheel.
@@ -104,6 +106,7 @@ impl Grid {
             h_bar: bar(),
             drag: None,
             pages: pages::Pages::default(),
+            ink: Vec::new(),
             slicer_rows: std::collections::HashMap::new(),
             pointer: Point::default(),
             hovered: None,

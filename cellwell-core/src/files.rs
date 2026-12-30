@@ -47,7 +47,7 @@ impl FileAsk {
     /// The files an import takes: what they are called, and their extensions.
     pub fn kinds(command: &str) -> (&'static str, &'static [&'static str]) {
         match command {
-            "insert.picture" => ("Pictures", &["png", "jpg", "jpeg"]),
+            "insert.picture" | "pageLayout.background" => ("Pictures", &["png", "jpg", "jpeg"]),
             _ => ("Text files", &["csv", "tsv", "txt", "json"]),
         }
     }
@@ -316,7 +316,9 @@ impl Book {
                 }
             }
             FileAsk::Import { command } => {
-                if let Some(made) = self.run(&command, json!({"path": text})) {
+                if let Some(made) = self.run(&command, json!({"path": text}))
+                    && command != "pageLayout.background"
+                {
                     self.select_made(&made);
                 }
             }

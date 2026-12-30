@@ -10,6 +10,7 @@
 
 mod equation;
 pub(crate) mod hand;
+pub(crate) mod ink;
 pub(crate) mod paint;
 mod prims;
 pub(crate) mod widgets;
@@ -86,6 +87,11 @@ fn place_at(view: &View<'_>, x: f64, y: f64) -> Json {
     })
 }
 
+/// A sheet's background is kept among its pictures, under this description.
+pub(crate) fn is_background(image: &gridcraft_engine::model::Image) -> bool {
+    image.alt == "Sheet background"
+}
+
 /// The objects of a sheet, those behind first.
 pub(crate) fn all(wb: &Workbook, sheet: &Sheet) -> Vec<(ObjRef, Anchor)> {
     // View > Show Objects.
@@ -95,6 +101,7 @@ pub(crate) fn all(wb: &Workbook, sheet: &Sheet) -> Vec<(ObjRef, Anchor)> {
     let images = sheet
         .images
         .iter()
+        .filter(|o| !is_background(o))
         .map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor));
     let shapes = sheet.shapes.iter().map(|o| {
         // Kept among the shapes, but a kind of its own to the commands.

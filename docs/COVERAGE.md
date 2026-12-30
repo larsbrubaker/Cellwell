@@ -2,7 +2,7 @@
 
 Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --release coverage`; do not edit.
 
-**270 of the 295 commands that have a place in the menus can be reached in Cellwell (91%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
+**275 of the 295 commands that have a place in the menus can be reached in Cellwell (93%).** This counts commands only: how well each works, and what happens in the grid itself, is tracked in [PLAN.md](PLAN.md).
 
 | Tab | Reachable | All |
 | --- | --- | --- |
@@ -17,14 +17,14 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Data | 30 | 30 |
 | Formulas | 28 | 28 |
 | View | 17 | 23 |
-| Page Layout | 17 | 22 |
+| Page Layout | 18 | 22 |
 | Format | 3 | 3 |
 | Table Design | 3 | 3 |
 | Automate | 0 | 4 |
-| Draw | 0 | 4 |
+| Draw | 4 | 4 |
 | PivotTable Analyze | 9 | 9 |
 | PivotTable Design | 5 | 5 |
-| Not in a menu | 71 | 103 |
+| Not in a menu | 72 | 103 |
 
 ## File
 
@@ -350,7 +350,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Colors | `pageLayout.themeColors` | menu, choices |
 | Fonts | `pageLayout.themeFonts` | menu, dialog |
 | Effects | `pageLayout.themeEffects` | **not yet** |
-| Background | `pageLayout.background` | **not yet** |
+| Background | `pageLayout.background` | menu, choices |
 | Page Setup… | `pageLayout.pageSetup` | menu, dialog |
 
 ## Format
@@ -382,10 +382,10 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 
 | Command | Id | How |
 | --- | --- | --- |
-| Pen | `draw.pen` | **not yet** |
-| Eraser | `draw.eraser` | **not yet** |
-| Lasso Select | `draw.lasso` | **not yet** |
-| Ink to Shape | `draw.inkToShape` | **not yet** |
+| Pen | `draw.pen` | menu, choices |
+| Eraser | `draw.eraser` | menu |
+| Lasso Select | `draw.lasso` | menu |
+| Ink to Shape | `draw.inkToShape` | menu |
 
 ## PivotTable Analyze
 
@@ -490,7 +490,7 @@ Generated from the engine's command list by `UPDATE_COVERAGE=1 cargo test --rele
 | Run Macro | `macro.run` | the list of macros |
 | Check Macro | `macro.check` | **not yet** |
 | Step Into | `macro.debug` | **not yet** |
-| Ink Stroke | `draw.stroke` | **not yet** |
+| Ink Stroke | `draw.stroke` | the pen |
 | Format WordArt | `wordArt.set` | **not yet** |
 | Add to Dictionary | `review.addToDictionary` | **not yet** |
 | Change | `review.changeSpelling` | **not yet** |

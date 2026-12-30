@@ -314,6 +314,9 @@ impl Book {
                 let initial = (form.initial)(self);
                 self.show(Dialog::Form(OpenForm::new(form, &initial)));
             }
+            _ if id == "pageLayout.background" && params.get("pick").is_some() => {
+                self.file_ask = Some(crate::files::FileAsk::Import { command: id });
+            }
             _ if id == "link.open" => self.open_link(params),
             _ if id == "control.press" => self.press_control(params),
             _ if id.starts_with("formulas.trace") || id == "formulas.removeArrows" => {
