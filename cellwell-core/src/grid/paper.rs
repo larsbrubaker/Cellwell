@@ -11,13 +11,13 @@ use agg_gui::grid::{Area, LineSizes, Pane};
 use agg_gui::text::measure_advance;
 use agg_gui::{Color, Point};
 use gridcraft_engine::cmd::print::{
-    HfContext, HfSection, PrintOptions, SheetLayout, expand_header_footer, hf_date_time,
-    layout_sheet, page_break_bands,
+    HfContext, HfSection, SheetLayout, expand_header_footer, hf_date_time, page_break_bands,
 };
 use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use gridcraft_engine::model::{Sheet, Workbook};
 
 use super::Grid;
+use super::pages::layout_on_screen;
 use super::paint::Painter;
 use crate::fonts::FontBook;
 use crate::geometry::{Band, View};
@@ -55,7 +55,7 @@ pub struct Paper {
 
 impl Paper {
     pub fn of(wb: &Workbook, index: usize, sheet: &Sheet) -> Option<Self> {
-        let layout = layout_sheet(wb, index, &PrintOptions::default(), None)?;
+        let layout = layout_on_screen(wb, index, sheet)?;
         let unit = 1.0 / (POINTS * f64::from(layout.scale));
         let [left, right, top, bottom, ..] = layout.margins.map(|m| f64::from(m) * unit);
         let (wide, tall) = (
