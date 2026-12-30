@@ -112,7 +112,7 @@ pub(super) fn paint_text(
             }
             let x = left_of(line.width);
             p.ctx.set_fill_color(text.color);
-            p.text(&line.text, x, y - text.raise);
+            line.draw(p.ctx, x, p.height - (y - text.raise));
             let mut rule = |y: f64| {
                 let y = y.round();
                 p.fill(Area::new(x, y, x + line.width, y + 1.0), text.color);
@@ -165,8 +165,8 @@ fn paint_rotated(p: &mut Painter<'_>, cell: Area, text: &CellText, width: f64) {
     p.ctx.save();
     p.ctx.translate(x, p.height - y);
     p.ctx.rotate(angle);
-    p.ctx.fill_text(
-        &line.text,
+    line.draw(
+        p.ctx,
         -width / 2.0,
         text.raise - (text.ascent - text.descent) / 2.0,
     );

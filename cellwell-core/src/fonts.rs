@@ -1,6 +1,7 @@
 //! The faces cells are drawn with. A workbook names fonts (usually Calibri or Aptos, which are
 //! not free to ship), so each name maps to an installed face where one is known, else to Arial,
 //! else to agg-gui's bundled Noto Sans. A missing bold or italic face is imitated by agg-gui.
+//! Letters that a face lacks are taken from installed ones that have many scripts.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -22,6 +23,8 @@ pub struct FontBook {
     /// The first family is the default.
     families: Vec<Family>,
     ui: Arc<Font>,
+    /// Faces with the letters of many scripts, each as itself and imitated bold, italic and both.
+    wide: Vec<[Arc<Font>; 4]>,
     /// One with the signs of mathematics, where the system has it.
     maths: Option<Arc<Font>>,
 }
@@ -77,12 +80,46 @@ const SYSTEM: &[(&[&str], [&str; 4])] = &[
 
 const MATHS: &[&str] = &["STIXTwoMath.otf", "seguisym.ttf", "Symbola.ttf"];
 
+/// Faces for the letters the others lack: one with nearly all on macOS, several on Windows and
+/// Linux. Only the first face of a collection is used.
+const WIDE: &[&str] = &[
+    "Arial Unicode.ttf",
+    // Chinese, Korean and Japanese; the scripts of India; Thai, Lao and Khmer; signs.
+    "msyh.ttc",
+    "malgun.ttf",
+    "YuGothM.ttc",
+    "Nirmala.ttf",
+    "Nirmala.ttc",
+    "LeelawUI.ttf",
+    "seguisym.ttf",
+    "DejaVuSans.ttf",
+    "NotoSansCJK-Regular.ttc",
+    "DroidSansFallbackFull.ttf",
+    "NotoSansDevanagari-Regular.ttf",
+    "NotoSansThai-Regular.ttf",
+];
+
+/// A face as itself, and imitated bold, italic and both.
+fn imitated(face: Font) -> [Arc<Font>; 4] {
+    let faux = |italic, bold| Arc::new(face.variant_with_faux_style(italic, bold));
+    [
+        faux(false, false),
+        faux(false, true),
+        faux(true, false),
+        faux(true, true),
+    ]
+}
+
 fn system_folders() -> Vec<PathBuf> {
     [
         "/System/Library/Fonts/Supplemental",
         "/Library/Fonts",
         "C:\\Windows\\Fonts",
         "/usr/share/fonts/truetype/msttcorefonts",
+        "/usr/share/fonts/truetype/dejavu",
+        "/usr/share/fonts/truetype/droid",
+        "/usr/share/fonts/truetype/noto",
+        "/usr/share/fonts/opentype/noto",
     ]
     .iter()
     .map(PathBuf::from)
@@ -92,34 +129,58 @@ fn system_folders() -> Vec<PathBuf> {
 impl FontBook {
     /// Only the bundled face: the same on every machine, for tests.
     pub fn bundled() -> Self {
-        let regular = agg_gui::fonts::standard_ui_font();
-        let faces = [
-            Arc::new(regular.variant_with_faux_style(false, false)),
-            Arc::new(regular.variant_with_faux_style(false, true)),
-            Arc::new(regular.variant_with_faux_style(true, false)),
-            Arc::new(regular.variant_with_faux_style(true, true)),
-        ];
+        Self::on(agg_gui::fonts::standard_ui_font())
+    }
+
+    /// One family, which the interface is written in too.
+    fn on(regular: Font) -> Self {
+        let faces = imitated(regular);
         Self {
+            ui: Arc::clone(&faces[0]),
             families: vec![Family {
                 names: vec![],
                 faces,
             }],
-            ui: Arc::new(regular),
+            wide: Vec::new(),
             maths: None,
         }
     }
 
     /// The installed families this knows about, ahead of the bundled face.
     pub fn system() -> Self {
-        let mut book = Self::bundled();
+        use agg_gui::fonts::{FONT_AWESOME_4_7, NOTO_SANS_REGULAR, shortcut_symbols_font};
         let folders = system_folders();
-        let load = |file: &str| {
+        let read = |file: &str| {
             let bytes = folders
                 .iter()
                 .find_map(|f| std::fs::read(f.join(file)).ok())?;
-            let font = Font::from_bytes(bytes).ok()?;
-            Some(Arc::new(agg_gui::fonts::with_standard_fallbacks(font)))
+            Font::from_bytes(bytes).ok()
         };
+        // What every face falls back on, the last first. Arial is among them for what the
+        // bundled face lacks: Hebrew and Arabic.
+        let behind = |font: Font, rest: &Option<Arc<Font>>| match rest {
+            Some(rest) => font.with_fallback(Arc::clone(rest)),
+            None => font,
+        };
+        let mut rest = None;
+        let mut wide = Vec::new();
+        for font in ["Arial.ttf"]
+            .iter()
+            .chain(WIDE)
+            .rev()
+            .filter_map(|f| read(f))
+        {
+            let font = behind(font, &rest);
+            rest = Some(Arc::new(font.variant_with_faux_style(false, false)));
+            wide.insert(0, imitated(font));
+        }
+        let icons = Font::from_slice(FONT_AWESOME_4_7).expect("the bundled icons");
+        let signs = Arc::new(behind(shortcut_symbols_font(), &rest));
+        let rest = Arc::new(icons.with_fallback(signs));
+        let bundled = Font::from_slice(NOTO_SANS_REGULAR).expect("the bundled face");
+        let mut book = Self::on(bundled.with_fallback(Arc::clone(&rest)));
+        book.wide = wide;
+        let load = |file: &str| Some(Arc::new(read(file)?.with_fallback(Arc::clone(&rest))));
         let mut found = Vec::new();
         for (names, files) in SYSTEM {
             let [regular, bold, italic, both] = files.map(load);
@@ -135,15 +196,23 @@ impl FontBook {
                 ],
             });
         }
-        book.maths = MATHS.iter().find_map(|file| {
-            let bytes = folders
-                .iter()
-                .find_map(|f| std::fs::read(f.join(file)).ok())?;
-            Font::from_bytes(bytes).ok().map(Arc::new)
-        });
+        book.maths = MATHS.iter().find_map(|file| read(file)).map(Arc::new);
         found.append(&mut book.families);
         book.families = found;
         book
+    }
+
+    /// The face to write a letter in when the one asked for lacks it and it is of a script whose
+    /// letters join or change places: agg-gui falls back on others a letter at a time, which
+    /// does for the rest.
+    pub fn instead(&self, face: &Font, letter: char, style: &CellFont) -> Option<Arc<Font>> {
+        let has = |f: &Font| f.glyph_visual_rect(letter, 16.0).is_some();
+        if !('\u{590}'..='\u{1cff}').contains(&letter) || has(face) {
+            return None;
+        }
+        let at = usize::from(style.bold) + 2 * usize::from(style.italic);
+        let faces = self.wide.iter().map(|w| &w[at]);
+        faces.into_iter().find(|f| has(f)).map(Arc::clone)
     }
 
     /// The face that has a mathematical sign: the one asked for, if it does.
