@@ -18,6 +18,7 @@
 //! - [`tabs`]: the sheet tabs, sums and zoom below it.
 
 mod areas;
+mod as_written;
 pub mod bar;
 mod bar_rows;
 pub mod book;

@@ -14,7 +14,7 @@ use crate::extending::follow_format;
 use crate::formula::is_formula;
 
 /// Whether the last digits of a whole number are others once it is entered.
-fn loses_digits(input: &str) -> bool {
+pub(crate) fn loses_digits(input: &str) -> bool {
     let digits = input.trim().trim_start_matches(['-', '+', '0']);
     digits.len() > 15
         && digits.bytes().all(|b| b.is_ascii_digit())

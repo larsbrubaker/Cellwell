@@ -1,0 +1,123 @@
+//! Numbers in a file of text that would not come back as they were: `00123` read as a number is
+//! 123, and one of 20 digits loses its last. They are kept as the text the file has.
+
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::Arc;
+
+use gridcraft_engine::core::{CellRef, Value};
+use gridcraft_engine::io::open_bytes_with;
+use gridcraft_engine::model::{NumFmt, Style, Workbook};
+
+use crate::Book;
+use crate::plain_text::is_plain;
+use crate::typed::loses_digits;
+
+/// Whether a field is a whole number.
+fn is_whole(field: &str) -> bool {
+    let digits = field.trim().trim_start_matches(['+', '-']);
+    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Whether reading a field as a number would change it: a code, or a telephone number.
+fn is_changed(field: &str) -> bool {
+    let field = field.trim();
+    let digits = field.trim_start_matches(['+', '-']);
+    let zeros = digits.len() > 1 && digits.starts_with('0');
+    let telephone = field.starts_with('+') && digits.len() > 7;
+    is_whole(field) && (zeros || telephone || loses_digits(digits))
+}
+
+/// Whether a file may have such a number, found without taking it apart.
+fn may_change(bytes: &[u8]) -> bool {
+    // Two bytes to a letter.
+    if bytes.iter().take(64).any(|&b| b == 0) {
+        return true;
+    }
+    let (mut from, mut before) = (0, b',');
+    for (at, &byte) in bytes.iter().chain(b"\n").enumerate() {
+        if byte.is_ascii_digit() {
+            continue;
+        }
+        let run = &bytes[from.min(at)..at];
+        // Dates, times and fractions have zeros in front too.
+        let part = b".:/-".contains(&before) || b".:/-".contains(&byte);
+        if run.len() > 15
+            || run.len() > 7 && before == b'+'
+            || run.len() > 1 && run[0] == b'0' && !part
+        {
+            return true;
+        }
+        (from, before) = (at + 1, byte);
+    }
+    false
+}
+
+/// The cells to keep as text, with it. The other whole numbers of a column that has one go with
+/// it, or half of its codes would be numbers.
+fn changed(wb: &Workbook, name: &str, bytes: &[u8]) -> Vec<(CellRef, Value)> {
+    let Ok((written, _)) = open_bytes_with(name, bytes, None, true) else {
+        return Vec::new();
+    };
+    let Some((written, read)) = written.sheet(0).zip(wb.sheet(0)) else {
+        return Vec::new();
+    };
+    let of = |test: fn(&str) -> bool| {
+        let cells = written.cells.iter();
+        cells.filter(move |(at, cell)| {
+            let text = cell.value.as_text().is_some_and(test);
+            text && matches!(read.value_ref(*at), Some(Value::Number(_)))
+        })
+    };
+    let columns: HashSet<u32> = of(is_changed).map(|(at, _)| at.col).collect();
+    let cells = of(is_whole).filter(|(at, _)| columns.contains(&at.col));
+    cells.map(|(at, cell)| (at, cell.value.clone())).collect()
+}
+
+impl Book {
+    /// Puts right what opening the file in view changed, and says so.
+    pub(crate) fn keep_as_written(&mut self) {
+        let Some(path) = self
+            .doc()
+            .and_then(|d| d.path.clone())
+            .filter(|p| is_plain(p))
+        else {
+            return;
+        };
+        let bytes = std::fs::read(&path).ok().filter(|bytes| may_change(bytes));
+        let name = Path::new(&path)
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy();
+        let cells = bytes
+            .zip(self.workbook())
+            .map_or(Vec::new(), |(bytes, wb)| changed(wb, &name, &bytes));
+        let count = cells.len();
+        if count == 0 {
+            return;
+        }
+        if let Ok(doc) = self.session.doc_mut() {
+            let wb = Arc::make_mut(&mut doc.wb);
+            let text = wb.styles.intern(Style {
+                num_fmt: NumFmt::new("@"),
+                ..Style::default()
+            });
+            if let Some(sheet) = wb.sheet_mut(0) {
+                for (at, value) in cells {
+                    sheet.set_value(at, value);
+                    sheet.set_style(at, text);
+                }
+            }
+            // The file has just this: nothing is unsaved.
+            doc.saved = Arc::clone(&doc.wb);
+        }
+        let (what, are) = if count == 1 {
+            ("One number was".to_string(), "it is")
+        } else {
+            (format!("{count} numbers were"), "they are")
+        };
+        self.message = Some(format!(
+            "{what} kept as text, just as {are} in the file: as numbers their zeros in front or last digits would be lost."
+        ));
+    }
+}
