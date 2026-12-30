@@ -12,7 +12,7 @@ use gridcraft_engine::model::{Color as CellColor, Theme};
 
 use super::TEXT_SIZE;
 use crate::grid::ACCENT;
-use crate::palette::{Answer, Palette, Picked, on_screen};
+use crate::palette::{Answer, Palette, Picked, on_screen, remember};
 use crate::strips::{FIELD, RULE, TEXT};
 
 const HEIGHT: f64 = 26.0;
@@ -65,6 +65,7 @@ impl ColorField {
             Answer::Picks(picked) => {
                 self.palette = None;
                 if let Picked::Color(color) = picked {
+                    remember(color);
                     self.color.set(color);
                 }
             }

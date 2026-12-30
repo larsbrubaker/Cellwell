@@ -2,6 +2,7 @@
 //! the standard ones, none, and any other. Its holder passes events here while it is open, and
 //! draws it over everything else.
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use agg_gui::widget::current_viewport;
@@ -53,6 +54,23 @@ const STANDARD_NAMES: [&str; COLS] = [
 /// The key of the palette itself, for a screen reader, and of its first colour.
 const LIST: u64 = 1 << 50;
 
+thread_local! {
+    /// The colours picked lately, the last one first.
+    static RECENT: RefCell<Vec<CellColor>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Remembers a colour for the row of recent ones, unless it is always there.
+pub(crate) fn remember(color: CellColor) {
+    if !matches!(color, CellColor::Rgb(v) if !STANDARD.contains(&v)) {
+        return;
+    }
+    RECENT.with_borrow_mut(|recent| {
+        recent.retain(|c| *c != color);
+        recent.insert(0, color);
+        recent.truncate(COLS);
+    });
+}
+
 /// What was picked.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Picked {
@@ -60,6 +78,8 @@ pub(crate) enum Picked {
     Color(CellColor),
     /// Ask for another one.
     More,
+    /// The one that is typed, once it is whole.
+    Typed,
 }
 
 /// A colour as the commands that take one want it. `none` is what they call no colour.
@@ -110,6 +130,9 @@ pub(crate) struct Palette {
     theme: Theme,
     /// The row and place in it that is lit, by the pointer or the arrows.
     lit: Option<(usize, usize)>,
+    recent: Vec<CellColor>,
+    /// The digits of a colour typed so far.
+    typed: String,
 }
 
 impl Palette {
@@ -120,12 +143,28 @@ impl Palette {
             anchor,
             theme: theme.clone(),
             lit: None,
+            recent: RECENT.with_borrow(Clone::clone),
+            typed: String::new(),
         }
     }
 
     fn height(&self) -> f64 {
         let more = if self.more { ROW } else { 0.0 };
-        2.0 * PAD + 2.0 * ROW + 7.0 * CELL + 8.0 + more
+        2.0 * PAD + 3.0 * ROW + 7.0 * CELL + 8.0 + self.recent_height() + more
+    }
+
+    /// The recent colours with the words over them.
+    fn recent_height(&self) -> f64 {
+        if self.recent.is_empty() {
+            0.0
+        } else {
+            ROW + CELL
+        }
+    }
+
+    /// Where the standard colours start.
+    const fn standard() -> f64 {
+        PAD + ROW + 6.0 * CELL + 8.0 + ROW
     }
 
     fn bounds(&self) -> Rect {
@@ -161,10 +200,15 @@ impl Palette {
             let colors = (0..COLS as u8).map(|c| CellColor::Theme(c, tint)).collect();
             rows.push(swatches(top + i as f64 * CELL + gap, colors));
         }
-        let standard = top + 6.0 * CELL + 8.0 + ROW;
+        let standard = Self::standard();
         rows.push(swatches(standard, STANDARD.map(CellColor::Rgb).to_vec()));
+        if !self.recent.is_empty() {
+            rows.push(swatches(standard + CELL + ROW, self.recent.clone()));
+        }
+        let below = standard + CELL + self.recent_height() + 4.0;
+        rows.push(line(below, Picked::Typed));
         if self.more {
-            rows.push(line(standard + CELL + 4.0, Picked::More));
+            rows.push(line(below + ROW, Picked::More));
         }
         rows
     }
@@ -210,6 +254,14 @@ impl Palette {
                 Key::ArrowUp => self.step(-1, 0),
                 Key::ArrowRight => self.step(0, 1),
                 Key::ArrowLeft => self.step(0, -1),
+                Key::Char(c) if c.is_ascii_hexdigit() && self.typed.len() < 6 => {
+                    self.typed.push(c.to_ascii_uppercase());
+                    self.light_typed();
+                }
+                Key::Backspace => {
+                    self.typed.pop();
+                    self.light_typed();
+                }
                 _ => {}
             },
             _ => {}
@@ -222,16 +274,22 @@ impl Palette {
     pub fn tell(&self, node: AccessNode) -> AccessNode {
         let b = self.bounds();
         let mut list = AccessNode::new(AccessRole::ListBox).with_name("Colors");
+        let theme = |i: u8| THEME_NAMES.get(usize::from(i)).copied().unwrap_or("Link");
         for (r, row) in self.rows().iter().enumerate() {
             for (c, item) in row.iter().enumerate() {
                 let name = match item.pick {
                     Picked::More => "More colors".to_string(),
                     Picked::Color(CellColor::Auto) => self.none.into(),
-                    Picked::Color(CellColor::Rgb(_)) => STANDARD_NAMES[c].into(),
-                    Picked::Color(CellColor::Theme(_, 0)) => THEME_NAMES[c].into(),
-                    Picked::Color(CellColor::Theme(_, tint)) => {
+                    Picked::Typed => "A color typed as six digits".into(),
+                    Picked::Color(CellColor::Rgb(v)) => match STANDARD.iter().position(|s| *s == v)
+                    {
+                        Some(i) => STANDARD_NAMES[i].into(),
+                        None => format!("#{v:06X}"),
+                    },
+                    Picked::Color(CellColor::Theme(i, 0)) => theme(i).into(),
+                    Picked::Color(CellColor::Theme(i, tint)) => {
                         let way = if tint > 0 { "lighter" } else { "darker" };
-                        format!("{}, {}% {way}", THEME_NAMES[c], tint.abs() / 10)
+                        format!("{}, {}% {way}", theme(i), tint.abs() / 10)
                     }
                 };
                 let told = AccessNode::new(AccessRole::ListBoxOption)
@@ -256,11 +314,23 @@ impl Palette {
         Some(self.picked())
     }
 
+    fn light_typed(&mut self) {
+        let rows = self.rows();
+        let line = rows.iter().position(|r| r[0].pick == Picked::Typed);
+        self.lit = line.map(|row| (row, 0));
+    }
+
     fn picked(&self) -> Answer {
         let Some((row, col)) = self.lit else {
             return Answer::Stays;
         };
-        Answer::Picks(self.rows()[row][col].pick)
+        match self.rows()[row][col].pick {
+            Picked::Typed => match CellColor::from_hex(&self.typed) {
+                Some(color) if self.typed.len() == 6 => Answer::Picks(Picked::Color(color)),
+                _ => Answer::Stays,
+            },
+            pick => Answer::Picks(pick),
+        }
     }
 
     /// Moves it to where all of it is in the window. `ctx` is drawing its holder.
@@ -287,24 +357,45 @@ impl Palette {
         rect(shadow, 2.0, 3.0, b.width, b.height);
         rect(RULE.now(), -1.0, -1.0, b.width + 2.0, b.height + 2.0);
         rect(FIELD.now(), 0.0, 0.0, b.width, b.height);
-        let mut words = vec![(
-            "Standard colors",
-            DIM.now(),
-            PAD + ROW + 6.0 * CELL + 8.0 + ROW - 8.0,
-        )];
+        let standard = Self::standard();
+        let mut words = vec![("Standard colors", DIM.now(), standard - 8.0)];
+        if !self.recent.is_empty() {
+            words.push(("Recent colors", DIM.now(), standard + CELL + ROW - 8.0));
+        }
+        let typed = match self.typed.as_str() {
+            "" => "Or type a code, like 1A73E8".to_string(),
+            typed => format!("#{typed}"),
+        };
         for (r, row) in self.rows().iter().enumerate() {
             for (c, item) in row.iter().enumerate() {
                 let lit = self.lit == Some((r, c));
                 let word = match item.pick {
                     Picked::Color(CellColor::Auto) => Some(self.none),
                     Picked::More => Some("More colors..."),
+                    Picked::Typed => Some(typed.as_str()),
                     Picked::Color(_) => None,
                 };
                 if let Some(word) = word {
                     if lit {
                         rect(ACCENT.with_alpha(0.14), item.x, item.y, item.w, item.h);
                     }
-                    words.push((word, TEXT.now(), item.y + 15.0));
+                    let hint = item.pick == Picked::Typed && self.typed.is_empty();
+                    let ink = if hint { DIM } else { TEXT }.now();
+                    words.push((word, ink, item.y + 15.0));
+                    if item.pick == Picked::Typed
+                        && let Some(color) = CellColor::from_hex(&self.typed)
+                        && self.typed.len() == 6
+                    {
+                        let color = on_screen(color, &self.theme).unwrap_or(Color::black());
+                        let side = CELL - 4.0;
+                        rect(
+                            color,
+                            item.x + item.w - side - 4.0,
+                            item.y + 3.0,
+                            side,
+                            side,
+                        );
+                    }
                     continue;
                 }
                 let Picked::Color(color) = item.pick else {

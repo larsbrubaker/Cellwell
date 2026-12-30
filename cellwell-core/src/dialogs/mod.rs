@@ -416,6 +416,9 @@ fn color(
             if let Some(c) = color {
                 let part = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
                 let hex = format!("#{:02X}{:02X}{:02X}", part(c.r), part(c.g), part(c.b));
+                if let Some(color) = gridcraft_engine::model::Color::from_hex(&hex) {
+                    crate::palette::remember(color);
+                }
                 let params = serde_json::json!({"color": hex});
                 book.queue(Invoke::new(command.clone(), params));
             }

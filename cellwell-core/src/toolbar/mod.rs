@@ -475,7 +475,10 @@ impl Toolbar {
                 let command = *command;
                 self.palette = None;
                 match picked {
+                    // It is worked out before it is picked.
+                    Picked::Typed => {}
                     Picked::Color(color) => {
+                        palette::remember(color);
                         let none = if command == "home.fontColor" {
                             "auto"
                         } else {
