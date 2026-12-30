@@ -39,7 +39,10 @@ const KEYS: [Key; 27] = [
     Key::Char('9'),
 ];
 
-const TEXTS: [&str; 14] = [
+const TEXTS: [&str; 17] = [
+    "=\"é😀\"&A1",
+    "=😀",
+    "=SUM(漢,",
     "12",
     "=A1+1",
     "=SUM(A1:B9)",
@@ -153,6 +156,32 @@ impl Drop for Told {
     }
 }
 
+/// Saves what has become of the workbook, opens it again and looks at every sheet.
+fn reopen(rig: &mut Rig, told: &mut Told) {
+    let path = std::env::temp_dir().join(format!("cellwell-monkey-{}.xlsx", std::process::id()));
+    told.1.push("save".into());
+    let saved = rig
+        .book
+        .borrow_mut()
+        .run("file.saveAs", json!({"path": path}));
+    if saved.is_none() {
+        println!("not saved: {:?}", rig.book.borrow().message);
+        return;
+    }
+    let mut book = Book::new();
+    let opened = book.open(&path);
+    std::fs::remove_file(&path).expect("it was written");
+    assert!(opened, "{:?}", book.message);
+    let mut again = Rig::new(book);
+    for sheet in 0..again.sheets().len() {
+        told.1.push(format!("look at sheet {sheet}"));
+        // A hidden one cannot be shown.
+        let sheet = json!({"sheet": sheet});
+        again.book.borrow_mut().run("sheet.activate", sheet);
+        again.frame();
+    }
+}
+
 #[test]
 fn nothing_done_at_random_crashes() {
     let number = |name: &str, or: usize| {
@@ -175,5 +204,6 @@ fn nothing_done_at_random_crashes() {
             let did = act(&mut rig, &mut dice, &ids);
             told.1.push(did);
         }
+        reopen(&mut rig, &mut told);
     }
 }

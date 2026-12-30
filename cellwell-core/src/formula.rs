@@ -304,10 +304,12 @@ pub fn arguments_at(text: &str, caret: usize) -> Option<(String, Range<usize>)> 
     }
     let open = before.ends_with('(');
     let name = before.strip_suffix('(').unwrap_or(before);
-    let start = name
-        .rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_')))
-        .filter(|_| is_formula(text))?;
-    let function = function(&name[start + 1..])?;
+    let letter = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_');
+    let start = name.trim_end_matches(letter).len();
+    if start == 0 || !is_formula(text) {
+        return None;
+    }
+    let function = function(&name[start..])?;
     let params = Params::parse(&function.signature).params;
     let names: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
     let bracket = if open { "" } else { "(" };
@@ -574,6 +576,9 @@ mod tests {
         assert_eq!(written("=1+2"), None);
         assert_eq!(written("SUMIF("), None, "not a formula");
         assert_eq!(arguments_at("=ABS()", 5), Some(("number".into(), 0..6)));
+        // Letters of more than one byte before it.
+        assert_eq!(written("=é漢😀"), None);
+        assert_eq!(arguments_at("=😀ABS()", 9), Some(("number".into(), 0..6)));
     }
 
     #[test]
