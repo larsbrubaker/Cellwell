@@ -198,6 +198,7 @@ impl Grid {
                 ..TextFieldTheme::default()
             });
         self.book.borrow_mut().draft = Some(Rc::clone(&state));
+        self.book.borrow_mut().draft_cell = Some((sheet, cell));
         self.book.borrow_mut().message = None;
         self.edit = Some(Edit {
             sheet,

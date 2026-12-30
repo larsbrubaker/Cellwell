@@ -346,14 +346,22 @@ fn worked_out(
                 use std::hash::{DefaultHasher, Hash, Hasher};
                 let mut hash = DefaultHasher::new();
                 format!("{:?}", version.entries()).hash(&mut hash);
+                version.target.get().hash(&mut hash);
                 hash.finish()
             },
             move || {
                 let params = open.params();
-                let text = params.map(|p| shown(&book.borrow(), &p));
+                let text = params.map(|mut p| {
+                    // What is shown can be about the field being filled in.
+                    if let Some(p) = p.as_object_mut() {
+                        p.insert("focus".into(), open.target.get().into());
+                    }
+                    shown(&book.borrow(), &p)
+                });
                 Box::new(
                     Label::new(text.unwrap_or_default(), Arc::clone(&font))
-                        .with_font_size(TEXT_SIZE),
+                        .with_font_size(TEXT_SIZE)
+                        .with_wrap(true),
                 )
             },
         )
@@ -614,6 +622,7 @@ impl Widget for Watch {
     fn preview_event(&mut self, event: &Event) -> EventResult {
         if matches!(event, Event::FocusGained) && self.index.is_some() {
             self.target.set(self.index);
+            agg_gui::animation::request_layout();
         }
         EventResult::Ignored
     }

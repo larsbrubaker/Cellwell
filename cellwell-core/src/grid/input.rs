@@ -499,6 +499,9 @@ impl Grid {
             }
             Some(GridHit::Cell(cell)) => {
                 let cell = cell_ref(cell);
+                // A merged cell is one, wherever it is pressed: the arrows leave from its first.
+                let merged = book.sheet().and_then(|s| s.merge_at(cell));
+                let cell = merged.map_or(cell, |m| m.start);
                 if mods.shift {
                     selection.extend_to(cell);
                 } else if adds {

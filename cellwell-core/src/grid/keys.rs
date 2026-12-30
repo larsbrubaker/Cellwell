@@ -111,7 +111,9 @@ impl Grid {
         };
         // The keys a cell's own editor uses for its text.
         let edits_text = matches!(key, Key::Char('a' | 'c' | 'v' | 'x' | 'y' | 'z'));
-        if self.edit.is_some() && (edits_text || !(mods.ctrl || mods.meta || mods.alt)) {
+        // Inserting a function or a name is about what is being typed.
+        let adds = matches!(key, Key::F(3)) && self.book.borrow().adds_to_formula(&invoke.id);
+        if self.edit.is_some() && !adds && (edits_text || !(mods.ctrl || mods.meta || mods.alt)) {
             return EventResult::Ignored;
         }
         // About the window alone, so what is being typed stays open.

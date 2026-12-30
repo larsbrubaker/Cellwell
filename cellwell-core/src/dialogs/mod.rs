@@ -1,6 +1,7 @@
 //! The dialogs over the window. [`Book::dialog`] says which one is open; [`layer`] shows it as
 //! an agg-gui `ModalSheet`, built again whenever another takes its place.
 //!
+//! - `arguments`: the arguments of one function.
 //! - [`form`]: the dialogs described as data in `commands`.
 //! - [`color_field`]: its control for a colour.
 //! - [`filter`]: the panel of a filter button, and the list of a cell.
@@ -12,6 +13,7 @@
 //! - `steps`: the steps of a macro.
 //! - [`places`]: the list of what was found.
 
+mod arguments;
 mod color_field;
 pub mod filter;
 pub mod form;

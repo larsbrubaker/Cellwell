@@ -70,6 +70,10 @@ pub struct Book {
     pub(crate) under: Option<OpenManager>,
     /// The macro whose steps are listed.
     pub(crate) steps_of: Option<String>,
+    /// The sheet and cell the open editor is for.
+    pub(crate) draft_cell: Option<(usize, CellRef)>,
+    /// What was being typed before a dialog about it opened, to go back to.
+    pub(crate) resume: Option<String>,
     /// How far each sheet is scrolled, by workbook and sheet: its first cell in view.
     pub(crate) tops: HashMap<(u64, u64), CellRef>,
     /// The cells whose marks were taken off, by workbook and sheet.
@@ -149,6 +153,8 @@ impl Book {
             circles: None,
             offer: None,
             tall_bar: false,
+            draft_cell: None,
+            resume: None,
             tops: HashMap::new(),
             ignored: Vec::new(),
             row_light: false,
@@ -333,6 +339,9 @@ impl Book {
             // One cell's guess is shown first, to be corrected or entered.
             params["enter"] = json!(false);
         }
+        if id == "formulas.insertFunction" && nothing_given && self.edit_arguments() {
+            return;
+        }
         self.about_object(&id, &mut params);
         match reach(&id) {
             _ if id == "macro.record" && nothing_given && self.session.is_recording() => {
@@ -504,6 +513,9 @@ impl Book {
     pub fn close_dialog(&mut self) {
         self.go_home();
         self.dialog = None;
+        if let Some(text) = self.resume.take() {
+            self.edit_request = Some(Some(text));
+        }
         // A list whose entry was being changed comes back.
         if let Some(list) = self.under.take() {
             return self.show(Dialog::Manager(list));

@@ -10,7 +10,7 @@ use agg_gui::{
 };
 
 use super::form::FIRST_FIELD;
-use super::{TEXT_SIZE, cancel_button, frame, main_button};
+use super::{TEXT_SIZE, cancel_button, frame, main_button, plain_button};
 use crate::book::SharedBook;
 use crate::formula::{Function, functions};
 use crate::strips::{DIM, TEXT};
@@ -87,6 +87,13 @@ impl OpenFunctions {
         self.reveal.set(true);
         agg_gui::animation::request_layout();
         agg_gui::animation::request_draw();
+    }
+
+    /// Asks for the picked function's arguments.
+    fn ask(&self, book: &SharedBook) {
+        if let Some(function) = self.picked() {
+            book.borrow_mut().begin_arguments(&function.name);
+        }
     }
 
     fn accept(&self, book: &SharedBook) {
@@ -212,12 +219,14 @@ pub(super) fn content(
         .add(Box::new(SizedBox::fixed(0.0, 2.0)))
         .add(Box::new(about));
     let (insert, to) = (open.clone(), Rc::clone(book));
+    let (asks, about_it) = (open.clone(), Rc::clone(book));
     let title = match open.category {
         "" => "Insert Function".into(),
         category => format!("Insert Function: {category}"),
     };
     let buttons = vec![
         main_button(font, "Insert", move || insert.accept(&to)),
+        plain_button(font, "Fill In Arguments…", move || asks.ask(&about_it)),
         cancel_button(book, font, "Cancel"),
     ];
     (
