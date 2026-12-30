@@ -203,3 +203,29 @@ fn an_address_becomes_a_link() {
     enter(&mut rig, "C2", "www.example.com");
     assert_eq!(link(&rig, "C2"), "");
 }
+
+#[test]
+fn a_month_and_a_number_with_a_space_between_are_a_date() {
+    let typed = |region: &str, text: &str| {
+        let mut rig = Rig::new(Book::new());
+        let region = cellwell_core::region(region);
+        rig.book.borrow_mut().session.set_system_region(region);
+        rig.run("app.region", json!({"region": region.tag}));
+        rig.run("selection.set", json!({"range": "A1"}));
+        rig.type_text(text);
+        rig.key(Key::Enter, NONE);
+        rig.text("A1")
+    };
+    for text in ["Dec 15", "15 Dec", "december 15", "15 December"] {
+        assert_eq!(typed("en-US", text), "15-Dec", "{text}");
+    }
+    assert_eq!(typed("en-US", "January 2026"), "Jan-26");
+    assert_eq!(typed("en-US", "May 5"), "5-May");
+    assert_ne!(typed("de-DE", "15 Dezember"), "15 Dezember");
+    // Not a day there is, and not a date.
+    for text in [
+        "Feb 30", "March 32", "2026 May", "May", "May be", "Room 15", "15 rooms",
+    ] {
+        assert_eq!(typed("en-US", text), text);
+    }
+}
