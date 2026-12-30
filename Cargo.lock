@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "agg-gui"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "agg-path-edit",
  "agg-rust",
@@ -214,9 +214,7 @@ dependencies = [
 
 [[package]]
 name = "agg-gui-shell"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b899e220d1bb45a44b1fbdb19b44be43f750ec27ded5952547f9cf550a894c59"
+version = "0.13.0"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -233,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "agg-gui-wgpu"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "agg-gui",
  "agg-rust",
@@ -247,8 +245,6 @@ dependencies = [
 [[package]]
 name = "agg-os"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e1e46200a3dfd1c52d1fb5fb1f18fcf0ac04bac36e2188076db9e95c972254d"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
