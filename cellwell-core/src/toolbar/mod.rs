@@ -14,7 +14,7 @@ use std::sync::Arc;
 use agg_gui::widgets::{ButtonTheme, ComboBoxStyle};
 use agg_gui::{
     AccessAction, AccessExt, AccessNode, AccessRole, Button, Color, ComboBox, DrawCtx, Event,
-    EventResult, Font, MouseButton, Point, Rect, Size, Tooltip, Widget,
+    EventResult, Font, Key, MouseButton, Point, Rect, Size, Tooltip, Widget,
 };
 use gridcraft_engine::cmd::format::format_code_for;
 use gridcraft_engine::model::{HAlign, Style, Theme, Underline, VAlign};
@@ -739,6 +739,15 @@ impl Widget for Toolbar {
                 button: MouseButton::Left,
                 ..
             } => EventResult::Consumed,
+            // Back to the sheet, when no tool has a use for it.
+            Event::KeyDown {
+                key: Key::Escape | Key::F(6),
+                ..
+            } => {
+                agg_gui::focus::request_focus(GRID_FOCUS);
+                agg_gui::animation::request_draw();
+                EventResult::Consumed
+            }
             _ => EventResult::Ignored,
         }
     }

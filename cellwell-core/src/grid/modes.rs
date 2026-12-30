@@ -177,6 +177,11 @@ impl Grid {
                 let active = book.selection().active;
                 book.select(Selection::at(active));
             }
+            // To the Name Box, and with Shift+Tab from there to the tools. F6 comes back.
+            Key::F(6) if bare => {
+                agg_gui::focus::request_focus(crate::bar::NAME_FOCUS);
+                agg_gui::animation::request_draw();
+            }
             Key::F(10) if bare && mods.shift => self.menu_at_selection(None),
             Key::Char('q') if mods.ctrl && !mods.alt && !mods.shift && !mods.meta => {
                 self.menu_at_selection(Some(context::ANALYSIS));

@@ -385,3 +385,17 @@ fn shift_keeps_a_size_in_proportion_and_a_move_straight() {
     let a = drag((x + 50.0, y + 50.0), (x + 50.0 + 64.0, y + 70.0));
     assert_eq!((a.cell.a1().as_str(), a.dx, a.dy), ("E2", 0.0, 0.0));
 }
+
+#[test]
+fn a_command_that_goes_to_cells_lets_go_of_the_chart() {
+    let mut rig = charted();
+    assert!(rig.book.borrow().object().is_some());
+    rig.run("home.bold", json!({"range": "A1"}));
+    assert!(rig.book.borrow().object().is_some(), "it went nowhere");
+    let place = |rig: &Rig| rig.book.borrow().sheet().unwrap().charts[0].anchor;
+    let before = place(&rig);
+    rig.run("selection.set", json!({"range": "B2"}));
+    rig.key(Key::ArrowDown, NONE);
+    assert_eq!(rig.selected(), "B3");
+    assert_eq!(place(&rig), before);
+}

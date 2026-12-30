@@ -348,3 +348,40 @@ fn more_whole_columns_leave_the_rows_where_they_are() {
     rig.key(Key::ArrowDown, SHIFT);
     assert_eq!(rig.grid().scroll().0, across);
 }
+
+#[test]
+fn f6_goes_to_the_name_box_and_the_tools_and_back() {
+    let mut rig = Rig::new(Book::new());
+    let focused = |rig: &mut Rig| {
+        rig.frame();
+        let mut tree = agg_gui::AccessTree::new();
+        let focus = tree.update(&rig.app, "Cellwell").focus;
+        tree.node(focus)
+            .unwrap()
+            .node
+            .name
+            .clone()
+            .unwrap_or_default()
+    };
+    assert_eq!(focused(&mut rig), "A1");
+    rig.key(Key::F(6), NONE);
+    assert_eq!(focused(&mut rig), "Name Box");
+    // The tools are before it, each with a wrapper that agg-gui 0.10 stops at as well.
+    let mut tools = Vec::new();
+    for _ in 0..80 {
+        rig.key(Key::Tab, SHIFT);
+        tools.push(focused(&mut rig));
+        if tools.last().unwrap() == "Bold" {
+            break;
+        }
+    }
+    assert_eq!(tools.last().unwrap(), "Bold", "{tools:?}");
+    rig.key(Key::Enter, NONE);
+    rig.frame();
+    assert!(rig.style("A1").font.bold);
+    assert_eq!(focused(&mut rig), "A1", "a tool gives the keyboard back");
+    rig.key(Key::F(6), NONE);
+    rig.key(Key::Tab, SHIFT);
+    rig.key(Key::Escape, NONE);
+    assert_eq!(focused(&mut rig), "A1");
+}
