@@ -5,9 +5,10 @@
 
 use agg_gui::grid::LineSizes;
 use agg_gui::{EventResult, Key, Modifiers, Point};
-use gridcraft_engine::cmd::print::hf_date_time;
+use gridcraft_engine::calc::now_serial;
+use gridcraft_engine::core::date::serial_in_system;
 use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
-use gridcraft_engine::{Selection, numfmt};
+use gridcraft_engine::{Selection, display, numfmt};
 
 use super::Grid;
 use super::input::command;
@@ -208,8 +209,17 @@ impl Grid {
     /// The date or the time, as it is typed in this region.
     pub(super) fn now(&self, time: bool) -> String {
         let book = self.book.borrow();
-        let (date, clock) = book.workbook().map(hf_date_time).unwrap_or_default();
-        if time { clock } else { date }
+        let Some(wb) = book.workbook() else {
+            return String::new();
+        };
+        let now = now_serial() + f64::from((book.local_minutes)()) / 1440.0;
+        let now = serial_in_system(wb.date_system, now);
+        let (value, format) = if time {
+            (now, "h:mm AM/PM")
+        } else {
+            (now.floor(), "m/d/yyyy")
+        };
+        display::format(&Value::Number(value), format, wb).text
     }
 
     /// Whole rows and columns are inserted and deleted as they are; for cells it is asked which

@@ -255,6 +255,7 @@ fn control(
             ))
         }
         (_, Slot::Text(text)) => {
+            let (typed, picks) = (Rc::clone(text), field.takes_cells());
             let mut field = TextField::new(Arc::clone(font))
                 .with_font_size(TEXT_SIZE)
                 .with_text_cell(Rc::clone(text))
@@ -265,6 +266,13 @@ fn control(
                 // One press closes the dialog, though the field opens with its text selected,
                 // which by itself would only be let go.
                 .with_key_intercept(move |key, _| {
+                    // From A1 to $A$1 and on, as in a formula.
+                    if *key == agg_gui::Key::F(4) && picks {
+                        turn_anchors(&mut typed.borrow_mut());
+                        agg_gui::animation::request_layout();
+                        agg_gui::animation::request_draw();
+                        return true;
+                    }
                     let cancels = *key == agg_gui::Key::Escape;
                     if cancels {
                         cancel();
@@ -311,6 +319,14 @@ fn control(
             )
         }
         _ => Box::new(SizedBox::fixed(0.0, 0.0)),
+    }
+}
+
+/// Gives the last reference in a field its next kind of address.
+fn turn_anchors(text: &mut String) {
+    let formula = format!("={text}");
+    if let Some((at, with)) = crate::formula::cycle_anchors(&formula, formula.len()) {
+        text.replace_range(at.start - 1..at.end - 1, &with);
     }
 }
 

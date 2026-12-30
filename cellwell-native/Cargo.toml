@@ -23,3 +23,4 @@ rfd = "0.17"
 open = "5"
 # How the system writes numbers and dates.
 sys-locale = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

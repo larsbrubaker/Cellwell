@@ -933,6 +933,7 @@ dependencies = [
  "agg-gui",
  "agg-gui-shell",
  "cellwell-core",
+ "chrono",
  "open",
  "rfd",
  "serde_json",

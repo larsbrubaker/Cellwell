@@ -314,3 +314,21 @@ fn ctrl_alt_plus_and_minus_zoom() {
     rig.key(Key::Char('-'), both);
     assert_eq!(zoom(&rig), 90);
 }
+
+/// The engine's clock is UTC. The date typed for a person is the one where they are.
+#[test]
+fn the_date_is_the_one_here() {
+    let day = |minutes: fn() -> i32| {
+        let mut rig = Rig::new(Book::new());
+        rig.book.borrow_mut().local_minutes = minutes;
+        rig.key(Key::Char(';'), CTRL);
+        rig.key(Key::Enter, NONE);
+        let book = rig.book.borrow();
+        let first = gridcraft_engine::core::CellRef::new(0, 0);
+        match book.sheet().unwrap().value(first) {
+            gridcraft_engine::core::Value::Number(n) => n,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(day(|| 2 * 1440) - day(|| -1440), 3.0);
+}

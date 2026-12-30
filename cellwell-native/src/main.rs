@@ -142,6 +142,7 @@ fn main() -> ExitCode {
             .with_redraw_policy(RedrawPolicy::Continuous);
     }
     let mut book = book;
+    book.local_minutes = || chrono::Local::now().offset().local_minus_utc() / 60;
     // How this computer writes numbers and dates, unless a region was picked.
     if let Some(tag) = sys_locale::get_locale().filter(|_| !plain) {
         let region = cellwell_core::region(&tag);

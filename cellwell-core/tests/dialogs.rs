@@ -212,3 +212,18 @@ fn a_line_and_its_colour_are_set_together() {
     assert_eq!(borders.top.color, Color::Theme(0, 0));
     assert!(borders.left.is_none() && borders.left.color == Color::Auto);
 }
+
+#[test]
+fn f4_turns_the_reference_in_a_field() {
+    let mut rig = Rig::new(Book::new());
+    pick(&mut rig, "data.goalSeek", serde_json::json!({}));
+    let set = |rig: &Rig| match &rig.book.borrow().dialog {
+        Some(cellwell_core::dialogs::Dialog::Form(open)) => open.params().unwrap()["set"].clone(),
+        _ => panic!("no form"),
+    };
+    rig.type_text("B2");
+    for turned in ["$B$2", "B$2", "$B2", "B2"] {
+        rig.key(Key::F(4), NONE);
+        assert_eq!(set(&rig), turned);
+    }
+}

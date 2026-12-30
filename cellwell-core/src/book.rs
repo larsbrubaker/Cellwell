@@ -70,6 +70,9 @@ pub struct Book {
     pub(crate) under: Option<OpenManager>,
     /// The macro whose steps are listed.
     pub(crate) steps_of: Option<String>,
+    /// How many minutes the clock here is ahead of UTC, which is what the engine counts in.
+    /// The shell knows; without one it is none.
+    pub local_minutes: fn() -> i32,
     /// The sheet and cell the open editor is for.
     pub(crate) draft_cell: Option<(usize, CellRef)>,
     /// What was being typed before a dialog about it opened, to go back to.
@@ -153,6 +156,7 @@ impl Book {
             circles: None,
             offer: None,
             tall_bar: false,
+            local_minutes: || 0,
             draft_cell: None,
             resume: None,
             tops: HashMap::new(),
