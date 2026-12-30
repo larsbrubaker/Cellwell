@@ -266,7 +266,7 @@ fn go_on(open: &OpenManager, book: &mut Book, action: &str) {
 
 impl Book {
     /// The number of the step that is next, of a macro that is being run one step at a time.
-    fn stepping(&mut self) -> Option<String> {
+    pub(crate) fn stepping(&mut self) -> Option<String> {
         let state = json!({"action": "state"});
         let state = self.session.execute("macro.debug", state).ok()?;
         state["current"]["step"].as_str().map(str::to_string)

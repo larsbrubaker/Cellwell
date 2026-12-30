@@ -31,6 +31,7 @@ pub mod formula;
 pub mod geometry;
 pub mod grid;
 pub mod hatch;
+mod history;
 mod look;
 pub mod menus;
 pub mod objects;
