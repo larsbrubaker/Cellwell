@@ -3,8 +3,8 @@
 
 use gridcraft_engine::calc::recalc::evaluate_expr;
 use gridcraft_engine::core::parse::{canonical_typed_input, parse_input};
-use gridcraft_engine::core::{CellRef, Value};
-use gridcraft_engine::model::Workbook;
+use gridcraft_engine::core::{CellRef, Value, number_to_text};
+use gridcraft_engine::model::{Sheet, Workbook};
 use gridcraft_engine::{Session, display};
 use serde_json::json;
 
@@ -26,6 +26,25 @@ fn literal(value: &Value) -> String {
             format!("{{{}}}", lines.join(";"))
         }
     }
+}
+
+/// The value of a cell that shows a percentage, as one. A number typed in such a cell is a
+/// percentage from 1 up and a fraction below it, so 150% opened as `1.5` and changed to `1.6`
+/// would become 1.6%.
+fn percent(wb: &Workbook, sheet: &Sheet, at: CellRef) -> Option<String> {
+    let cell = sheet.cell(at)?;
+    let Value::Number(n) = cell.value else {
+        return None;
+    };
+    let format = wb.styles.get(cell.style).num_fmt.as_str();
+    // What is in quotes is text.
+    let shows = format.split('"').step_by(2).any(|part| part.contains('%'));
+    if !shows || cell.formula.is_some() || cell.py.is_some() {
+        return None;
+    }
+    let text = number_to_text(n * 100.0);
+    let plain = !text.contains('E');
+    plain.then(|| format!("{}%", text.replace('.', &wb.region.decimal.to_string())))
 }
 
 /// The number format of a cell whose column may have to widen for what it shows: a date or an
@@ -86,11 +105,15 @@ impl Book {
                 let _ = session.execute("home.numberFormat", given);
             }
         };
+        let calculated = is_formula(&input) && self.is_calculated(sheet, cell);
         let done = self.together("Enter Cell", "cell.set", |session| {
             session.execute("cell.set", set)?;
             widen(session);
             Ok(())
         });
+        if done.is_ok() && is_formula(&input) {
+            self.fill_column(sheet, cell, calculated);
+        }
         self.message = done.err();
         self.message.is_none()
     }
@@ -111,7 +134,7 @@ impl Book {
     pub fn edit_text(&self, cell: CellRef) -> String {
         match (self.workbook(), self.sheet()) {
             (Some(wb), Some(sheet)) if !display::formula_hidden(wb, sheet, cell) => {
-                display::edit_text(wb, sheet, cell)
+                percent(wb, sheet, cell).unwrap_or_else(|| display::edit_text(wb, sheet, cell))
             }
             _ => String::new(),
         }

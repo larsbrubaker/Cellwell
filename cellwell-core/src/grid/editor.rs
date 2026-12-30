@@ -117,6 +117,9 @@ pub(super) enum After {
         dr: i64,
         dc: i64,
     },
+    Tab {
+        back: bool,
+    },
     /// An arrow: one cell on, as when nothing is typed.
     Go {
         dr: i64,
@@ -394,6 +397,7 @@ impl Grid {
         match after {
             After::Stay => {}
             After::Move { dr, dc } => self.step(dr, dc),
+            After::Tab { back } => self.tab(back),
             After::Go { dr, dc } => {
                 self.tabs = None;
                 self.step(dr, dc);
@@ -493,6 +497,22 @@ impl Grid {
         } else {
             // Says why, with the editor still open.
             self.commit_edit(After::Stay);
+        }
+    }
+
+    /// Tab: a cell on, and from the last cell of a table to a new row of it.
+    pub(super) fn tab(&mut self, back: bool) {
+        let one = {
+            let mut book = self.book.borrow_mut();
+            let selection = book.selection();
+            !back && selection.is_single_cell() && book.next_table_row(selection.active)
+        };
+        if one {
+            self.tabs = None;
+            self.reveal_selection();
+            agg_gui::animation::request_draw();
+        } else {
+            self.step(0, if back { -1 } else { 1 });
         }
     }
 
@@ -646,10 +666,7 @@ impl Grid {
                 let (dr, dc) = self.book.borrow().enter_step(mods.shift);
                 After::Move { dr, dc }
             }
-            Key::Tab => After::Move {
-                dr: 0,
-                dc: if mods.shift { -1 } else { 1 },
-            },
+            Key::Tab => After::Tab { back: mods.shift },
             Key::ArrowUp if arrows => After::Go { dr: -1, dc: 0 },
             Key::ArrowDown if arrows => After::Go { dr: 1, dc: 0 },
             Key::ArrowLeft if arrows => After::Go { dr: 0, dc: -1 },

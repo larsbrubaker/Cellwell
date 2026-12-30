@@ -132,3 +132,36 @@ fn a_column_widens_for_a_date_or_an_amount() {
     enter(&mut rig, "H2", "123456789012");
     assert_eq!([5, 6, 7].map(|c| rig.width(c)), [40.0, 64.0, 64.0]);
 }
+
+#[test]
+fn a_percentage_is_edited_as_one() {
+    for (region, half) in [("en-US", "12.5%"), ("de-DE", "12,5%")] {
+        let mut rig = Rig::new(Book::new());
+        let region = cellwell_core::region(region);
+        rig.book.borrow_mut().session.set_system_region(region);
+        rig.set("B2", "1.5");
+        rig.set("B3", "0.125");
+        rig.set("B4", "0.07");
+        rig.run(
+            "home.numberFormat",
+            json!({"range": "B2:B4", "code": "0.0%"}),
+        );
+        let bar = |rig: &Rig, cell: &str| {
+            let cell = CellRef::parse(cell).unwrap();
+            rig.book.borrow().bar_text(cell)
+        };
+        assert_eq!(bar(&rig, "B2"), "150%");
+        assert_eq!(bar(&rig, "B3"), half);
+        assert_eq!(bar(&rig, "B4"), "7%");
+        // Opened and one digit changed: 150% to 160%.
+        rig.run("selection.set", json!({"range": "B2"}));
+        rig.key(Key::F(2), NONE);
+        for key in [Key::Backspace, Key::Backspace, Key::Backspace] {
+            rig.key(key, NONE);
+        }
+        rig.type_text("60%");
+        rig.key(Key::Enter, NONE);
+        assert_eq!(number(&rig, "B2"), Some(1.6));
+        assert_eq!(rig.style("B2").num_fmt.as_str(), "0.0%");
+    }
+}
