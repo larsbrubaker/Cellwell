@@ -188,3 +188,21 @@ fn text_is_repeated_or_spread_over_its_cell() {
     assert_eq!(ink(&mut rig, "Justify", "www ww"), [true, false, false]);
     assert_eq!(ink(&mut rig, "Distributed", "www ww"), [true, false, true]);
 }
+
+#[test]
+fn a_row_makes_room_for_justified_text() {
+    let mut rig = Rig::new(Book::new());
+    rig.set(
+        "B2",
+        "words that take more than the one line there is room for",
+    );
+    let tall = |rig: &Rig| rig.book.borrow().sheet().unwrap().row_height(1);
+    let one = tall(&rig);
+    rig.run("selection.set", json!({"range": "B2"}));
+    pick(&mut rig, "home.justify", json!({}));
+    assert_eq!(
+        rig.style("B2").align.h,
+        gridcraft_engine::model::HAlign::Justify
+    );
+    assert!(tall(&rig) > one * 2.0, "{} and {one}", tall(&rig));
+}

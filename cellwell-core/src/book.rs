@@ -331,7 +331,7 @@ impl Book {
 
     /// Carries out a command a person picked. One that needs to know more opens its dialog.
     pub fn invoke(&mut self, invoke: Invoke) {
-        let Invoke { id, mut params } = invoke;
+        let Invoke { id, mut params } = invoke.wrapping();
         if let Some(spec) = gridcraft_engine::find_command(&id)
             && let Err(why) = (spec.enabled)(&self.session)
         {
