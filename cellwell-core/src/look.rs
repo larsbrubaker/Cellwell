@@ -14,8 +14,8 @@ use agg_gui::{Color, Font};
 use gridcraft_engine::cf::{CfCache, CfLook};
 use gridcraft_engine::core::{CellRef, Value};
 use gridcraft_engine::model::{
-    BorderLine, BorderStyle, Color as CellColor, HAlign, PatternType, Sheet, Style, Underline,
-    VAlign, VertAlign, Workbook,
+    BorderLine, BorderStyle, Color as CellColor, HAlign, PatternType, ReadingOrder, Sheet, Style,
+    Underline, VAlign, VertAlign, Workbook,
 };
 use gridcraft_engine::{display, numfmt};
 
@@ -284,16 +284,13 @@ fn text_of(
     if text.is_empty() {
         return None;
     }
+    let rtl = runs::is_rtl(&text, style.align.reading_order);
     let h = match (style.align.h, &value) {
         (HAlign::General, Value::Number(_)) => HAlign::Right,
         (HAlign::General, Value::Bool(_) | Value::Error(_)) => HAlign::Center,
         (HAlign::General, _) if numeric => HAlign::Right,
         // Text that runs from right to left starts at the right, as the engine prints it.
-        (HAlign::General, _)
-            if !sheet.right_to_left && runs::is_rtl(&text, style.align.reading_order) =>
-        {
-            HAlign::Right
-        }
+        (HAlign::General, _) if rtl && !sheet.right_to_left => HAlign::Right,
         (HAlign::General, _) => HAlign::Left,
         (h, _) => h,
     };
@@ -349,9 +346,15 @@ fn text_of(
         }
         vec![Line::new(text, wide)]
     };
+    // Every line runs the way the whole text does.
+    let order = if rtl {
+        ReadingOrder::RightToLeft
+    } else {
+        ReadingOrder::LeftToRight
+    };
     for line in &mut lines {
         let slant = (style.font.bold, style.font.italic);
-        line.take_apart(fonts, &font, slant, size, style.align.reading_order);
+        line.take_apart(fonts, &font, slant, size, Some(order));
     }
     // A shrunk line is as low as its letters; a raised one keeps its place on the line.
     let line = if raise == 0.0 { size } else { whole };
