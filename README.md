@@ -41,6 +41,7 @@ A file can also be dropped on the window.
 | Alt/Option + Down | open the button of a filtered header or a cell with a list |
 | Cmd/Ctrl + O, S, N, W | open, save, new, close |
 | Cmd/Ctrl + C, X, V, Z, Y, A | copy, cut, paste, undo, redo, select all |
+| Cmd/Ctrl + Shift + V | paste only the values |
 | Cmd/Ctrl + B, I, U, 1 | bold, italic, underline, Format Cells |
 | F6 | to the Name Box, and from there with Shift + Tab to the tools; F6 or Escape goes back |
 
@@ -99,8 +100,9 @@ deleted without the hidden ones between them, and AutoSum adds up only them. Wha
 something without showing it asks first: merging cells that hold something, sorting one column of a list,
 splitting text over other cells, saving to a file that cannot hold everything.
 
-A formula typed in a table goes down its whole column, as a step of its own to undo. Web and mail
-addresses become links the same way.
+A formula typed in a table goes down its whole column, a number typed right above a total is counted in it,
+and web and mail addresses become links, each as a step of its own to undo. An entry below a list looks
+like the list.
 
 A PivotTable sums up a list by its columns. Its field list puts them in rows, columns, values and
 filters, and its own menus appear while the active cell is in it.

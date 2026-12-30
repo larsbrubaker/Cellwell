@@ -66,6 +66,18 @@ impl Book {
                     self.note_pasted();
                 }
             }
+            // Only the values: of what another program copied that is its text.
+            "edit.pasteSpecial" if *params == json!({"what": "values"}) => {
+                let text = agg_gui::clipboard::get_text().filter(|t| !t.is_empty());
+                let foreign = text.filter(|t| {
+                    self.session.clipboard.is_none() || t.trim_end() != self.copied_text.trim_end()
+                });
+                let Some(text) = foreign else {
+                    return false;
+                };
+                let text = self.as_pasted(text);
+                self.run("edit.paste", json!({"text": text}));
+            }
             _ => return false,
         }
         true

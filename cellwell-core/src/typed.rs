@@ -10,6 +10,7 @@ use gridcraft_engine::{Session, display};
 use serde_json::json;
 
 use crate::Book;
+use crate::extending::follow_format;
 use crate::formula::is_formula;
 
 /// A value as a formula writes it. Lines of an array end in semicolons.
@@ -122,7 +123,14 @@ impl Book {
                 matches!(parse_input(&input, wb.date_system).value, Value::Number(_))
             });
         if !number {
-            let done = self.run("cell.set", set).is_some();
+            let done = self.together("Enter Cell", "cell.set", |session| {
+                if !input.is_empty() {
+                    follow_format(session, sheet, cell);
+                }
+                session.execute("cell.set", set)
+            });
+            self.message = done.err();
+            let done = self.message.is_none();
             if done && let Some(target) = address(&input) {
                 self.link(sheet, cell, &target);
             }
@@ -139,12 +147,23 @@ impl Book {
                 let _ = session.execute("home.numberFormat", given);
             }
         };
+        let fresh = self
+            .workbook()
+            .and_then(|wb| wb.sheet(sheet))
+            .is_some_and(|s| {
+                let held = s.cell(cell);
+                held.is_none_or(|c| !c.has_content())
+            });
         let calculated = is_formula(&input) && self.is_calculated(sheet, cell);
         let done = self.together("Enter Cell", "cell.set", |session| {
+            follow_format(session, sheet, cell);
             session.execute("cell.set", set)?;
             widen(session);
             Ok(())
         });
+        if done.is_ok() && fresh {
+            self.extend_totals(sheet, cell);
+        }
         if done.is_ok() && is_formula(&input) {
             self.fill_column(sheet, cell, calculated);
         }
