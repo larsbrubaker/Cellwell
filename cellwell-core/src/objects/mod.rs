@@ -4,6 +4,7 @@
 //! - this file: where they are on screen, and the one that is selected.
 //! - [`prims`]: draws what the engine made of a chart.
 //! - [`paint`]: draws the objects themselves.
+//! - [`picture`]: copies a picture of one.
 //! - [`equation`]: draws equations.
 //! - [`widgets`]: slicers, buttons, sliders and spin buttons, which a press works.
 //! - [`hand`]: selecting, moving and resizing them.
@@ -13,6 +14,7 @@ pub(crate) mod hand;
 pub(crate) mod icons;
 pub(crate) mod ink;
 pub(crate) mod paint;
+pub(crate) mod picture;
 mod prims;
 pub(crate) mod widgets;
 
