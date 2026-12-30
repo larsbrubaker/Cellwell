@@ -364,3 +364,24 @@ fn the_commands_of_a_selected_object_work_on_it() {
     }
     assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
+
+#[test]
+fn shift_keeps_a_size_in_proportion_and_a_move_straight() {
+    let mut rig = charted();
+    let (x, y) = corner();
+    let mut drag = |from: (f64, f64), to: (f64, f64)| {
+        rig.press(from.0, from.1, NONE);
+        rig.app.on_modifiers_changed(SHIFT);
+        rig.move_to(to.0, to.1);
+        rig.frame();
+        let left = agg_gui::MouseButton::Left;
+        rig.app.on_mouse_up(to.0, to.1 + MENU, left, SHIFT);
+        rig.app.on_modifiers_changed(NONE);
+        anchor(&rig)
+    };
+    // From 300 by 200.
+    let a = drag((x + 300.0, y + 200.0), (x + 360.0, y + 204.0));
+    assert_eq!((a.width, a.height), (360.0, 240.0));
+    let a = drag((x + 50.0, y + 50.0), (x + 50.0 + 64.0, y + 70.0));
+    assert_eq!((a.cell.a1().as_str(), a.dx, a.dy), ("E2", 0.0, 0.0));
+}

@@ -164,3 +164,40 @@ fn its_menus_come_with_it_and_every_choice_in_them_works() {
     pick(&mut rig, "pivot.delete", json!({}));
     assert!(rig.book.borrow().sheet().unwrap().pivots.is_empty());
 }
+
+#[test]
+fn a_double_click_on_a_value_lists_its_records() {
+    let mut rig = started();
+    for (row, place) in [(0, "Rows"), (2, "Values")] {
+        click_row(&mut rig, row);
+        press_button(&mut rig, place);
+    }
+    rig.key(Key::Escape, NONE);
+    rig.frame();
+    let report = rig.book.borrow().sheet().unwrap().pivots[0].last_range;
+    let start = report.expect("a report").start;
+    let sheets = rig.sheets().len();
+    // The heading is not a value: it says so and nothing opens.
+    let (col, row) = (f64::from(start.col), f64::from(start.row));
+    let (x, y) = at(col, row);
+    rig.double_click(x, y);
+    rig.frame();
+    assert_eq!(rig.sheets().len(), sheets);
+    assert!(rig.book.borrow().draft.is_none(), "nothing to type in");
+    // The report has made its columns as wide as they need.
+    let left: f64 = (0..=start.col).map(|c| f64::from(rig.width(c))).sum();
+    let (x, y) = (36.0 + left + 10.0, at(col, row + 1.0).1);
+    rig.double_click(x, y);
+    rig.frame();
+    assert_eq!(
+        rig.sheets().len(),
+        sheets + 1,
+        "{:?}",
+        rig.book.borrow().message
+    );
+    assert_eq!(
+        (rig.text("A1"), rig.text("A2")),
+        ("Place".into(), "East".into())
+    );
+    assert_eq!((rig.text("C2"), rig.text("C3")), ("5".into(), "8".into()));
+}

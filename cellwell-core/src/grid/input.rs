@@ -530,7 +530,7 @@ impl Grid {
             && matches!(self.drag, Some(Drag::Cells { .. }))
         {
             self.drag = None;
-            self.begin_edit(None);
+            self.open_cell();
         }
         agg_gui::animation::request_draw();
         EventResult::Consumed

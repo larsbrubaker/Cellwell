@@ -22,6 +22,7 @@ use serde_json::json;
 use super::point::{Pointed, References};
 use super::{BAR_ROOM, EDITOR_FOCUS, GRID_FOCUS, Grid};
 use crate::book::SharedBook;
+use crate::commands::Invoke;
 use crate::complete;
 use crate::fonts::PX_PER_POINT;
 use crate::formula;
@@ -128,6 +129,25 @@ impl Grid {
 
     pub fn is_editing(&self) -> bool {
         self.edit.is_some()
+    }
+
+    /// A double click: a PivotTable's cells are not for typing in, so one of its values shows the
+    /// records it was made from.
+    pub(super) fn open_cell(&mut self) {
+        let in_pivot = {
+            let book = self.book.borrow();
+            let cell = book.selection().active;
+            let holds = |r: Option<RangeRef>| r.is_some_and(|r| r.contains(cell));
+            book.sheet()
+                .is_some_and(|s| s.pivots.iter().any(|p| holds(p.last_range)))
+        };
+        if in_pivot {
+            let details = Invoke::plain("pivot.showDetails");
+            self.book.borrow_mut().queue(details);
+            self.run_pending();
+        } else {
+            self.begin_edit(None);
+        }
     }
 
     /// Opens the editor on the active cell, holding `typed` or else the cell's own text.

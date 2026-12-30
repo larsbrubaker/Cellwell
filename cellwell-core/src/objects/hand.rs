@@ -107,12 +107,19 @@ impl Held {
 
     /// Where it would go, once the pointer has gone far enough to mean it.
     fn target(&self) -> Option<Area> {
-        let (dx, dy) = (self.to.x - self.from.x, self.to.y - self.from.y);
+        let (mut dx, mut dy) = (self.to.x - self.from.x, self.to.y - self.from.y);
         if dx.hypot(dy) < 3.0 {
             return None;
         }
+        // Shift keeps a move straight and a size in proportion.
+        let shift = agg_gui::current_modifiers().shift;
         let mut a = self.area;
         if self.side == WHOLE {
+            if shift && dx.abs() >= dy.abs() {
+                dy = 0.0;
+            } else if shift {
+                dx = 0.0;
+            }
             return Some(Area::new(
                 a.left + dx,
                 a.top + dy,
@@ -123,7 +130,7 @@ impl Held {
         let (w, h) = (a.width().max(1.0), a.height().max(1.0));
         let mut wide = (w + f64::from(self.side.x) * dx).max(LEAST);
         let mut tall = (h + f64::from(self.side.y) * dy).max(LEAST);
-        if self.locked && self.side.x != 0 && self.side.y != 0 {
+        if (self.locked || shift) && self.side.x != 0 && self.side.y != 0 {
             let by = (wide / w).max(tall / h);
             (wide, tall) = (w * by, h * by);
         }
