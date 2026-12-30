@@ -108,3 +108,25 @@ fn sorting_one_column_asks_about_those_beside_it() {
     pick(&mut rig, "data.sortAscending", json!({}));
     assert_eq!(texts(&rig, ["D2", "D3"]), "1 2");
 }
+
+#[test]
+fn splitting_text_asks_before_it_writes_over_what_is_beside() {
+    let mut rig = column(&[("A1", "x,y"), ("A2", "z"), ("B2", "kept")]);
+    let split = |rig: &mut Rig| {
+        rig.run("selection.set", json!({"range": "A1:A2"}));
+        pick(rig, "data.textToColumns", json!({}));
+        press_button(rig, "OK");
+    };
+    let asks = |rig: &Rig| matches!(rig.book.borrow().dialog, Some(Dialog::Confirm { .. }));
+    // Only the first has two parts, and B1 is free.
+    split(&mut rig);
+    assert!(!asks(&rig));
+    assert_eq!(texts(&rig, ["A1", "B1", "B2"]), "x y kept");
+    rig.run("edit.undo", json!({}));
+    rig.set("B1", "there");
+    split(&mut rig);
+    assert!(asks(&rig));
+    assert_eq!(texts(&rig, ["A1", "B1", "B2"]), "x,y there kept");
+    press_button(&mut rig, "Replace");
+    assert_eq!(texts(&rig, ["A1", "B1", "B2"]), "x y kept");
+}

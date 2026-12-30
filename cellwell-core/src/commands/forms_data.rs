@@ -3,6 +3,8 @@
 use gridcraft_engine::model::{CalcMode, CfOperator, ErrorStyle, Validation, ValidationKind};
 use serde_json::{Value as Json, json};
 
+use crate::Book;
+
 use super::forms::{Field, Form, Kind, PLAIN, field, when};
 use super::forms_home::{CHECK, NUMBER, RANGE, TEXT, absolute, active, selected};
 
@@ -84,6 +86,7 @@ pub static TEXT_TO_COLUMNS: Form = Form {
         params["destination"] = json!(active(book).a1());
         params
     },
+    run: Some(Book::split_text),
     ..PLAIN
 };
 
