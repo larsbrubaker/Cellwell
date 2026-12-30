@@ -41,6 +41,7 @@ pub mod objects;
 mod offer;
 mod palette;
 mod pivot;
+mod plain_text;
 mod runs;
 pub mod settings;
 mod sorting;
