@@ -133,11 +133,17 @@ impl FormulaStrip {
                     caret: Some(caret),
                 }
             }
-            (None, None) => Shown {
-                text: line(&book.edit_text(book.selection().active), SHOWN),
-                color: TEXT.now(),
-                caret: None,
-            },
+            (None, None) => {
+                let cell = book.selection().active;
+                // The formula it comes from, which is changed in the cell that has it.
+                let spilled = book.spilled_formula(cell);
+                let color = if spilled.is_some() { DIM } else { TEXT };
+                Shown {
+                    text: line(&spilled.unwrap_or_else(|| book.edit_text(cell)), SHOWN),
+                    color: color.now(),
+                    caret: None,
+                }
+            }
         }
     }
 

@@ -173,6 +173,13 @@ impl Grid {
             }
             Key::Escape if self.stop_selecting() => {}
             Key::F(4) if bare && !mods.shift => return self.repeat(),
+            // Pastes what is outlined as copied, once.
+            Key::Enter if bare && !mods.shift && self.book.borrow().is_copying() => {
+                for id in ["edit.paste", "edit.clearClipboard"] {
+                    self.book.borrow_mut().queue(Invoke::plain(id));
+                }
+                self.run_pending();
+            }
             // Back to the active cell alone.
             Key::Backspace if bare && mods.shift => {
                 let mut book = self.book.borrow_mut();

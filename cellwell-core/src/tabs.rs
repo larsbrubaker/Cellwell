@@ -313,7 +313,8 @@ impl TabStrip {
             .count()
     }
 
-    fn drop_tab(&mut self) {
+    /// Puts a lifted tab where it was dropped, or a copy of its sheet.
+    fn drop_tab(&mut self, copy: bool) {
         let Some(lifted) = self.lifted.take().filter(|l| l.moving) else {
             return;
         };
@@ -324,6 +325,10 @@ impl TabStrip {
             Some(tab) => tab.sheet,
             None => self.tabs.last().map_or(0, |t| t.sheet + 1),
         };
+        if copy {
+            let params = json!({"sheet": lifted.sheet, "to": before, "copy": true});
+            return self.run("sheet.move", params);
+        }
         // The engine counts places without the sheet that moves.
         let to = before - usize::from(before > lifted.sheet);
         if to != lifted.sheet {
@@ -444,9 +449,10 @@ impl Widget for TabStrip {
             }
             Event::MouseUp {
                 button: MouseButton::Left,
+                modifiers,
                 ..
             } => {
-                self.drop_tab();
+                self.drop_tab(modifiers.ctrl || modifiers.alt || modifiers.meta);
                 EventResult::Consumed
             }
             Event::MouseCaptureLost => {

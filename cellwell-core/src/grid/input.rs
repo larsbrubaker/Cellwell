@@ -413,6 +413,17 @@ impl Grid {
             return EventResult::Consumed;
         }
         if !picks
+            && !command(mods)
+            && !mods.shift
+            && let Some(Some(cell)) = self.with_view(|_| ()).map(|()| {
+                let view = self.view()?;
+                self.check_at(&view, pos)
+            })
+        {
+            self.press_check(cell);
+            return EventResult::Consumed;
+        }
+        if !picks
             && command(mods)
             && let Some(cell) = self.link_at(pos)
         {
@@ -600,7 +611,8 @@ impl Grid {
                     });
                     return EventResult::Ignored;
                 }
-                let button = !on_bar && self.button_at(down).is_some();
+                let check = self.view().and_then(|v| self.check_at(&v, down)).is_some();
+                let button = !on_bar && (check || self.button_at(down).is_some());
                 let grip = if on_bar { None } else { self.grip(down) };
                 set_cursor_icon(match grip {
                     _ if button => CursorIcon::PointingHand,

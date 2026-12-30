@@ -21,6 +21,7 @@ use serde_json::json;
 use super::point::{Pointed, References};
 use super::{BAR_ROOM, EDITOR_FOCUS, GRID_FOCUS, Grid};
 use crate::book::SharedBook;
+use crate::complete;
 use crate::fonts::PX_PER_POINT;
 use crate::formula;
 use crate::geometry::block;
@@ -39,6 +40,8 @@ pub(super) struct Edit {
     /// Began by typing over the cell: arrow keys then finish the edit instead of moving the
     /// caret, as in Excel.
     typed_over: bool,
+    /// The text as it was completed, and the entry it was completed to.
+    completed: Option<(String, String)>,
     /// The reference last put in by pointing.
     pub(super) pointed: Option<Pointed>,
     /// Why the text was refused, until it is changed: its epoch then, and what was said.
@@ -82,6 +85,17 @@ fn completions(book: &SharedBook, text: &str, caret: usize) -> TextSuggestionLis
         })
         .collect();
     TextSuggestionList::new(at.start, at.len(), rows)
+}
+
+impl Edit {
+    /// What is entered: the text, or the entry it was completed to and left as.
+    fn entered(&self) -> String {
+        let text = self.state.borrow().text.clone();
+        match &self.completed {
+            Some((shown, entry)) if *shown == text => entry.clone(),
+            _ => text,
+        }
+    }
 }
 
 /// Where to go after an edit.
@@ -183,6 +197,7 @@ impl Grid {
             state,
             original,
             typed_over: typed.is_some(),
+            completed: None,
             pointed: None,
             refused: None,
             goes_back: true,
@@ -324,7 +339,7 @@ impl Grid {
     /// editor stays open with the reason beside it.
     pub(super) fn commit_edit(&mut self, after: After) -> bool {
         if let Some(edit) = &self.edit {
-            let text = edit.state.borrow().text.clone();
+            let text = edit.entered();
             let entered =
                 text == edit.original || self.book.borrow_mut().enter(edit.sheet, edit.cell, &text);
             if !entered {
@@ -354,7 +369,7 @@ impl Grid {
     /// Enters what was typed in all the selected cells.
     fn fill_edit(&mut self) {
         let Some(edit) = &self.edit else { return };
-        let (text, sheet) = (edit.state.borrow().text.clone(), edit.sheet);
+        let (text, sheet) = (edit.entered(), edit.sheet);
         // Pointing at another sheet's cells can have left it shown.
         if self.book.borrow().key().sheet != sheet {
             self.commit_edit(After::Stay);
@@ -423,6 +438,35 @@ impl Grid {
         }
     }
 
+    /// Types `more` at the end of the text and, when that leaves only one entry it can be, puts
+    /// the rest of it after the caret, selected. Says whether it did.
+    pub(super) fn complete(&mut self, more: &str) -> bool {
+        let Some(edit) = self.edit.as_mut().filter(|e| e.typed_over) else {
+            return false;
+        };
+        let mut state = edit.state.borrow_mut();
+        let (from, to) = (
+            state.cursor.min(state.anchor),
+            state.cursor.max(state.anchor),
+        );
+        if to != state.text.len() {
+            return false;
+        }
+        let typed = format!("{}{more}", &state.text[..from]);
+        let Some((entry, rest)) = complete::entry(&self.book.borrow(), edit.cell, &typed) else {
+            return false;
+        };
+        state.anchor = typed.len();
+        state.text = typed + &rest;
+        state.cursor = state.text.len();
+        state.note_text_change();
+        edit.completed = Some((state.text.clone(), entry));
+        drop(state);
+        agg_gui::animation::request_layout();
+        agg_gui::animation::request_draw();
+        true
+    }
+
     fn editor_key(&mut self, key: &Key, mods: Modifiers) -> EventResult {
         let Some(edit) = &self.edit else {
             return EventResult::Ignored;
@@ -462,6 +506,12 @@ impl Grid {
             return self.write_arguments();
         }
         if edit.typed_over && !mods.alt && self.pointing() && self.point_key(key, mods) {
+            return EventResult::Consumed;
+        }
+        if let Key::Char(c) = key
+            && !(mods.ctrl || mods.meta || mods.alt)
+            && self.complete(c.encode_utf8(&mut [0; 4]))
+        {
             return EventResult::Consumed;
         }
         let arrows = self.edit.as_ref().is_some_and(|e| e.typed_over) && plain;

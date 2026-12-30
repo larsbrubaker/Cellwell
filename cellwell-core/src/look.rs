@@ -21,6 +21,7 @@ use gridcraft_engine::{display, numfmt};
 
 use crate::book::SheetKey;
 use crate::fonts::{FontBook, PX_PER_POINT};
+use crate::grid::checks::Check;
 use crate::hatch::{Hatch, Hatches, parts};
 
 /// Space between a cell's side and its text, at 100% zoom.
@@ -68,6 +69,7 @@ pub struct Look {
     /// Position in its icon set (0 lowest) and the set's size.
     pub icon: Option<(usize, usize)>,
     pub text: Option<CellText>,
+    pub check: Option<Check>,
 }
 
 #[derive(Default)]
@@ -214,6 +216,7 @@ fn resolve(
         .as_ref()
         .map(|(set, i)| (*i, gridcraft_engine::cf::icon_count(set)));
     let icon_room = if icon.is_some() { 15.0 * zoom } else { 0.0 };
+    let check = Check::of(sheet, cell, &style);
     Look {
         hatch: hatch.filter(|_| conditional.scale_fill.is_none()),
         fill: conditional.scale_fill.map(rgb).or(fill),
@@ -222,7 +225,8 @@ fn resolve(
             .bar
             .map(|(part, c, _)| (f64::from(part).clamp(0.0, 1.0), rgb(c))),
         icon,
-        text: if conditional.hide_value {
+        check,
+        text: if conditional.hide_value || check.is_some() {
             None
         } else {
             text_of(wb, sheet, fonts, cell, &style, size, zoom, icon_room)

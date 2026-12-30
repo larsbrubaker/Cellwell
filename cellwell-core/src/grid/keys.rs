@@ -56,6 +56,7 @@ impl Grid {
             return EventResult::Consumed;
         }
         if self.button_key(key, mods)
+            || self.check_key(key, mods)
             || self.own_key(key, mods)
             || self.shortcut(key, mods).is_consumed()
         {
@@ -84,7 +85,10 @@ impl Grid {
             }
             Key::Enter => self.step(if mods.shift { -1 } else { 1 }, 0),
             Key::Tab => self.step(0, if mods.shift { -1 } else { 1 }),
-            Key::Char(c) if !cmd && !c.is_control() => self.begin_edit(Some(&c.to_string())),
+            Key::Char(c) if !cmd && !c.is_control() => {
+                self.begin_edit(Some(&c.to_string()));
+                self.complete("");
+            }
             _ => return EventResult::Ignored,
         }
         EventResult::Consumed

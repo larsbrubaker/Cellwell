@@ -50,11 +50,28 @@ const MORE: &[(&str, &str, &str)] = &[
     ("Alt+=", "formulas.autoSum", r#"{"function":"SUM"}"#),
     ("Alt+F1", "insert.chart", r#"{"type":"column"}"#),
     ("Alt+Shift+F1", "home.insertSheet", "{}"),
+    ("Ctrl+Shift+Space", "edit.selectAll", "{}"),
     ("Shift+F5", "edit.find", "{}"),
     ("Ctrl+Alt+F9", "formulas.calculateNow", "{}"),
     ("Ctrl+Shift+&", "home.borders", r#"{"preset":"outside"}"#),
     ("Ctrl+Shift+_", "home.borders", r#"{"preset":"none"}"#),
 ];
+
+/// Those of a Mac alone.
+const MAC: &[(&str, &str, &str)] = &[
+    ("Cmd+Shift+F", "data.filter", "{}"),
+    ("Cmd+Shift+H", "edit.replace", "{}"),
+    ("Cmd+Shift+R", "data.sort", "{}"),
+    ("Cmd+Alt+V", "edit.pasteSpecial", "{}"),
+    ("Cmd+Alt+0", "home.borders", r#"{"preset":"outside"}"#),
+    ("Cmd+Alt+-", "home.borders", r#"{"preset":"none"}"#),
+    ("Cmd+Shift+Space", "edit.selectAll", "{}"),
+    ("Ctrl+L", "formulas.defineName", "{}"),
+    ("Ctrl+U", "edit.beginEdit", "{}"),
+];
+
+/// Those of the other systems.
+const OTHERS: &[(&str, &str, &str)] = &[("Ctrl+L", "insert.table", "{}")];
 
 /// A key press as the tables state it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -161,7 +178,8 @@ fn table(mac: bool) -> &'static [(Chord, Invoke)] {
             }
             Some((parse(&text(c.id, mac)?)?, Invoke::plain(c.id)))
         });
-        let more = MORE.iter().filter_map(|(keys, id, params)| {
+        let own = if mac { MAC } else { OTHERS };
+        let more = MORE.iter().chain(own).filter_map(|(keys, id, params)| {
             let params: Json = serde_json::from_str(params).unwrap_or(json!({}));
             Some((parse(keys)?, Invoke::new(*id, params)))
         });

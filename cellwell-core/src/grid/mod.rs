@@ -11,6 +11,7 @@
 
 mod breaks;
 pub(crate) mod buttons;
+pub mod checks;
 mod editor;
 mod hand;
 mod headings;

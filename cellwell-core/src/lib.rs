@@ -19,7 +19,9 @@
 
 pub mod bar;
 pub mod book;
+mod clipboard;
 pub mod commands;
+mod complete;
 mod context;
 pub mod dialogs;
 pub mod files;

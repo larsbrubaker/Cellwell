@@ -49,8 +49,11 @@ pub fn is_formula(text: &str) -> bool {
 /// The tokens of a formula, as far as it can be read. Text or a sheet name still open at its end
 /// is left out: nothing in it is a reference.
 fn tokens(text: &str) -> Vec<Token> {
-    let Some(body) = text.strip_prefix('=') else {
-        return Vec::new();
+    // A formula can begin with a sign, which is part of it.
+    let (body, from) = match text.strip_prefix('=') {
+        Some(body) => (body, 1),
+        None if text.starts_with(['+', '-']) => (text, 0),
+        None => return Vec::new(),
     };
     let read = tokenize(body).or_else(|e| match body.get(..e.pos) {
         Some(before) => tokenize(before),
@@ -59,8 +62,8 @@ fn tokens(text: &str) -> Vec<Token> {
     let mut tokens = read.unwrap_or_default();
     tokens.retain(|t| t.tok != Tok::Eof);
     for t in &mut tokens {
-        t.start += 1;
-        t.end += 1;
+        t.start += from;
+        t.end += from;
     }
     tokens
 }
@@ -137,7 +140,7 @@ pub fn references(text: &str) -> Vec<Reference> {
 /// Whether a reference can go at the caret: after an operator, a bracket or a separator, with
 /// nothing already there.
 pub fn takes_reference(text: &str, caret: usize) -> bool {
-    if !text.starts_with('=') || caret == 0 || in_quotes(text, caret) {
+    if !text.starts_with(['=', '+', '-']) || caret == 0 || in_quotes(text, caret) {
         return false;
     }
     let tokens = tokens(text);

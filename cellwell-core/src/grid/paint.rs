@@ -131,6 +131,9 @@ impl Painter<'_> {
     }
 }
 
+/// A dash of the outline of copied cells, with the space after it.
+const DASH: f64 = 8.0;
+
 /// A cell to draw: where, and its look.
 struct Shown {
     cell: CellRef,
@@ -163,6 +166,7 @@ impl Grid {
                 },
                 slicers: &self.slicer_rows,
             };
+            let copied = book.copied();
             for pane in view.panes() {
                 p.clipped(pane.clip, |p| {
                     objects::background(p.ctx, &scene, &mut drawn, &pane);
@@ -190,11 +194,17 @@ impl Grid {
                         }
                     }
                     for s in &shown {
+                        if let Some(check) = s.look.check {
+                            check.paint(p, s.area, view.zoom);
+                        }
                         borders(p, s);
                     }
                     objects::sparklines(p.ctx, &scene, &mut drawn, &pane);
                     if book.object().is_none() {
                         paint_selection(p, &view, sheet, &book.selection());
+                    }
+                    for range in &copied {
+                        dashes(p, &view, *range);
                     }
                 });
             }
@@ -705,6 +715,40 @@ fn paint_selection(
             1.0
         };
         p.frame(a, thick, ACCENT);
+    }
+}
+
+/// The dashed outline of copied cells.
+fn dashes(p: &mut Painter<'_>, view: &View<'_>, range: RangeRef) {
+    let a = view.range(block(range));
+    let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
+    // Only what is near the window, starting on a whole dash so that they scroll with the cells.
+    let near = |from: f64, to: f64, end: f64| {
+        let skipped = ((-20.0 - from) / DASH).ceil().max(0.0);
+        (from + skipped * DASH, to.min(end + 20.0))
+    };
+    let (x0, x1) = near(a.left, a.right, view.width);
+    let (y0, y1) = near(a.top, a.bottom, view.height);
+    for (ink, long) in [(Color::white(), DASH), (ACCENT, DASH * 0.6)] {
+        p.ctx.set_fill_color(ink);
+        p.ctx.begin_path();
+        let mut x = x0;
+        while x < x1 {
+            let wide = long.min(x1 - x);
+            for top in [a.top, a.bottom - 2.0] {
+                p.ctx.rect(x, p.height - top - 2.0, wide, 2.0);
+            }
+            x += DASH;
+        }
+        let mut y = y0;
+        while y < y1 {
+            let tall = long.min(y1 - y);
+            for left in [a.left, a.right - 2.0] {
+                p.ctx.rect(left, p.height - y - tall, 2.0, tall);
+            }
+            y += DASH;
+        }
+        p.ctx.fill();
     }
 }
 

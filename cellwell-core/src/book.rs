@@ -74,6 +74,8 @@ pub struct Book {
     pub arrows: Vec<crate::trace::Arrow>,
     /// What moving about does to the selection.
     pub selecting: crate::grid::modes::Selecting,
+    /// The cells on the clipboard are shown as copied.
+    pub(crate) copying: bool,
     /// The last change of format or of rows and columns, for doing it again.
     pub(crate) last: Option<Invoke>,
     /// The room the grid has for cells.
@@ -113,6 +115,7 @@ impl Book {
             draft: None,
             selecting: Default::default(),
             last: None,
+            copying: false,
             pending: VecDeque::new(),
             edit_request: None,
             edit_caret: None,
@@ -189,7 +192,9 @@ impl Book {
     /// engine asks of the interface while it runs.
     pub fn run(&mut self, id: &str, params: Json) -> Option<Json> {
         let again = again::repeats(id).then(|| params.clone());
+        let before = self.key();
         let result = self.session.run(id, params);
+        self.note_copying(id, before);
         if let (Some(params), Ok(_)) = (again, &result) {
             self.last = Some(again::on_selection(id, params));
         }
@@ -217,6 +222,7 @@ impl Book {
 
     /// Runs several commands as one step to undo; if one is refused none of them is kept.
     pub fn ask_together(&mut self, label: &str, steps: &[(&str, Json)]) -> Result<Json, String> {
+        let before = self.key();
         let result = self.session.grouped(label, |session| {
             let mut last = Json::Null;
             for (id, params) in steps {
@@ -224,6 +230,7 @@ impl Book {
             }
             Ok(last)
         });
+        self.note_copying(steps.first().map_or("", |s| s.0), before);
         for request in self.session.take_ui_requests() {
             self.answer(request);
         }
@@ -639,27 +646,6 @@ impl Book {
         }
     }
 
-    /// Copying and pasting go through the system's clipboard as well as the engine's.
-    fn clipboard_command(&mut self, id: &str, params: &Json) -> bool {
-        match id {
-            "edit.copy" | "edit.cut" | "edit.copyMarkdown" => {
-                let copied = self.run(id, params.clone());
-                if let Some(text) = copied.as_ref().and_then(|r| r["text"].as_str()) {
-                    agg_gui::clipboard::set_text(text);
-                }
-            }
-            "edit.paste" => {
-                let mut params = params.clone();
-                if let Some(text) = agg_gui::clipboard::get_text() {
-                    params["text"] = json!(text);
-                }
-                self.run(id, params);
-            }
-            _ => return false,
-        }
-        true
-    }
-
     /// The block of filled cells around the active one, or the selection when it is larger than
     /// a cell: what a command about "this data" means.
     pub fn region_a1(&self) -> String {
@@ -724,6 +710,13 @@ impl Book {
         let to = if up { zoom / 10 + 1 } else { (zoom - 1) / 10 };
         let percent = (to * 10).clamp(10, 400);
         self.queue(Invoke::new("view.zoom", json!({"percent": percent})));
+    }
+
+    /// The formula whose values run over into a cell that holds nothing itself.
+    pub fn spilled_formula(&self, cell: CellRef) -> Option<String> {
+        let from = self.sheet()?.spill_anchor(cell)?;
+        let text = self.edit_text(from);
+        (!text.is_empty()).then_some(text)
     }
 
     /// The text a cell shows.
