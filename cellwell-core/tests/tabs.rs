@@ -71,3 +71,18 @@ fn tabs_that_fit_have_no_arrows() {
     press_at(&mut rig, BACK, strip.y + strip.height / 2.0);
     assert_eq!(active(&rig), 0);
 }
+
+#[test]
+fn the_button_for_a_new_sheet_stays_in_sight() {
+    let (mut rig, y) = many();
+    let count = |rig: &Rig| rig.book.borrow().workbook().unwrap().sheets.len();
+    let mut added = false;
+    // It is right before the sums and the zoom.
+    for x in (0..200).map(|i| SIZE.width - 100.0 - f64::from(i)) {
+        if !added {
+            press_at(&mut rig, x, y);
+            added = count(&rig) == 21;
+        }
+    }
+    assert!(added);
+}

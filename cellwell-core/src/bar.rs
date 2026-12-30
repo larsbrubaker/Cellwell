@@ -26,6 +26,9 @@ use crate::strips::{
 };
 
 const ENTER: crate::strips::Ink = crate::strips::Ink::new(0x1b874b, 0x6fd39a);
+/// The Name Box, for F6.
+pub const NAME_FOCUS: agg_gui::focus::FocusId = 0x6e61_6d65;
+
 const NAME_BOX: f64 = 112.0;
 const BUTTON: f64 = 26.0;
 const PAD: f64 = 8.0;
@@ -576,6 +579,7 @@ impl NameBox {
                 agg_gui::focus::request_focus(GRID_FOCUS);
                 agg_gui::animation::request_layout();
             })
+            .with_focus_id(NAME_FOCUS)
             .with_name("Name Box")
             .with_access_name("Name Box");
         Self {
@@ -627,7 +631,8 @@ impl Widget for NameBox {
                 agg_gui::animation::request_layout();
             }
             Event::KeyDown {
-                key: Key::Escape, ..
+                key: Key::Escape | Key::F(6),
+                ..
             } => {
                 agg_gui::focus::request_focus(GRID_FOCUS);
                 agg_gui::animation::request_layout();

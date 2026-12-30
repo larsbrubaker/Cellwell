@@ -75,6 +75,8 @@ pub struct TabStrip {
     scroll: f64,
     /// The furthest they scroll, zero when they all fit.
     past: f64,
+    /// Where the button for a new sheet is.
+    add: f64,
     /// The sheet last scrolled to.
     shown: Option<(u64, usize, usize)>,
     lifted: Option<Lifted>,
@@ -95,6 +97,7 @@ impl TabStrip {
             tabs: Vec::new(),
             scroll: 0.0,
             past: 0.0,
+            add: MARGIN,
             shown: None,
             lifted: None,
             sums: None,
@@ -249,11 +252,14 @@ impl TabStrip {
             tab.left += arrows - self.scroll;
             tab.right += arrows - self.scroll;
         }
+        // It stays in sight when the tabs do not.
+        let end = self.tabs.last().map_or(MARGIN, |t| t.right);
+        self.add = end.min(self.room() - ADD).max(self.first());
     }
 
     /// Where the button that adds a sheet starts.
     fn add_left(&self) -> f64 {
-        self.tabs.last().map_or(MARGIN, |t| t.right)
+        self.add
     }
 
     /// Where the tabs start showing.
@@ -532,7 +538,7 @@ impl Widget for TabStrip {
                 ctx.fill();
             }
         }
-        ctx.clip_rect(first, 0.0, (room - first).max(0.0), h);
+        ctx.clip_rect(first, 0.0, (add + 1.0 - first).max(0.0), h);
         for tab in &self.tabs {
             let (x, wide) = (tab.left, tab.right - tab.left);
             let on = tab.sheet == active;
@@ -546,8 +552,6 @@ impl Widget for TabStrip {
             ctx.set_fill_color(if on { TEXT.now() } else { DIM.now() });
             ctx.fill_text(&tab.name, x + 12.0, BASELINE);
         }
-        ctx.set_fill_color(DIM.now());
-        ctx.fill_text("+", add + 10.0, BASELINE);
         if let Some(lifted) = self.lifted.as_ref().filter(|l| l.moving) {
             let slot = self.slot(lifted.at);
             let x = self.tabs.get(slot).map_or(add, |t| t.left);
@@ -556,6 +560,9 @@ impl Widget for TabStrip {
         ctx.restore();
 
         ctx.set_fill_color(DIM.now());
+        if add + ADD <= room + 1.0 {
+            ctx.fill_text("+", add + 10.0, BASELINE);
+        }
         let wide = measure_advance(&self.font, &sums, FONT_SIZE);
         ctx.fill_text(&sums, zoom_left - wide - 12.0, BASELINE);
         // Drawn, since the interface's font has no minus sign.

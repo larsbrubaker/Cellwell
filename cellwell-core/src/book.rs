@@ -224,8 +224,13 @@ impl Book {
     pub fn run(&mut self, id: &str, params: Json) -> Option<Json> {
         let again = again::repeats(id).then(|| params.clone());
         let before = self.key();
+        let cells = self.object.is_some().then(|| self.selection());
         let result = self.session.run(id, params);
         self.note_change(id, before);
+        if cells.is_some_and(|c| id == "selection.set" || c != self.selection()) {
+            // It went to cells, so the keyboard is theirs and not the chart's.
+            self.select_object(None);
+        }
         if let (Some(params), Ok(_)) = (again, &result) {
             self.last = Some(again::on_selection(id, params));
         }
