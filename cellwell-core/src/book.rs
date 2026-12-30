@@ -223,6 +223,9 @@ impl Book {
     /// Runs an engine command, keeping a refusal as the message to show, and answers what the
     /// engine asks of the interface while it runs.
     pub fn run(&mut self, id: &str, params: Json) -> Option<Json> {
+        if let Some(done) = self.instead(id, &params) {
+            return done;
+        }
         let again = again::repeats(id).then(|| params.clone());
         let params = match self.for_shown(id, params) {
             Ok(params) => params,
@@ -420,6 +423,7 @@ impl Book {
                 }
             }
             _ if id == "range.move" => self.move_cells(params),
+            _ if id.starts_with("home.merge") && self.asks_to_merge(&id, &params) => {}
             _ if id == "formulas.autoSum" => self.auto_sum(params),
             _ if id == "insert.table" => self.make_table(params),
             _ if id == "edit.formatPainter" && nothing_given => {

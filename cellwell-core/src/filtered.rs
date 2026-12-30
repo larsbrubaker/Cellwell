@@ -10,6 +10,7 @@ use gridcraft_engine::model::Sheet;
 use serde_json::{Value as Json, json};
 
 use crate::Book;
+use crate::areas::lines;
 
 /// The most separate runs of rows that are deleted at once.
 const PIECES: usize = 1_000;
@@ -61,7 +62,6 @@ fn is_for_shown(id: &str, params: &Json) -> bool {
         | "home.formatCells"
         | "home.lockCell"
         | "home.deleteRows" => true,
-        "home.deleteCells" => params["shift"] == "row",
         _ => false,
     }
 }
@@ -98,6 +98,11 @@ fn shown(sheet: &Sheet, range: RangeRef) -> Option<Vec<RangeRef>> {
         parts.push(part(from, range.end.row));
     }
     any.then_some(parts)
+}
+
+/// Whether a filter hides some rows of a range.
+pub(crate) fn hides(sheet: Option<&Sheet>, range: RangeRef) -> bool {
+    sheet.is_some_and(|s| shown(s, range).is_some())
 }
 
 /// `=SUM(C2:C9)` as `=SUBTOTAL(9,C2:C9)`, when a filter hides some of those rows.
@@ -172,6 +177,106 @@ impl Book {
             params["range"] = json!(list(&|r| r.a1()));
         }
         Ok(params)
+    }
+
+    /// Commands that are carried out in another way: on a filtered list so that what is hidden is
+    /// not written over or deleted, and in each part of a selection where the engine takes only
+    /// the first. Answers what [`Book::run`] does.
+    pub(crate) fn instead(&mut self, id: &str, params: &Json) -> Option<Option<Json>> {
+        let place = |key: &str| params[key].as_str().and_then(RangeRef::parse);
+        if !params["sheet"].is_null() {
+            return None;
+        }
+        let sheet = self.sheet()?;
+        let done = match id {
+            "edit.autoFill" => {
+                let (source, target) = (place("source")?, place("target")?);
+                let parts = shown(sheet, target)?;
+                self.fill_shown(source, target, parts, params)
+            }
+            "edit.fillSeries" => {
+                shown(sheet, place("range").unwrap_or(self.selection().current()))?;
+                Err("A filter hides some of these rows. Show them all to fill a series.".into())
+            }
+            "home.deleteCells" | "home.insertCells" => {
+                let ranges = match &params["range"] {
+                    Json::Null => self.selection().ranges.clone(),
+                    _ => vec![place("range")?],
+                };
+                let deletes = id == "home.deleteCells";
+                let hides = ranges.iter().any(|r| shown(sheet, *r).is_some());
+                let shift = params["shift"].as_str().unwrap_or_default();
+                if deletes && (shift.ends_with("ow") || shift.ends_with("olumn")) {
+                    let to = if shift.ends_with("ow") {
+                        "home.deleteRows"
+                    } else {
+                        "home.deleteColumns"
+                    };
+                    return Some(self.run(to, lines(&ranges, to == "home.deleteRows")));
+                }
+                if deletes && hides && shift != "left" {
+                    let why = "A filter hides some of these rows. Delete whole rows, which leaves the hidden ones, or show them all first.";
+                    Err(why.into())
+                } else if ranges.len() < 2 {
+                    return None;
+                } else {
+                    self.in_each(id, ranges, params)
+                }
+            }
+            _ => return None,
+        };
+        self.message = done.as_ref().err().cloned();
+        Some(done.ok())
+    }
+
+    /// Fills the rows shown of `target`. Down and up a filtered list it copies, as there is no
+    /// saying which rows a series would count.
+    fn fill_shown(
+        &mut self,
+        source: RangeRef,
+        target: RangeRef,
+        parts: Vec<RangeRef>,
+        params: &Json,
+    ) -> Result<Json, String> {
+        let across = source.start.row == target.start.row && source.end.row == target.end.row;
+        let last = |range: RangeRef, back: bool| {
+            let shown = parts.iter().filter_map(|p| p.intersection(&range));
+            if back {
+                shown.map(|r| r.start.row).min()
+            } else {
+                shown.map(|r| r.end.row).max()
+            }
+        };
+        let down = source.start.row == target.start.row;
+        let from = last(source, !down);
+        let corner = |row: u32, col: u32| CellRef::new(row, col);
+        self.together("Fill", "edit.autoFill", |session| {
+            if across {
+                for part in &parts {
+                    let (Some(source), mut given) = (part.intersection(&source), params.clone())
+                    else {
+                        continue;
+                    };
+                    given["source"] = json!(source.a1());
+                    given["target"] = json!(part.a1());
+                    session.execute("edit.autoFill", given)?;
+                }
+            } else if let Some(from) = from {
+                let (id, range) = if down {
+                    (
+                        "edit.fillDown",
+                        RangeRef::new(corner(from, target.start.col), target.end),
+                    )
+                } else {
+                    (
+                        "edit.fillUp",
+                        RangeRef::new(target.start, corner(from, target.end.col)),
+                    )
+                };
+                session.execute(id, json!({"range": range.a1()}))?;
+            }
+            Ok(json!({}))
+        })
     }
 
     /// AutoSum, over a filtered list as a subtotal of what is shown. For whole columns the totals

@@ -244,6 +244,36 @@ fn what_a_filter_hides_is_not_deleted_or_formatted() {
 }
 
 #[test]
+fn filling_and_deleting_cells_leave_what_a_filter_hides() {
+    let counts = |rig: &Rig| ["B2", "B3", "B4", "B5"].map(|c| rig.text(c)).join(" ");
+    let fill = |source: &str, target: &str| {
+        let mut rig = apples();
+        let given = json!({"source": source, "target": target});
+        rig.run("edit.autoFill", given);
+        rig
+    };
+    assert_eq!(counts(&fill("B2", "B2:B5")), "5 3 5 1");
+    assert_eq!(counts(&fill("B4", "B2:B4")), "9 3 9 1");
+    let rig = fill("B2:B5", "B2:D5");
+    assert_eq!(
+        ["C2", "C3", "C4", "D5"].map(|c| rig.text(c)),
+        ["5", "", "9", ""]
+    );
+
+    let mut rig = apples();
+    for (id, given) in [
+        ("edit.fillSeries", json!({"range": "B2:B5", "step": 1})),
+        ("home.deleteCells", json!({"range": "B2:B5", "shift": "up"})),
+    ] {
+        assert_eq!(rig.book.borrow_mut().run(id, given), None, "{id}");
+        assert_eq!(counts(&rig), "5 3 9 1");
+    }
+    rig.run("selection.set", json!({"range": "B2:B5"}));
+    rig.run("home.deleteCells", json!({"shift": "row"}));
+    assert_eq!(counts(&rig), "3 1  ");
+}
+
+#[test]
 fn a_filtered_list_is_summed_as_shown() {
     let mut rig = apples();
     rig.run("selection.set", json!({"range": "B6"}));
