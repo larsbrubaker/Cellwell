@@ -3,6 +3,7 @@
 
 use gridcraft_engine::core::CellRef;
 use gridcraft_engine::core::parse::canonical_typed_input;
+use gridcraft_engine::display;
 use serde_json::json;
 
 use crate::Book;
@@ -42,5 +43,36 @@ impl Book {
             _ => (1, 0),
         };
         if back { (-dr, -dc) } else { (dr, dc) }
+    }
+
+    /// The text an editor opens with: the formula, or the value as it would be typed.
+    pub fn edit_text(&self, cell: CellRef) -> String {
+        match (self.workbook(), self.sheet()) {
+            (Some(wb), Some(sheet)) if !display::formula_hidden(wb, sheet, cell) => {
+                display::edit_text(wb, sheet, cell)
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// What the bar shows for a cell that is not being edited.
+    pub fn bar_text(&self, cell: CellRef) -> String {
+        let text = self.edit_text(cell);
+        let whole = self
+            .sheet()
+            .and_then(|s| s.cell(cell))
+            .map(|c| c.bar_text());
+        match whole {
+            // A formula over several cells is in braces.
+            Some(whole) if whole.starts_with("{=") && !text.is_empty() => whole,
+            _ => text,
+        }
+    }
+
+    /// The formula whose values run over into a cell that holds nothing itself.
+    pub fn spilled_formula(&self, cell: CellRef) -> Option<String> {
+        let from = self.sheet()?.spill_anchor(cell)?;
+        let text = self.edit_text(from);
+        (!text.is_empty()).then_some(text)
     }
 }

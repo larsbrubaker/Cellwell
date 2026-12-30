@@ -12,6 +12,7 @@ use super::{Invoke, reach};
 /// Ctrl elsewhere, `Ctrl` is Ctrl everywhere.
 const MORE: &[(&str, &str, &str)] = &[
     ("Cmd+Shift+Z", "edit.redo", "{}"),
+    ("Ctrl+Shift+U", crate::settings::TALL_BAR, "{}"),
     (
         "Ctrl+Shift+~",
         "home.numberFormat",
@@ -308,9 +309,10 @@ mod tests {
 
     #[test]
     fn every_extra_shortcut_is_understood() {
-        for (keys, id, params) in MORE {
+        for (keys, id, params) in MORE.iter().chain(MAC).chain(OTHERS) {
             assert!(parse(keys).is_some(), "{keys}");
-            assert!(reach(id).is_some(), "{id}");
+            let ours = *id == crate::settings::TALL_BAR;
+            assert!(ours || reach(id).is_some(), "{id}");
             assert!(serde_json::from_str::<Json>(params).is_ok(), "{params}");
         }
     }

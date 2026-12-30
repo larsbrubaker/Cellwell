@@ -70,6 +70,10 @@ pub struct Book {
     pub(crate) under: Option<OpenManager>,
     /// The macro whose steps are listed.
     pub(crate) steps_of: Option<String>,
+    /// The formula bar shows several lines.
+    pub tall_bar: bool,
+    /// The button that stays after a fill or a paste.
+    pub(crate) offer: Option<crate::offer::Offer>,
     /// The circles around values that break a rule.
     pub circles: Option<crate::validity::Circles>,
     /// The arrows of traced formulas.
@@ -137,6 +141,8 @@ impl Book {
             border_tool: None,
             arrows: Vec::new(),
             circles: None,
+            offer: None,
+            tall_bar: false,
             room: (800.0, 600.0),
             file_ask: None,
             open_urls: Vec::new(),
@@ -701,34 +707,10 @@ impl Book {
         }
     }
 
-    /// The text an editor opens with: the formula, or the value as it would be typed.
-    pub fn edit_text(&self, cell: CellRef) -> String {
-        match (self.workbook(), self.sheet()) {
-            (Some(wb), Some(sheet)) if !display::formula_hidden(wb, sheet, cell) => {
-                display::edit_text(wb, sheet, cell)
-            }
-            _ => String::new(),
-        }
-    }
-
     /// Opens a form with what it holds at first.
     pub(crate) fn open_form(&mut self, form: &'static crate::commands::forms::Form) {
         let initial = (form.initial)(self);
         self.show(Dialog::Form(OpenForm::new(form, &initial)));
-    }
-
-    /// What the bar shows for a cell that is not being edited.
-    pub fn bar_text(&self, cell: CellRef) -> String {
-        let text = self.edit_text(cell);
-        let whole = self
-            .sheet()
-            .and_then(|s| s.cell(cell))
-            .map(|c| c.bar_text());
-        match whole {
-            // A formula over several cells is in braces.
-            Some(whole) if whole.starts_with("{=") && !text.is_empty() => whole,
-            _ => text,
-        }
     }
 
     /// Zooms to the next ten percent.
@@ -737,13 +719,6 @@ impl Book {
         let to = if up { zoom / 10 + 1 } else { (zoom - 1) / 10 };
         let percent = (to * 10).clamp(10, 400);
         self.queue(Invoke::new("view.zoom", json!({"percent": percent})));
-    }
-
-    /// The formula whose values run over into a cell that holds nothing itself.
-    pub fn spilled_formula(&self, cell: CellRef) -> Option<String> {
-        let from = self.sheet()?.spill_anchor(cell)?;
-        let text = self.edit_text(from);
-        (!text.is_empty()).then_some(text)
     }
 
     /// The text a cell shows.

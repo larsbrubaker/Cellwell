@@ -114,6 +114,11 @@ impl Grid {
         if self.edit.is_some() && (edits_text || !(mods.ctrl || mods.meta || mods.alt)) {
             return EventResult::Ignored;
         }
+        // About the window alone, so what is being typed stays open.
+        if invoke.id == crate::settings::TALL_BAR {
+            self.book.borrow_mut().invoke(invoke);
+            return EventResult::Consumed;
+        }
         // With nothing to redo, the key does the last thing again.
         let redo = invoke.id == "edit.redo";
         let nothing = |book: &crate::Book| book.doc().is_some_and(|d| d.redo.is_empty());

@@ -18,6 +18,7 @@
 //! - [`tabs`]: the sheet tabs, sums and zoom below it.
 
 pub mod bar;
+mod bar_rows;
 pub mod book;
 mod clipboard;
 pub mod commands;
@@ -33,6 +34,7 @@ pub mod hatch;
 mod look;
 pub mod menus;
 pub mod objects;
+mod offer;
 mod palette;
 mod pivot;
 pub mod settings;

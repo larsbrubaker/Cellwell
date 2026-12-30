@@ -173,6 +173,13 @@ fn entries(book: &Book, name: &str) -> Vec<MenuEntry> {
     if name == "View" {
         out.push(MenuEntry::Separator);
         out.push(appearance(book));
+        let taller = Invoke::plain(settings::TALL_BAR).to_action();
+        let mac = agg_gui::platform::use_mac_key_bindings();
+        let mut item = MenuItem::action("Tall Formula Bar", taller).checked(book.tall_bar);
+        if let Some(keys) = shortcuts::shown(settings::TALL_BAR, mac) {
+            item = item.shortcut(keys);
+        }
+        out.push(item.into());
     }
     if name == "File" {
         let options = Invoke::plain(settings::OPTIONS).to_action();

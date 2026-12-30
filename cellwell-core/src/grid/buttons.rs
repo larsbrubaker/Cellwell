@@ -17,6 +17,8 @@ pub(super) enum CellButton {
     List(CellRef),
     /// The filter button of a table's header cell, shown in its column's header.
     Heading(CellRef, Area),
+    /// The button that stays after a fill or a paste.
+    Offer(Area),
 }
 
 /// Whether the column under a header is filtered.
@@ -150,6 +152,23 @@ impl Grid {
         seen.then_some((cell, button))
     }
 
+    /// The button after a fill or a paste, under the corner of its cells.
+    fn offer_button(&self, view: &View<'_>) -> Option<Area> {
+        let book = self.book.borrow();
+        if self.edit.is_some() || self.drag.is_some() {
+            return None;
+        }
+        let a = view.range(block(book.offered()?));
+        let (left, top) = (a.right + 5.0, a.bottom + 5.0);
+        let button = Area::new(left, top, left + 22.0, top + 18.0);
+        let room = view.cells();
+        let seen = a.right > room.left
+            && a.bottom > room.top
+            && button.right < room.right
+            && button.bottom < room.bottom;
+        seen.then_some(button)
+    }
+
     pub(super) fn paint_buttons(&self, p: &mut Painter<'_>, view: &View<'_>, sheet: &Sheet) {
         for cell in headers(view, sheet) {
             let a = inside(view.range(block(RangeRef::cell(cell))), view.zoom);
@@ -166,6 +185,22 @@ impl Grid {
         {
             p.clipped(view.cells(), |p| draw(p, a, false));
         }
+        if let Some(a) = self.offer_button(view) {
+            p.fill(a, Color::white());
+            p.frame(a, 1.0, ACCENT);
+            // A plus, and an arrow for the menu.
+            let (x, y) = (a.left + 7.0, (a.top + a.bottom) / 2.0);
+            p.fill(Area::new(x - 3.0, y - 0.5, x + 4.0, y + 0.5), ACCENT);
+            p.fill(Area::new(x, y - 3.5, x + 1.0, y + 3.5), ACCENT);
+            let (x, y) = (a.right - 7.0, p.height - y);
+            p.ctx.set_fill_color(ACCENT);
+            p.ctx.begin_path();
+            p.ctx.move_to(x - 3.0, y + 1.5);
+            p.ctx.line_to(x + 3.0, y + 1.5);
+            p.ctx.line_to(x, y - 2.0);
+            p.ctx.close_path();
+            p.ctx.fill();
+        }
     }
 
     /// The button at a place, counted down from the top left.
@@ -177,6 +212,11 @@ impl Grid {
         }
         if !view.cells().contains(pos) {
             return None;
+        }
+        if let Some(a) = self.offer_button(&view)
+            && a.contains(pos)
+        {
+            return Some(CellButton::Offer(a));
         }
         if let Some((cell, a)) = self.list_button(&view)
             && a.contains(pos)
@@ -202,6 +242,13 @@ impl Grid {
                 (cell, area)
             }
             CellButton::Heading(cell, area) => (cell, Some(area)),
+            CellButton::Offer(a) => {
+                let rows = self.book.borrow().other_ways();
+                let at = Point::new(a.left, self.bounds.height - a.bottom);
+                self.menu.open_with(rows, at);
+                agg_gui::animation::request_draw();
+                return;
+            }
         };
         let Some(a) = area else { return };
         let anchor = Rect::new(
@@ -214,6 +261,7 @@ impl Grid {
         match button {
             CellButton::Filter(_) | CellButton::Heading(..) => book.open_filter(cell, anchor),
             CellButton::List(_) => book.open_list(cell, anchor),
+            CellButton::Offer(_) => {}
         }
         agg_gui::animation::request_draw();
     }

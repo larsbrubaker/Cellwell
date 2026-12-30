@@ -40,16 +40,6 @@ impl Selecting {
     }
 }
 
-/// What Quick Analysis offers for the selected cells.
-const QUICK: &[&str] = &[
-    "home.conditionalFormat",
-    "insert.chart",
-    "analysis.addTotal",
-    "analysis.addSparklines",
-    "insert.table",
-    "insert.pivotTable",
-];
-
 /// `area` without `hole`, in up to four pieces.
 fn without(area: RangeRef, hole: RangeRef) -> Vec<RangeRef> {
     let Some(hole) = area.intersection(&hole) else {
@@ -188,7 +178,7 @@ impl Grid {
             }
             Key::F(10) if bare && mods.shift => self.menu_at_selection(None),
             Key::Char('q') if mods.ctrl && !mods.alt && !mods.shift && !mods.meta => {
-                self.menu_at_selection(Some(QUICK));
+                self.menu_at_selection(Some(context::ANALYSIS));
             }
             Key::Char('=' | '+' | '-') if cmd && mods.alt => {
                 self.book.borrow_mut().zoom_step(*key != Key::Char('-'));

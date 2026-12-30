@@ -15,6 +15,7 @@ use agg_gui::{
     TextField, Widget, set_cursor_icon,
 };
 
+use crate::bar_rows::Rows;
 use crate::book::SharedBook;
 use crate::commands::Invoke;
 use crate::formula;
@@ -27,6 +28,11 @@ const ENTER: crate::strips::Ink = crate::strips::Ink::new(0x1b874b, 0x6fd39a);
 const NAME_BOX: f64 = 112.0;
 const BUTTON: f64 = 26.0;
 const PAD: f64 = 8.0;
+/// The button that makes the bar taller.
+const FOLD: f64 = 22.0;
+/// How many lines a tall bar shows, and how far apart they are.
+const TALL: usize = 5;
+const STEP: f64 = 18.0;
 /// Characters shown of a cell that is not being edited, and of one that is.
 const SHOWN: usize = 400;
 const SHOWN_EDITING: usize = 4000;
@@ -59,6 +65,11 @@ pub struct FormulaStrip {
     font: Arc<Font>,
     /// How far the text is scrolled to the left to show the caret.
     scroll: f64,
+    /// Several lines are shown, from this row of the text on.
+    tall: bool,
+    first: usize,
+    /// Where the caret was when last drawn; when it moves, its row is brought into view.
+    caret: Option<(usize, usize)>,
     /// The text is being selected with the pointer.
     selecting: bool,
 }
@@ -70,11 +81,15 @@ enum Part {
     Enter,
     Function,
     Text,
+    /// Makes the bar taller, or lower again.
+    Fold,
 }
 
 /// The text the bar shows.
 struct Shown {
     text: String,
+    /// Where it has line breaks, which are spaces in `text`.
+    breaks: Vec<usize>,
     color: Color,
     /// Caret and anchor, while the cell is being edited.
     caret: Option<(usize, usize)>,
@@ -89,6 +104,9 @@ impl FormulaStrip {
             book,
             font,
             scroll: 0.0,
+            tall: false,
+            first: 0,
+            caret: None,
             selecting: false,
         }
     }
@@ -104,6 +122,7 @@ impl FormulaStrip {
             a if a < BUTTON => Part::Cancel,
             a if a < 2.0 * BUTTON => Part::Enter,
             a if a < 3.0 * BUTTON => Part::Function,
+            _ if x > self.bounds.width - FOLD => Part::Fold,
             _ => Part::Text,
         })
     }
@@ -117,9 +136,14 @@ impl FormulaStrip {
                 .map(|c| if c == '\n' || c == '\t' { ' ' } else { c })
                 .collect()
         };
+        let breaks = |text: &str, most: usize| -> Vec<usize> {
+            let shown = text.char_indices().take(most);
+            shown.filter(|(_, c)| *c == '\n').map(|(i, _)| i).collect()
+        };
         match (&book.draft, &book.message) {
             (None, Some(message)) => Shown {
                 text: line(message, SHOWN),
+                breaks: breaks(message, SHOWN),
                 color: ERROR.now(),
                 caret: None,
             },
@@ -129,6 +153,7 @@ impl FormulaStrip {
                 let caret = (state.cursor.min(text.len()), state.anchor.min(text.len()));
                 Shown {
                     text,
+                    breaks: breaks(&state.text, SHOWN_EDITING),
                     color: TEXT.now(),
                     caret: Some(caret),
                 }
@@ -138,8 +163,11 @@ impl FormulaStrip {
                 // The formula it comes from, which is changed in the cell that has it.
                 let spilled = book.spilled_formula(cell);
                 let color = if spilled.is_some() { DIM } else { TEXT };
+                let text = spilled.unwrap_or_else(|| book.bar_text(cell));
+                let most = if self.tall { SHOWN_EDITING } else { SHOWN };
                 Shown {
-                    text: line(&spilled.unwrap_or_else(|| book.bar_text(cell)), SHOWN),
+                    text: line(&text, most),
+                    breaks: breaks(&text, most),
                     color: color.now(),
                     caret: None,
                 }
@@ -151,10 +179,38 @@ impl FormulaStrip {
         measure_advance(&self.font, text, FONT_SIZE)
     }
 
+    fn room(&self) -> f64 {
+        (self.bounds.width - self.text_left() - 2.0 * PAD - FOLD).max(20.0)
+    }
+
+    fn rows(&self, shown: &Shown) -> Rows {
+        if self.tall {
+            Rows::wrapped(&shown.text, &shown.breaks, self.room(), |t| self.wide(t))
+        } else {
+            Rows::one(&shown.text)
+        }
+    }
+
+    /// The baseline of a row on screen, counted up from the bar's foot.
+    fn baseline(&self, row: usize) -> f64 {
+        self.bounds.height - HEIGHT + BASELINE - STEP * (row as f64 - self.first as f64)
+    }
+
     /// The place in the text nearest to a position in the bar.
-    fn caret_at(&self, x: f64) -> usize {
-        let text = self.shown().text;
-        let x = x - self.text_left() - PAD + self.scroll;
+    fn caret_at(&self, pos: Point) -> usize {
+        let shown = self.shown();
+        let rows = self.rows(&shown);
+        let down = ((self.bounds.height - pos.y - 4.0) / STEP).floor().max(0.0) as usize;
+        let row = (self.first + down).min(rows.0.len() - 1);
+        let row = rows.0[row].clone();
+        let text = &shown.text[row.clone()];
+        // The end of a row that goes on is before the space or break it ends with.
+        let text = if row.end < shown.text.len() || shown.breaks.contains(&(row.end.max(1) - 1)) {
+            &text[..text.char_indices().next_back().map_or(0, |(i, _)| i)]
+        } else {
+            text
+        };
+        let x = pos.x - self.text_left() - PAD + self.scroll;
         let ends = text
             .char_indices()
             .map(|(i, _)| i)
@@ -163,16 +219,17 @@ impl FormulaStrip {
         // The first place past the middle of the letter before it.
         let after = ends.partition_point(|&i| self.wide(&text[..i]) < x);
         let (Some(&right), left) = (ends.get(after), after.checked_sub(1).map(|i| ends[i])) else {
-            return text.len();
+            return row.start + text.len();
         };
-        match left {
-            Some(left) if x - self.wide(&text[..left]) < self.wide(&text[..right]) - x => left,
-            _ => right,
-        }
+        row.start
+            + match left {
+                Some(left) if x - self.wide(&text[..left]) < self.wide(&text[..right]) - x => left,
+                _ => right,
+            }
     }
 
-    fn press(&mut self, x: f64) -> EventResult {
-        let Some(part) = self.part(x) else {
+    fn press(&mut self, pos: Point) -> EventResult {
+        let Some(part) = self.part(pos.x) else {
             return EventResult::Ignored;
         };
         let editing = self.book.borrow().draft.is_some();
@@ -184,8 +241,12 @@ impl FormulaStrip {
                 let invoke = Invoke::new("formulas.insertFunction", serde_json::json!({}));
                 self.book.borrow_mut().invoke(invoke);
             }
+            Part::Fold => {
+                let invoke = Invoke::plain(crate::settings::TALL_BAR);
+                self.book.borrow_mut().invoke(invoke);
+            }
             Part::Text => {
-                let at = self.caret_at(x);
+                let at = self.caret_at(pos);
                 self.selecting = true;
                 let mut book = self.book.borrow_mut();
                 if let Some(draft) = &book.draft {
@@ -211,55 +272,89 @@ impl FormulaStrip {
 
     fn paint_text(&mut self, ctx: &mut dyn DrawCtx, shown: &Shown) {
         let (left, h) = (self.text_left(), self.bounds.height);
-        let room = (self.bounds.width - left - 2.0 * PAD).max(20.0);
+        let room = self.room();
         let text = &shown.text;
+        let rows = self.rows(shown);
+        let lines = if self.tall { TALL } else { 1 };
+        self.first = self.first.min(rows.0.len().saturating_sub(lines));
+        if let Some((caret, _)) = shown.caret.filter(|c| self.caret != Some(*c)) {
+            let row = rows.of(caret);
+            self.first = self.first.clamp((row + 1).saturating_sub(lines), row);
+        }
+        self.caret = shown.caret;
         self.scroll = match shown.caret {
-            Some((caret, _)) => {
+            Some((caret, _)) if !self.tall => {
                 let at = self.wide(&text[..caret]);
                 let end = (self.wide(text) + 2.0 - room).max(0.0);
                 self.scroll.clamp((at - room).max(0.0), at).min(end)
             }
-            None => 0.0,
+            _ => 0.0,
         };
         let x0 = left + PAD - self.scroll;
         ctx.save();
-        ctx.clip_rect(
-            left + 1.0,
-            0.0,
-            (self.bounds.width - left - 1.0).max(0.0),
-            h,
-        );
-        if let Some((caret, anchor)) = shown.caret
-            && caret != anchor
-        {
-            let (a, b) = (caret.min(anchor), caret.max(anchor));
-            let (a, b) = (self.wide(&text[..a]), self.wide(&text[..b]));
-            fill(ctx, ACCENT.with_alpha(0.25), x0 + a, 5.0, b - a, h - 10.0);
-        }
+        ctx.clip_rect(left + 1.0, 0.0, room + 2.0 * PAD - 1.0, h);
         ctx.set_font(Arc::clone(&self.font));
         ctx.set_font_size(FONT_SIZE);
+        // The parts of the text in their colours.
+        let mut parts = Vec::new();
         let mut at = 0;
         let references = match shown.caret {
             Some(_) => formula::references(text),
             None => Vec::new(),
         };
         for r in &references {
-            ctx.set_fill_color(shown.color);
-            ctx.fill_text(&text[at..r.at.start], x0 + self.wide(&text[..at]), BASELINE);
+            parts.push((at..r.at.start, shown.color));
             // The colours are for paper; on a dark bar they are too deep to read.
             let lighter = if is_dark() { 0.45 } else { 0.0 };
-            ctx.set_fill_color(r.color.lerp(Color::white(), lighter));
-            let x = x0 + self.wide(&text[..r.at.start]);
-            ctx.fill_text(&text[r.at.clone()], x, BASELINE);
+            parts.push((r.at.clone(), r.color.lerp(Color::white(), lighter)));
             at = r.at.end;
         }
-        ctx.set_fill_color(shown.color);
-        ctx.fill_text(&text[at..], x0 + self.wide(&text[..at]), BASELINE);
-        if let Some((caret, _)) = shown.caret {
-            let x = (x0 + self.wide(&text[..caret])).round();
-            fill(ctx, TEXT.now(), x, 6.0, 1.0, h - 12.0);
+        parts.push((at..text.len(), shown.color));
+        for (i, row) in rows.0.iter().enumerate().skip(self.first).take(lines) {
+            let y = self.baseline(i);
+            let to = |at: usize| x0 + self.wide(&text[row.start..at.clamp(row.start, row.end)]);
+            if let Some((caret, anchor)) = shown.caret
+                && caret != anchor
+            {
+                let (a, b) = (to(caret.min(anchor)), to(caret.max(anchor)));
+                fill(
+                    ctx,
+                    ACCENT.with_alpha(0.25),
+                    a,
+                    y - 5.0,
+                    b - a,
+                    HEIGHT - 10.0,
+                );
+            }
+            for (part, color) in &parts {
+                let (from, end) = (part.start.max(row.start), part.end.min(row.end));
+                if from < end {
+                    ctx.set_fill_color(*color);
+                    ctx.fill_text(&text[from..end], to(from), y);
+                }
+            }
+            if let Some((caret, _)) = shown.caret
+                && rows.of(caret) == i
+            {
+                fill(
+                    ctx,
+                    TEXT.now(),
+                    to(caret).round(),
+                    y - 4.0,
+                    1.0,
+                    HEIGHT - 12.0,
+                );
+            }
         }
         ctx.restore();
+        // The button that makes the bar taller or lower again.
+        let (x, y) = (self.bounds.width - FOLD / 2.0, h - HEIGHT / 2.0);
+        let up = if self.tall { -2.5 } else { 2.5 };
+        stroke(
+            ctx,
+            DIM.now(),
+            &[(x - 4.0, y + up), (x, y - up), (x + 4.0, y + up)],
+        );
     }
 }
 
@@ -292,11 +387,19 @@ impl Widget for FormulaStrip {
             }
             return Size::new(available.width, 0.0);
         }
+        self.tall = self.book.borrow().tall_bar;
+        let tall = HEIGHT
+            + if self.tall {
+                STEP * (TALL - 1) as f64
+            } else {
+                0.0
+            };
         if let Some(name) = self.children.first_mut() {
             name.layout(Size::new(NAME_BOX, HEIGHT - 1.0));
-            name.set_bounds(Rect::new(0.0, 1.0, NAME_BOX, HEIGHT - 1.0));
+            let up = tall - HEIGHT;
+            name.set_bounds(Rect::new(0.0, up + 1.0, NAME_BOX, HEIGHT - 1.0));
         }
-        Size::new(available.width, HEIGHT)
+        Size::new(available.width, tall)
     }
 
     fn paint(&mut self, ctx: &mut dyn DrawCtx) {
@@ -317,7 +420,7 @@ impl Widget for FormulaStrip {
         } else {
             (RULE.now(), RULE.now())
         };
-        let (x, y) = (NAME_BOX + BUTTON / 2.0, h / 2.0);
+        let (x, y) = (NAME_BOX + BUTTON / 2.0, h - HEIGHT / 2.0);
         stroke(ctx, cancel, &[(x - 4.0, y - 4.0), (x + 4.0, y + 4.0)]);
         stroke(ctx, cancel, &[(x - 4.0, y + 4.0), (x + 4.0, y - 4.0)]);
         let x = x + BUTTON;
@@ -329,7 +432,11 @@ impl Widget for FormulaStrip {
         ctx.set_font(Arc::clone(&self.font));
         ctx.set_font_size(FONT_SIZE);
         ctx.set_fill_color(DIM.now());
-        ctx.fill_text("fx", x + BUTTON - self.wide("fx") / 2.0, BASELINE);
+        ctx.fill_text(
+            "fx",
+            x + BUTTON - self.wide("fx") / 2.0,
+            h - HEIGHT + BASELINE,
+        );
 
         self.paint_text(ctx, &shown);
         fill(ctx, RULE.now(), 0.0, 0.0, w, 1.0);
@@ -341,9 +448,9 @@ impl Widget for FormulaStrip {
                 pos,
                 button: MouseButton::Left,
                 ..
-            } => self.press(pos.x),
+            } => self.press(*pos),
             Event::MouseMove { pos } if self.selecting => {
-                let at = self.caret_at(pos.x);
+                let at = self.caret_at(*pos);
                 if let Some(draft) = &self.book.borrow().draft {
                     draft.borrow_mut().cursor = at;
                 }
@@ -357,6 +464,16 @@ impl Widget for FormulaStrip {
                     _ => CursorIcon::Default,
                 });
                 EventResult::Ignored
+            }
+            Event::MouseWheel { delta_y, .. } if self.tall => {
+                // Past the last row is put right when it is drawn.
+                self.first = if *delta_y > 0.0 {
+                    self.first.saturating_sub(1)
+                } else {
+                    self.first + 1
+                };
+                agg_gui::animation::request_draw();
+                EventResult::Consumed
             }
             Event::MouseUp { .. } | Event::MouseCaptureLost => {
                 self.selecting = false;

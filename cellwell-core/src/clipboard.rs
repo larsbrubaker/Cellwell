@@ -47,7 +47,12 @@ impl Book {
                     }
                     params["text"] = json!(self.as_pasted(text));
                 }
-                self.run(id, params);
+                let own = params["text"]
+                    .as_str()
+                    .is_none_or(|t| t.trim_end() == self.copied_text.trim_end());
+                if self.run(id, params).is_some() && own {
+                    self.note_pasted();
+                }
             }
             _ => return false,
         }
