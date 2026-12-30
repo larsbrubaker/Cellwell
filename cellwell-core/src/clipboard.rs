@@ -97,6 +97,7 @@ impl Book {
     /// `before`.
     pub(crate) fn note_change(&mut self, id: &str, before: SheetKey) {
         self.note_values(before);
+        self.trim_undo();
         let now = self.key();
         if matches!(id, "edit.copy" | "edit.cut") {
             self.copying = true;
