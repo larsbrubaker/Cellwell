@@ -17,6 +17,7 @@
 //! - [`bar`]: the formula bar above the grid.
 //! - [`tabs`]: the sheet tabs, sums and zoom below it.
 
+mod areas;
 pub mod bar;
 mod bar_rows;
 pub mod book;
@@ -27,6 +28,7 @@ mod complete;
 mod context;
 pub mod dialogs;
 pub mod files;
+mod filtered;
 pub mod fonts;
 pub mod formula;
 pub mod geometry;
@@ -39,8 +41,11 @@ pub mod objects;
 mod offer;
 mod palette;
 mod pivot;
+mod plain_text;
 mod runs;
 pub mod settings;
+mod sorting;
+mod splitting;
 mod strips;
 pub mod tabs;
 pub mod toolbar;

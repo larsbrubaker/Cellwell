@@ -15,6 +15,7 @@ use serde_json::{Value as Json, json};
 use crate::Book;
 use crate::commands::forms_lists as lists;
 use crate::dialogs::Dialog;
+use crate::plain_text::{is_plain, left_out};
 use gridcraft_engine::core::Value;
 use gridcraft_engine::io;
 use gridcraft_engine::model::{Cell, Workbook};
@@ -94,8 +95,8 @@ const CHANGED: &str = "Another program changed this file after it was opened her
 pub(crate) struct Kept {
     /// Those whose files may be written over without asking: Cellwell wrote them, or it was agreed.
     may_replace: HashSet<u64>,
-    /// Those that it was said of that an Excel file keeps no slicers.
-    told_of_slicers: HashSet<u64>,
+    /// What it was said that a file leaves out.
+    told_of_losses: HashMap<u64, String>,
     /// When each file was last changed and how long it was, as it was read or written here.
     stamps: HashMap<u64, Stamp>,
     /// Those that a password opened.
@@ -346,9 +347,9 @@ impl Book {
         match path {
             None => self.ask_where(then),
             Some(path)
-                if self.kept.may_replace.contains(&uid)
+                if (self.kept.may_replace.contains(&uid) || is_plain(&path))
                     && !self.changed_elsewhere(uid, &path)
-                    && (!self.loses_slicers(&path) || self.kept.told_of_slicers.contains(&uid)) =>
+                    && self.was_told(uid, &path) =>
             {
                 self.write(&path, then);
             }
@@ -370,15 +371,42 @@ impl Book {
 
     /// What would be lost by writing the workbook to `path`; empty when nothing is known to be.
     fn warning(&self, path: &str, another_program: bool) -> String {
+        let plain = self.plain_losses(path);
+        if !plain.is_empty() {
+            return format!(
+                "A text file holds only what the cells of one sheet show. This one leaves out \
+                 {plain}. To keep them too, save a copy as an Excel workbook (.xlsx)."
+            );
+        }
         let losses = save_losses(&self.session, "file.save", &json!({"path": path}));
         let mut parts = losses.messages();
         if self.loses_slicers(path) {
             parts.push(SLICERS.to_string());
         }
-        if another_program {
+        if another_program && !is_plain(path) {
             parts.insert(0, CAUTION.to_string());
         }
         parts.join("\n\n")
+    }
+
+    /// Whether nothing is lost by writing to `path`, or it was said already what is.
+    fn was_told(&self, uid: u64, path: &str) -> bool {
+        let lost = self.lost(path);
+        lost.is_empty() || self.kept.told_of_losses.get(&uid) == Some(&lost)
+    }
+
+    /// What the engine leaves out of a file without counting it among its losses.
+    fn lost(&self, path: &str) -> String {
+        if self.loses_slicers(path) {
+            return "slicers".into();
+        }
+        self.plain_losses(path)
+    }
+
+    /// What a file of text would leave out of the workbook, in words.
+    fn plain_losses(&self, path: &str) -> String {
+        let wb = self.workbook().filter(|_| is_plain(path));
+        wb.map(left_out).unwrap_or_default()
     }
 
     /// The engine writes no slicers to an Excel file, and does not count them among its losses.
@@ -405,8 +433,15 @@ impl Book {
         }
         if let Some(uid) = self.note_file() {
             self.kept.may_replace.insert(uid);
-            if self.loses_slicers(path) {
-                self.kept.told_of_slicers.insert(uid);
+            let plain = self.plain_losses(path);
+            self.kept.told_of_losses.insert(uid, self.lost(path));
+            if !plain.is_empty() {
+                self.message = Some(format!("Saved, but the file leaves out {plain}."));
+            } else if is_plain(path)
+                && let Ok(doc) = self.session.doc_mut()
+            {
+                // The engine counts no text file as all of a workbook, but this one is.
+                doc.saved = std::sync::Arc::clone(&doc.wb);
             }
         }
         self.note_recent();

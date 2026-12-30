@@ -44,6 +44,10 @@ impl Book {
             params["mode"] = json!(mode);
         }
         if self.run("edit.autoFill", params).is_some() {
+            if crate::filtered::hides(self.sheet(), target) {
+                // It copied to the rows shown, and there is no other way.
+                return;
+            }
             self.offer = Some(Offer {
                 key: self.key(),
                 how: How::Fill { source },
@@ -111,6 +115,9 @@ impl Book {
             let params = json!({"source": source.a1(), "target": target.a1(), "mode": mode});
             row(label, instead, "edit.autoFill", params)
         };
+        if crate::filtered::hides(self.sheet(), target) {
+            return vec![row("Copy Cells", "copy")];
+        }
         let mut rows = vec![
             row("Copy Cells", "copy"),
             row("Fill Series", "extend"),

@@ -1,15 +1,24 @@
-//! What a table does while it is typed in: a formula goes all the way down its column, and Tab
-//! in its last cell starts another row.
+//! What a table does by itself: its columns are wide enough for their headers when it is made, a
+//! formula goes all the way down its column, and Tab in its last cell starts another row.
 
+use gridcraft_engine::Session;
 use gridcraft_engine::core::{CellRef, RangeRef};
+use gridcraft_engine::display::cell_text;
 use gridcraft_engine::formula::{Expr, adjust::shift_relative};
-use gridcraft_engine::model::{Sheet, Table};
-use serde_json::json;
+use gridcraft_engine::model::{Formula, Sheet, Table};
+use gridcraft_engine::tables::table_cell_style;
+use serde_json::{Value as Json, json};
 
 use crate::Book;
 
 /// The most rows of a column that are compared with each other.
 const MOST: u32 = 100_000;
+
+/// The most rows a filter hides that are filled one by one.
+const HIDDEN: usize = 5_000;
+
+/// The widest a header makes its column, in pixels.
+const WIDEST: f64 = 300.0;
 
 fn table_at(sheet: &Sheet, cell: CellRef) -> Option<(&Table, RangeRef)> {
     let mut tables = sheet.tables.iter();
@@ -46,7 +55,49 @@ fn column(data: RangeRef, col: u32) -> RangeRef {
     )
 }
 
+/// The columns of a sheet's newest table that are too narrow for their header and its button,
+/// with the width that shows them, in pixels.
+fn narrow(session: &Session) -> Vec<(u32, f64)> {
+    let at = session.active().map_or(0, |d| d.sheet_index());
+    let on = session
+        .active()
+        .and_then(|d| Some((&d.wb, d.wb.sheet(at)?)));
+    let (Some((wb, sheet)), Some(measure)) = (on, &session.text_width) else {
+        return Vec::new();
+    };
+    let newest = sheet.tables.iter().max_by_key(|t| t.id);
+    let Some((table, header)) = newest.and_then(|t| Some((t, t.header_range()?))) else {
+        return Vec::new();
+    };
+    let columns = header.start.col..=header.end.col;
+    let needs = columns.filter_map(|col| {
+        let cell = CellRef::new(header.start.row, col);
+        let style = table_cell_style(wb, at, table, cell);
+        let text = cell_text(wb, sheet, cell);
+        // Points, with the room the cell leaves at its sides.
+        let wide = measure(&text, &style.font, true) + 6.0 + sheet.filter_button_space(cell);
+        let set = sheet.cols.get(&col).is_some_and(|c| c.custom || c.hidden);
+        (!set && wide > sheet.col_width(col))
+            .then(|| (col, f64::from(wide * 96.0 / 72.0).ceil().min(WIDEST)))
+    });
+    needs.collect()
+}
+
 impl Book {
+    /// Makes a table, with its columns wide enough for their headers.
+    pub(crate) fn make_table(&mut self, params: Json) {
+        let made = self.together("Table", "insert.table", |session| {
+            session.execute("insert.table", params)?;
+            for (col, width) in narrow(session) {
+                let cols = RangeRef::cols(col, col).a1();
+                // A protected sheet has no new tables anyway.
+                let _ = session.execute("home.columnWidth", json!({"cols": cols, "width": width}));
+            }
+            Ok(())
+        });
+        self.message = made.err();
+    }
+
     /// Whether what is entered in a cell is for its whole column: it is one of a table's whose
     /// rows all have one formula.
     pub(crate) fn is_calculated(&self, sheet: usize, cell: CellRef) -> bool {
@@ -78,6 +129,29 @@ impl Book {
         {
             return;
         }
+        // The rows a filter hides get it too, which filling would pass by.
+        let filtered: Vec<u32> = on
+            .filter_row_spans()
+            .iter()
+            .flat_map(|&(from, to)| from.max(all.start.row)..=to.min(all.end.row))
+            .filter(|&row| on.is_row_hidden(row))
+            .collect();
+        if filtered.len() > HIDDEN {
+            self.message =
+                Some("The rest of the column was not filled: a filter hides much of it.".into());
+            return;
+        }
+        let Some(typed) = formula(on, cell) else {
+            return;
+        };
+        let hidden: Vec<_> = filtered
+            .into_iter()
+            .map(|row| {
+                let moved = shift_relative(typed.clone(), i64::from(row) - i64::from(cell.row), 0);
+                let text = format!("={}", Formula::from_expr(moved).text);
+                (CellRef::new(row, cell.col).a1(), text)
+            })
+            .collect();
         let below = RangeRef::new(cell, all.end).a1();
         let above = RangeRef::new(all.start, cell).a1();
         // A sheet that is protected, or cells that refuse it, stay as they are.
@@ -88,6 +162,10 @@ impl Book {
             }
             if cell.row > all.start.row {
                 session.execute("edit.fillUp", json!({"range": above, "sheet": sheet}))?;
+            }
+            for (cell, input) in hidden {
+                let set = json!({"cell": cell, "sheet": sheet, "input": input});
+                session.execute("cell.set", set)?;
             }
             Ok(())
         });

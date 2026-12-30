@@ -98,3 +98,23 @@ fn tab_in_the_last_cell_starts_a_row() {
         assert_eq!((range(&rig), rig.selected()), (end.into(), "B5".into()));
     }
 }
+
+#[test]
+fn a_new_table_shows_its_headers() {
+    let mut rig = Rig::new(Book::new());
+    rig.set("B1", "A long name for it");
+    rig.run("home.columnWidth", json!({"cols": "C:C", "width": 30}));
+    let before = rig.width(0);
+    let given = json!({"range": "A1:C3", "header": true});
+    pick(&mut rig, "insert.table", given);
+    assert_eq!(range(&rig), "A1:C3");
+    assert!(rig.width(0) > before, "Column1 and its button");
+    assert!(rig.width(1) > 1.5 * rig.width(0));
+    assert!(rig.width(2) < before, "a width set by hand is kept");
+    rig.run("edit.undo", json!({}));
+    assert_eq!((range_count(&rig), rig.width(0)), (0, before));
+}
+
+fn range_count(rig: &Rig) -> usize {
+    rig.book.borrow().sheet().unwrap().tables.len()
+}

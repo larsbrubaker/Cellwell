@@ -3,6 +3,8 @@
 use gridcraft_engine::model::{CalcMode, CfOperator, ErrorStyle, Validation, ValidationKind};
 use serde_json::{Value as Json, json};
 
+use crate::Book;
+
 use super::forms::{Field, Form, Kind, PLAIN, field, when};
 use super::forms_home::{CHECK, NUMBER, RANGE, TEXT, absolute, active, selected};
 
@@ -36,7 +38,7 @@ pub static SORT: Form = Form {
     initial: |book| {
         let cell = active(book);
         json!({
-            "range": book.region_a1(),
+            "range": book.beside().map_or_else(|| book.region_a1(), |list| list.a1()),
             "keys": [{"column": crate::geometry::col_name(cell.col), "order": "asc"}],
             "header": true,
         })
@@ -84,6 +86,7 @@ pub static TEXT_TO_COLUMNS: Form = Form {
         params["destination"] = json!(active(book).a1());
         params
     },
+    run: Some(Book::split_text),
     ..PLAIN
 };
 

@@ -160,3 +160,56 @@ fn closing_the_window_enters_what_is_being_typed() {
         Some(Dialog::SaveChanges { .. })
     ));
 }
+
+#[test]
+fn a_text_file_is_saved_plainly_and_says_what_it_leaves_out() {
+    let path = std::env::temp_dir().join(format!("cellwell-text-{}.csv", std::process::id()));
+    std::fs::write(&path, "a,b\n1,2\n").unwrap();
+    let run = |book: &mut Book, id: &str, params| {
+        assert!(book.run(id, params).is_some(), "{id}: {:?}", book.message);
+    };
+    let mut book = Book::new();
+    assert!(book.open(&path));
+    // Nothing is lost, so nothing is asked and nothing is left unsaved.
+    run(&mut book, "cell.set", json!({"cell": "A2", "input": "5"}));
+    book.save(Then::Nothing);
+    assert!(book.dialog.is_none() && book.unsaved().count() == 0);
+    let written = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(written.replace('\r', ""), "a,b\n5,2\n");
+
+    let asked = |book: &mut Book, what: &str| {
+        book.save(Then::Nothing);
+        let Some(Dialog::Replace { text, .. }) = &book.dialog else {
+            panic!("it asks: {:?}", book.message);
+        };
+        assert!(
+            text.contains(what) && !text.contains("did not make"),
+            "{text}"
+        );
+        book.close_dialog();
+        book.write(&path.to_string_lossy(), Then::Nothing);
+        assert!(book.message.as_ref().is_some_and(|m| m.contains(what)));
+        assert_eq!(book.unsaved().count(), 1, "what is left out is not saved");
+        // Not again for the same.
+        book.save(Then::Nothing);
+        assert!(book.dialog.is_none());
+    };
+    run(
+        &mut book,
+        "cell.set",
+        json!({"cell": "A3", "input": "=A2*2"}),
+    );
+    asked(&mut book, "formulas");
+    run(
+        &mut book,
+        "cell.set",
+        json!({"cell": "B3", "input": "1.23456"}),
+    );
+    run(
+        &mut book,
+        "home.numberFormat",
+        json!({"range": "B3", "code": "0.0"}),
+    );
+    asked(&mut book, "formulas and digits that are not shown");
+    std::fs::remove_file(&path).unwrap();
+}

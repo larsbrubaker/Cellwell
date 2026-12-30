@@ -26,7 +26,7 @@ pub(crate) fn repeats(id: &str) -> bool {
 /// The same command for whatever is selected.
 pub(crate) fn on_selection(id: &str, mut params: Json) -> Invoke {
     if let Some(params) = params.as_object_mut() {
-        for place in ["range", "cell", "rows", "cols", "sheet"] {
+        for place in ["range", "cell", "rows", "cols", "sheet", "lose"] {
             params.remove(place);
         }
     }

@@ -189,6 +189,8 @@ fn nothing_done_at_random_crashes() {
         given.and_then(|v| v.parse().ok()).unwrap_or(or)
     };
     let from = number("MONKEY_FROM", 1);
+    // For a run that hangs, with `--nocapture`.
+    let tell = number("MONKEY_TELL", 0) > 0;
     for seed in from..from + number("MONKEY_SEEDS", 3) {
         let sample = ["sales", "budget", "grades"][seed % 3];
         let mut rig = Rig::new(Book::sample(sample).expect("a sample"));
@@ -202,6 +204,9 @@ fn nothing_done_at_random_crashes() {
         let mut told = Told(seed, Vec::new());
         for _ in 0..number("MONKEY_STEPS", 120) {
             let did = act(&mut rig, &mut dice, &ids);
+            if tell {
+                println!("{did} -> {}", rig.selected());
+            }
             told.1.push(did);
         }
         reopen(&mut rig, &mut told);
