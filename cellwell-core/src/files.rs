@@ -6,6 +6,7 @@
 //! wanted, and the shell answers with [`Book::file_picked`].
 
 use std::collections::{HashMap, HashSet};
+use std::io::ErrorKind;
 use std::path::Path;
 
 use gridcraft_engine::cmd::file::save_losses;
@@ -288,11 +289,17 @@ impl Book {
         let when = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis());
-        let folder = std::env::temp_dir().join(format!("cellwell-print-{when}"));
-        if let Err(e) = std::fs::create_dir_all(&folder) {
-            self.message = Some(format!("The pages could not be prepared: {e}"));
-            return;
-        }
+        let name = |n| std::env::temp_dir().join(format!("cellwell-print-{when}-{n}"));
+        let mut made = (0..100).map(|n| std::fs::create_dir(name(n)).map(|()| name(n)));
+        let folder =
+            match made.find(|m| !matches!(m, Err(e) if e.kind() == ErrorKind::AlreadyExists)) {
+                Some(Ok(folder)) => folder,
+                Some(Err(e)) => {
+                    self.message = Some(format!("The pages could not be prepared: {e}"));
+                    return;
+                }
+                None => return,
+            };
         let path = folder.join(format!("{}.pdf", self.stem()));
         if self
             .run("file.exportPdf", json!({"path": path.to_string_lossy()}))
