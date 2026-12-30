@@ -6,7 +6,7 @@
 //! command needs, runs it, and answers whatever the engine asks of an interface.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use gridcraft_engine::core::{CellRef, RangeRef, Value};
@@ -109,10 +109,9 @@ pub struct Book {
     pub(crate) others: Vec<gridcraft_engine::model::ObjRef>,
     /// The person chose to leave, and nothing is left to save.
     pub quit: bool,
-    /// Workbooks whose file may be replaced: Cellwell wrote it, or the person agreed.
-    pub(crate) may_replace: HashSet<u64>,
-    /// The workbooks whose slicers the person knows are not saved.
-    pub(crate) told_of_slicers: HashSet<u64>,
+    pub(crate) kept: crate::files::Kept,
+    /// The answer about the copies a crash left: whether they were opened.
+    pub recovered: Option<bool>,
     /// Light, dark, or as the system is.
     pub appearance: agg_gui::ThemePreference,
     /// The files opened or saved lately, the last one first.
@@ -169,8 +168,8 @@ impl Book {
             pivot_fields: Vec::new(),
             listed: Vec::new(),
             quit: false,
-            may_replace: HashSet::new(),
-            told_of_slicers: HashSet::new(),
+            kept: Default::default(),
+            recovered: None,
             appearance: agg_gui::ThemePreference::Light,
             recent: Vec::new(),
         }

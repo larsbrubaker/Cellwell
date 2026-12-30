@@ -108,7 +108,7 @@ fn the_palette_gives_theme_and_standard_colours_and_none() {
     press_at(&mut rig, 20.0, 400.0);
     assert_eq!(rig.selected(), "A1");
     let r = press_tool(&mut rig, "Fill Color");
-    press_at(&mut rig, r.x + 60.0, below + 224.0);
+    press_at(&mut rig, r.x + 60.0, below + 250.0);
     assert!(matches!(
         rig.book.borrow().dialog,
         Some(Dialog::Color { .. })
@@ -145,4 +145,23 @@ fn a_narrow_window_leaves_whole_tools_out() {
     assert!(place(&mut rig, "Bold").width > 0.0);
     assert_eq!(place(&mut rig, "Wrap Text").width, 0.0);
     assert_eq!(rig.style("A1").align.h, HAlign::General);
+}
+
+#[test]
+fn a_colour_is_typed_and_offered_again() {
+    let mut rig = wide();
+    press_tool(&mut rig, "Fill Color");
+    rig.type_text("1a73");
+    rig.key(Key::Enter, NONE);
+    assert_eq!(rig.style("A1").fill.fg, Color::Auto, "not whole yet");
+    rig.type_text("e8");
+    rig.key(Key::Enter, NONE);
+    let blue = Color::Rgb(0x1A73E8);
+    assert_eq!(rig.style("A1").fill.fg, blue);
+    // For another cell and tool: the first of the recent ones, under the standard ones.
+    rig.key(Key::ArrowDown, NONE);
+    let r = press_tool(&mut rig, "Font Color");
+    let standard = r.y + r.height + 1.0 + 10.0 + 26.0 + 120.0 + 8.0 + 26.0;
+    press_at(&mut rig, r.x + 20.0, standard + 20.0 + 26.0 + 10.0);
+    assert_eq!(rig.style("A2").font.color, blue);
 }

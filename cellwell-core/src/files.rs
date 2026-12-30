@@ -5,6 +5,7 @@
 //! The system's file windows belong to the desktop shell. [`Book::file_ask`] says which one is
 //! wanted, and the shell answers with [`Book::file_picked`].
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use gridcraft_engine::cmd::file::save_losses;
@@ -14,6 +15,23 @@ use crate::Book;
 use crate::commands::forms_lists as lists;
 use crate::dialogs::Dialog;
 use gridcraft_engine::io;
+use gridcraft_engine::model::Workbook;
+
+/// The extensions of the copies kept in case of a crash.
+pub const COPIES: [&str; 2] = ["xlsx", "json"];
+
+/// A workbook as the bytes of such a copy, and its extension. An Excel file is a fiftieth of the
+/// size of one in the engine's own format, which keeps slicers.
+pub fn copy_bytes(wb: &Workbook) -> Result<(Vec<u8>, &'static str), String> {
+    let slicers = wb.sheets.iter().any(|s| !s.slicers.is_empty());
+    let kind = COPIES[usize::from(slicers)];
+    let bytes = io::save_bytes(wb, &format!("copy.{kind}")).map_err(|e| e.to_string())?;
+    Ok((bytes, kind))
+}
+
+/// Leaving the app, as a command of this app's own: a cell that is typed in is entered before a
+/// command runs.
+const LEAVE: &str = "file.leave";
 
 /// What follows a save.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +84,29 @@ const CAUTION: &str = "Cellwell did not make this file. Parts of it that Cellwel
 const SLICERS: &str = "Slicers are not kept in an Excel file. What they filter stays as it is. To \
                        keep them too, save as a GridCraft workbook (.json).";
 
+const CHANGED: &str = "Another program changed this file after it was opened here. Saving puts \
+                       your version in the place of that one.";
+
+/// What is known of the files of the open workbooks, by their number.
+#[derive(Default)]
+pub(crate) struct Kept {
+    /// Those whose files may be written over without asking: Cellwell wrote them, or it was agreed.
+    may_replace: HashSet<u64>,
+    /// Those that it was said of that an Excel file keeps no slicers.
+    told_of_slicers: HashSet<u64>,
+    /// When each file was last changed and how long it was, as it was read or written here.
+    stamps: HashMap<u64, Stamp>,
+    /// Those that a password opened.
+    secret: HashSet<u64>,
+}
+
+type Stamp = (std::time::SystemTime, u64);
+
+fn stamp(path: &str) -> Option<Stamp> {
+    let file = std::fs::metadata(path).ok()?;
+    Some((file.modified().ok()?, file.len()))
+}
+
 impl Book {
     /// Opens a workbook file and shows it. On failure the current one stays, and
     /// [`message`](Self::message) says why.
@@ -105,6 +146,52 @@ impl Book {
         }
     }
 
+    /// Remembers the workbook's file as it is now.
+    fn note_file(&mut self) -> Option<u64> {
+        let doc = self.doc()?;
+        let (uid, stamp) = (doc.uid, doc.path.as_deref().and_then(stamp));
+        match stamp {
+            Some(stamp) => self.kept.stamps.insert(uid, stamp),
+            None => self.kept.stamps.remove(&uid),
+        };
+        Some(uid)
+    }
+
+    /// Whether the workbook's file is another one than it was when it was read or written here.
+    fn changed_elsewhere(&self, uid: u64, path: &str) -> bool {
+        let known = self.kept.stamps.get(&uid);
+        known.is_some_and(|known| stamp(path).is_some_and(|now| now != *known))
+    }
+
+    /// The workbooks with changes that are in no file, for a copy in case of a crash. None of one
+    /// that a password opened: the copy would be there for anyone to read.
+    pub fn unsaved(&self) -> impl Iterator<Item = &gridcraft_engine::DocState> {
+        let docs = self.session.documents().iter();
+        docs.filter(|d| d.is_dirty() && !self.kept.secret.contains(&d.uid))
+    }
+
+    /// Offers the copies a crash left, by name and file. The answer is in [`Book::recovered`].
+    pub fn offer_copies(&mut self, copies: Vec<(String, std::path::PathBuf)>) {
+        self.show(Dialog::Recover(copies));
+    }
+
+    /// Opens a copy that a crash left, as a workbook that has not been saved.
+    pub(crate) fn open_copy(&mut self, title: &str, path: &Path) -> bool {
+        let given = json!({"path": path.to_string_lossy()});
+        if let Err(why) = self.open_given(given) {
+            self.message = Some(why);
+            return false;
+        }
+        self.recent.retain(|r| Path::new(r) != path);
+        if let Ok(doc) = self.session.doc_mut() {
+            doc.path = None;
+            doc.title = title.to_string();
+            // It differs from any file.
+            doc.saved = std::sync::Arc::new((*doc.wb).clone());
+        }
+        true
+    }
+
     fn open_given(&mut self, params: Json) -> Result<(), String> {
         // A new workbook nobody touched makes way for the file.
         let unused = self
@@ -112,7 +199,17 @@ impl Book {
             .filter(|d| d.path.is_none() && !d.is_dirty() && d.undo.is_empty())
             .filter(|d| d.wb.sheets.iter().all(|s| s.used_range().is_none()))
             .map(|d| d.uid);
+        let secret = params.get("password").is_some_and(|p| !p.is_null());
+        let docs = self.session.documents().iter();
+        let before: Vec<u64> = docs.map(|d| d.uid).collect();
         self.ask("file.open", params)?;
+        // One that was open already is only shown, and not read again.
+        if self.doc().is_some_and(|d| !before.contains(&d.uid))
+            && let Some(uid) = self.note_file()
+            && secret
+        {
+            self.kept.secret.insert(uid);
+        }
         if let Some(uid) = unused
             && self.doc().is_some_and(|d| d.uid != uid)
             && let Some(index) = self.session.document_index(uid)
@@ -130,6 +227,9 @@ impl Book {
             "file.save" => self.save(Then::Nothing),
             "file.saveAs" => self.ask_where(Then::Nothing),
             "file.close" => self.close(),
+            LEAVE => {
+                self.ask_to_quit();
+            }
             "insert.picture" | "data.fromTextCsv" | "data.getData" => {
                 self.file_ask = Some(FileAsk::Import {
                     command: id.into(),
@@ -214,13 +314,22 @@ impl Book {
         match path {
             None => self.ask_where(then),
             Some(path)
-                if self.may_replace.contains(&uid)
-                    && (!self.loses_slicers(&path) || self.told_of_slicers.contains(&uid)) =>
+                if self.kept.may_replace.contains(&uid)
+                    && !self.changed_elsewhere(uid, &path)
+                    && (!self.loses_slicers(&path) || self.kept.told_of_slicers.contains(&uid)) =>
             {
                 self.write(&path, then);
             }
             Some(path) => self.show(Dialog::Replace {
-                text: self.warning(&path, !self.may_replace.contains(&uid)),
+                text: {
+                    let warning = self.warning(&path, !self.kept.may_replace.contains(&uid));
+                    let changed = self.changed_elsewhere(uid, &path).then_some(CHANGED);
+                    let parts = changed.into_iter().chain([warning.as_str()]);
+                    parts
+                        .filter(|p| !p.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("\n\n")
+                },
                 path,
                 then,
             }),
@@ -262,10 +371,10 @@ impl Book {
             });
             return;
         }
-        if let Some(uid) = self.doc().map(|d| d.uid) {
-            self.may_replace.insert(uid);
+        if let Some(uid) = self.note_file() {
+            self.kept.may_replace.insert(uid);
             if self.loses_slicers(path) {
-                self.told_of_slicers.insert(uid);
+                self.kept.told_of_slicers.insert(uid);
             }
         }
         self.note_recent();
@@ -325,6 +434,16 @@ impl Book {
         if self.doc().is_none() {
             self.session.new_workbook();
         }
+    }
+
+    /// The window is asked to close. True when it can at once.
+    pub fn close_window(&mut self) -> bool {
+        if self.draft.is_none() {
+            return self.ask_to_quit();
+        }
+        // What is typed in a cell would be lost, and unknown to be unsaved.
+        self.queue(crate::commands::Invoke::plain(LEAVE));
+        false
     }
 
     /// Leaves the app once nothing is unsaved, asking about each workbook that is. True when the

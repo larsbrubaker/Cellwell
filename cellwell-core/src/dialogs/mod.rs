@@ -69,6 +69,8 @@ pub enum Dialog {
         path: String,
         then: Then,
     },
+    /// Workbooks a crash left copies of, by name and file, are offered.
+    Recover(Vec<(String, std::path::PathBuf)>),
     /// The engine asks before it goes on; `then` runs on a yes.
     Confirm {
         text: String,
@@ -210,6 +212,7 @@ fn sheet(book: &SharedBook, fonts: &Arc<FontBook>) -> Option<Box<dyn Widget>> {
         None | Some(Dialog::Filter(_) | Dialog::List(_)) => return None,
         Some(Dialog::Notice { title, text }) => notice(book, font, title, text),
         Some(Dialog::SaveChanges { title, then }) => save_changes(book, font, title, *then),
+        Some(Dialog::Recover(copies)) => recover(book, font, copies),
         Some(Dialog::Replace { text, path, then }) => replace(book, font, text, path, *then),
         Some(Dialog::Confirm { text, yes, then }) => confirm(book, font, text, yes, then),
         Some(Dialog::Form(open)) => form::content(book, font, open),
@@ -337,6 +340,48 @@ fn save_changes(
     )
 }
 
+fn recover(
+    book: &SharedBook,
+    font: &Arc<Font>,
+    copies: &[(String, std::path::PathBuf)],
+) -> (Box<dyn Widget>, Size) {
+    let names: Vec<&str> = copies.iter().map(|(name, _)| name.as_str()).collect();
+    let text = format!(
+        "Cellwell stopped without saving these. The copies can be a few seconds older than what \
+         was on the screen.\n\n{}",
+        names.join("\n")
+    );
+    let (open, drop) = (Rc::clone(book), Rc::clone(book));
+    let copies = copies.to_vec();
+    let buttons = vec![
+        main_button(font, "Open Them", move || {
+            let mut book = open.borrow_mut();
+            book.close_dialog();
+            let mut all = true;
+            for (name, path) in &copies {
+                all &= book.open_copy(name, path);
+            }
+            // One that did not open is kept, to try again.
+            book.recovered = all.then_some(true);
+        }),
+        plain_button(font, "Delete the Copies", move || {
+            let mut book = drop.borrow_mut();
+            book.close_dialog();
+            book.recovered = Some(false);
+        }),
+        cancel_button(book, font, "Not Now"),
+    ];
+    (
+        frame(
+            font,
+            "Recover unsaved workbooks?",
+            reading(font, &text),
+            buttons,
+        ),
+        reading_size(&text),
+    )
+}
+
 fn replace(
     book: &SharedBook,
     font: &Arc<Font>,
@@ -416,6 +461,9 @@ fn color(
             if let Some(c) = color {
                 let part = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
                 let hex = format!("#{:02X}{:02X}{:02X}", part(c.r), part(c.g), part(c.b));
+                if let Some(color) = gridcraft_engine::model::Color::from_hex(&hex) {
+                    crate::palette::remember(color);
+                }
                 let params = serde_json::json!({"color": hex});
                 book.queue(Invoke::new(command.clone(), params));
             }

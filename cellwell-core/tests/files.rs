@@ -1,8 +1,11 @@
 //! What a saved file keeps.
 
+mod rig;
+
 use cellwell_core::Book;
 use cellwell_core::dialogs::Dialog;
 use cellwell_core::files::{FileAsk, Then};
+use rig::*;
 use serde_json::json;
 
 #[test]
@@ -83,4 +86,77 @@ fn a_chart_from_a_file_still_says_which_cells_it_shows() {
     let sent = open.params().expect("complete");
     assert_eq!(sent["range"], json!("Sheet1!B2:F4"));
     assert_eq!(sent["byRows"], json!(true));
+}
+
+#[test]
+fn a_file_changed_by_another_program_is_not_written_over_unasked() {
+    let path = std::env::temp_dir().join(format!("cellwell-changed-{}.csv", std::process::id()));
+    std::fs::write(&path, "a,b\n").expect("a file");
+    let mut book = Book::new();
+    assert!(book.open(&path));
+    let set = |book: &mut Book, text: &str| {
+        assert!(
+            book.run("cell.set", json!({"cell": "A1", "input": text}))
+                .is_some()
+        );
+    };
+    set(&mut book, "mine");
+    book.write(&path.to_string_lossy(), Then::Nothing);
+    set(&mut book, "mine again");
+    book.save(Then::Nothing);
+    assert!(book.dialog.is_none(), "Cellwell's own file is just saved");
+
+    std::fs::write(&path, "theirs, and longer\n").expect("a file");
+    set(&mut book, "mine at last");
+    book.save(Then::Nothing);
+    match &book.dialog {
+        Some(Dialog::Replace { text, .. }) => assert!(text.contains("Another program"), "{text}"),
+        _ => panic!("it asks"),
+    }
+    let now = std::fs::read_to_string(&path).expect("still there");
+    assert_eq!(now, "theirs, and longer\n");
+    std::fs::remove_file(&path).expect("it was written");
+}
+
+#[test]
+fn copies_a_crash_left_are_opened_as_unsaved_workbooks() {
+    let path = std::env::temp_dir().join(format!("cellwell-copy-{}.xlsx", std::process::id()));
+    let mut lost = Book::new();
+    let set = json!({"cell": "A1", "input": "kept"});
+    assert!(lost.run("cell.set", set).is_some());
+    let (bytes, _) =
+        cellwell_core::files::copy_bytes(lost.workbook().expect("one")).expect("bytes");
+    std::fs::write(&path, bytes).expect("a file");
+    let mut book = Book::new();
+    book.offer_copies(vec![("Budget.xlsx".into(), path.clone())]);
+    let mut rig = Rig::new(book);
+    press_button(&mut rig, "Open Them");
+    std::fs::remove_file(&path).expect("it was written");
+    let book = rig.book.borrow();
+    assert_eq!(book.recovered, Some(true));
+    let doc = book.doc().expect("open");
+    assert!(doc.is_dirty() && doc.path.is_none(), "it is in no file yet");
+    assert_eq!(doc.display_title(), "Budget.xlsx");
+    assert!(
+        book.recent.is_empty(),
+        "the copy is no file of the person's"
+    );
+    assert_eq!(book.unsaved().count(), 1);
+    drop(book);
+    assert_eq!(rig.text("A1"), "kept");
+}
+
+#[test]
+fn closing_the_window_enters_what_is_being_typed() {
+    let mut rig = Rig::new(Book::new());
+    rig.type_text("half");
+    assert!(!rig.book.borrow_mut().close_window());
+    rig.frame();
+    rig.frame();
+    assert_eq!(rig.text("A1"), "half");
+    assert!(!rig.book.borrow().quit);
+    assert!(matches!(
+        rig.book.borrow().dialog,
+        Some(Dialog::SaveChanges { .. })
+    ));
 }

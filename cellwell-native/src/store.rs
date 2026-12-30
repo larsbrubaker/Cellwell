@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use cellwell_core::{Book, SharedBook};
 
-/// Where the settings are, by what the environment says of the person's folders.
-fn place(var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+/// Cellwell's own folder, by what the environment says of the person's folders.
+fn folder(var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let base = if cfg!(target_os = "macos") {
         PathBuf::from(var("HOME")?).join("Library/Application Support")
     } else if cfg!(windows) {
@@ -16,7 +16,11 @@ fn place(var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
             None => PathBuf::from(var("HOME")?).join(".config"),
         }
     };
-    Some(base.join("Cellwell").join("settings.json"))
+    Some(base.join("Cellwell"))
+}
+
+pub fn own_folder() -> Option<PathBuf> {
+    folder(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
 }
 
 pub struct Store {
@@ -27,9 +31,8 @@ pub struct Store {
 
 impl Store {
     pub fn find() -> Option<Self> {
-        let path = place(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))?;
         Some(Self {
-            path,
+            path: own_folder()?.join("settings.json"),
             kept: String::new(),
         })
     }
@@ -48,7 +51,7 @@ impl Store {
         if now == self.kept {
             return;
         }
-        if let Err(error) = replace(&self.path, &now) {
+        if let Err(error) = replace(&self.path, now.as_bytes()) {
             eprintln!("cellwell: the settings were not kept: {error}");
         }
         self.kept = now;
@@ -56,7 +59,7 @@ impl Store {
 }
 
 /// Puts `text` in the file whole or not at all.
-fn replace(path: &Path, text: &str) -> std::io::Result<()> {
+pub fn replace(path: &Path, text: &[u8]) -> std::io::Result<()> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
