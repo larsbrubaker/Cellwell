@@ -6,7 +6,7 @@ use std::f64::consts::PI;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use agg_gui::grid::{Area, Pane};
+use agg_gui::grid::{Area, LineSizes, Pane};
 use agg_gui::text::measure_advance;
 use agg_gui::{Color, DrawCtx};
 use gridcraft_engine::core::{CellRef, MAX_COLS, RangeRef, Value};
@@ -149,7 +149,11 @@ impl Grid {
                 ctx,
                 height: view.height,
             };
-            p.fill(view.cells(), Color::white());
+            let paper = self.lines.as_ref().and_then(|l| l.2.paper.as_ref());
+            match paper {
+                Some(paper) => paper.paint(&mut p, &view),
+                None => p.fill(view.cells(), Color::white()),
+            }
             let scene = objects::Scene {
                 view: &view,
                 wb,
@@ -166,7 +170,14 @@ impl Grid {
                 p.clipped(pane.clip, |p| {
                     objects::background(p.ctx, &scene, &mut drawn, &pane);
                     if sheet.show_gridlines {
-                        gridlines(p, &view, &pane);
+                        match paper {
+                            Some(paper) => {
+                                for part in paper.parts(&view, &pane) {
+                                    gridlines(p, &view, &part);
+                                }
+                            }
+                            None => gridlines(p, &view, &pane),
+                        }
                     }
                     let mut resolve = |cell, area: Area| {
                         let size = (area.width(), area.height());
@@ -174,14 +185,7 @@ impl Grid {
                     };
                     let shown = cells_in(&view, sheet, &pane, &mut resolve);
                     for s in &shown {
-                        if let Some(hatch) = &s.look.hatch {
-                            // The same place on the sheet wherever it is scrolled to.
-                            let origin = (-view.scroll.0, -view.scroll.1);
-                            let a = s.area;
-                            let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
-                            hatch.paint(p.ctx, a, view.height, origin);
-                        }
-                        backdrop(p, s, view.zoom);
+                        backdrop(p, s, &view);
                     }
                     for s in &shown {
                         if let Some(text) = &s.look.text {
@@ -207,6 +211,19 @@ impl Grid {
                 p.fill(square(HANDLE), ACCENT);
             }
             pages.paint(&mut p, &view, (book.key(), wb, sheet), &self.fonts);
+            if let Some(paper) = paper {
+                let again: Vec<Shown> = paper
+                    .repeated(&view, sheet)
+                    .into_iter()
+                    .map(|(cell, area)| {
+                        let size = (area.width(), area.height());
+                        let look = looks.get(wb, sheet, &self.fonts, cell, size);
+                        Shown { cell, area, look }
+                    })
+                    .collect();
+                p.clipped(view.cells(), |p| paint_again(p, &view, sheet, &again));
+                paper.paint_margins(&mut p, &view, &self.fonts, self.margin);
+            }
             self.paint_marks(&mut p, &view, sheet);
             self.paint_buttons(&mut p, &view, sheet);
             for pane in view.panes() {
@@ -420,8 +437,34 @@ fn cells_in(
     shown
 }
 
-fn backdrop(p: &mut Painter<'_>, s: &Shown, zoom: f64) {
+/// Cells printed a second time, on another page than their own.
+fn paint_again(p: &mut Painter<'_>, view: &View<'_>, sheet: &Sheet, cells: &[Shown]) {
+    for s in cells {
+        backdrop(p, s, view);
+    }
+    let Some(mut pane) = view.panes().into_iter().next() else {
+        return;
+    };
+    for s in cells {
+        if let Some(text) = &s.look.text {
+            // Its neighbours are elsewhere, so it stays in its own cell.
+            pane.clip = s.area;
+            p.clipped(s.area, |p| paint_text(p, view, sheet, &pane, s, text));
+        }
+    }
+    for s in cells {
+        borders(p, s);
+    }
+}
+
+fn backdrop(p: &mut Painter<'_>, s: &Shown, view: &View<'_>) {
     let a = s.area;
+    if let Some(hatch) = &s.look.hatch {
+        // The same place on the sheet wherever it is scrolled to.
+        let origin = (-view.scroll.0, -view.scroll.1);
+        let a = Area::new(a.left - 1.0, a.top - 1.0, a.right, a.bottom);
+        hatch.paint(p.ctx, a, view.height, origin);
+    }
     if let Some(fill) = s.look.fill {
         // From the line before the cell to its own: a fill covers the gridlines around it.
         p.fill(
@@ -444,7 +487,7 @@ fn backdrop(p: &mut Painter<'_>, s: &Shown, zoom: f64) {
         );
     }
     if let Some((index, count)) = s.look.icon {
-        icon(p, a, index, count, 5.0 * zoom);
+        icon(p, a, index, count, 5.0 * view.zoom);
     }
 }
 
@@ -532,13 +575,25 @@ fn paint_text(
             MAX_COLS
         };
         let mut col = s.cell.col + 1;
-        while clip.right < to && clip.right < pane.clip.right && col < end && free(col) {
+        // Not onto the next page.
+        let together = |col: u32| view.cols.space_before(col as usize) == 0.0;
+        while clip.right < to
+            && clip.right < pane.clip.right
+            && col < end
+            && free(col)
+            && together(col)
+        {
             clip.right = view.col_span(col as usize).1;
             col += 1;
         }
         let start = if s.cell.col < frozen { 0 } else { frozen };
         let mut col = s.cell.col;
-        while clip.left > from && clip.left > pane.clip.left && col > start && free(col - 1) {
+        while clip.left > from
+            && clip.left > pane.clip.left
+            && col > start
+            && free(col - 1)
+            && together(col)
+        {
             col -= 1;
             clip.left = view.col_span(col as usize).0;
         }

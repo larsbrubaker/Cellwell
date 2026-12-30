@@ -410,6 +410,12 @@ impl Grid {
             self.run_pending();
             return EventResult::Consumed;
         }
+        if !picks && self.margin_at(pos).is_some() {
+            let invoke = Invoke::new("pageLayout.headerFooter", json!({}));
+            self.book.borrow_mut().queue(invoke);
+            self.run_pending();
+            return EventResult::Consumed;
+        }
         if !picks && let Some(held) = self.break_at(pos) {
             self.drag = Some(Drag::Break(held));
             return EventResult::Consumed;
@@ -555,6 +561,10 @@ impl Grid {
                     return EventResult::Consumed;
                 }
                 let object = self.object_at(down).filter(|_| !on_bar);
+                if object.is_none() && !on_bar && self.point_at_margin(down) {
+                    set_cursor_icon(CursorIcon::PointingHand);
+                    return EventResult::Ignored;
+                }
                 if object.is_none()
                     && !on_bar
                     && let Some(line) = self.break_at(down)

@@ -735,7 +735,7 @@ pub fn reach(id: &str) -> Option<Reach> {
 
         // Page layout: kept in the file and used by the PDF export.
         "pageLayout.printGridlines" | "pageLayout.printHeadings" | "pageLayout.printArea" => Run,
-        "view.normal" | "view.pageBreakPreview" | "view.showPageBreaks" => Run,
+        "view.normal" | "view.pageLayout" | "view.pageBreakPreview" | "view.showPageBreaks" => Run,
         "pageLayout.pageSetup" => Ask(&page::PAGE_SETUP),
         "pageLayout.orientation" => Choices(&[
             ("Portrait", r#"{"orientation":"portrait"}"#),

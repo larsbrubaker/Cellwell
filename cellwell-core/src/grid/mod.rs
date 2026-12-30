@@ -5,6 +5,7 @@
 //! - [`input`] handles the pointer and keyboard.
 //! - [`hand`]: resizing, filling and moving with the pointer.
 //! - [`notes`]: notes, comments and links.
+//! - [`paper`]: the page layout view.
 //! - [`pages`]: page breaks, and [`breaks`]: moving them.
 //! - [`point`]: writing a formula by pointing at its cells.
 //! - [`editor`] handles typing in a cell (an agg-gui `TextArea` placed over it).
@@ -19,6 +20,7 @@ mod notes;
 pub(crate) mod outline;
 mod pages;
 mod paint;
+pub(crate) mod paper;
 mod point;
 
 use std::sync::Arc;
@@ -33,6 +35,9 @@ use agg_gui::{
     Color, DrawCtx, Event, EventResult, Key, Modifiers, Point, Rect, ScrollBarStyle,
     ScrollBarVisibility, Size, Widget,
 };
+
+use gridcraft_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
+use gridcraft_engine::model::SheetViewMode;
 
 use crate::book::{SharedBook, SheetKey};
 use crate::context::ContextMenu;
@@ -49,6 +54,9 @@ pub(crate) const HEADER_FONT_SIZE: f64 = 12.0;
 const HEADER_H: f64 = 22.0;
 const BAR_ROOM: f64 = 14.0;
 
+/// The zoom and the view a sheet is shown in.
+type Shape = (u16, SheetViewMode);
+
 pub struct Grid {
     bounds: Rect,
     /// The editor, while a cell is being edited.
@@ -57,7 +65,7 @@ pub struct Grid {
     fonts: Arc<FontBook>,
     /// What the charts and pictures look like.
     drawn: crate::objects::paint::Drawn,
-    lines: Option<(SheetKey, f64, Lines)>,
+    lines: Option<(SheetKey, Shape, Lines)>,
     looks: LookCache,
     /// Scrolled distance in logical pixels. Kept unrounded, so slow trackpad scrolling adds up;
     /// painting rounds it to device pixels.
@@ -68,6 +76,8 @@ pub struct Grid {
     h_bar: ScrollbarAxis,
     drag: Option<input::Drag>,
     pages: pages::Pages,
+    /// The header or footer the pointer is on.
+    margin: Option<paper::Margin>,
     /// The stroke being drawn, on screen.
     pub(crate) ink: Vec<Point>,
     /// The rows of tiles scrolled past in each slicer.
@@ -108,6 +118,7 @@ impl Grid {
             h_bar: bar(),
             drag: None,
             pages: pages::Pages::default(),
+            margin: None,
             ink: Vec::new(),
             slicer_rows: std::collections::HashMap::new(),
             pointer: Point::default(),
@@ -121,9 +132,10 @@ impl Grid {
         let book = self.book.borrow();
         let Some(sheet) = book.sheet() else { return };
         let key = book.key();
-        let zoom = f64::from(sheet.zoom);
+        // Neither of these counts as a change to the workbook.
+        let shape = (sheet.zoom, sheet.view);
         match &self.lines {
-            Some((k, z, _)) if *k == key && *z == zoom => return,
+            Some((k, s, _)) if *k == key && *s == shape => return,
             Some((k, ..)) if (k.window, k.sheet) != (key.window, key.sheet) => {
                 self.scrolls.insert((k.window, k.sheet), self.scroll);
                 self.scroll = self
@@ -134,13 +146,22 @@ impl Grid {
             }
             _ => {}
         }
-        let lines = Lines::of(sheet);
+        let mut lines = Lines::of(sheet);
+        if sheet.view == SheetViewMode::PageLayout
+            && let Some(wb) = book.workbook()
+            && let Some(paper) = paper::Paper::of(wb, key.sheet, sheet)
+        {
+            // As the engine names them when it prints.
+            let file = book.doc().map_or_else(String::new, |d| d.title.clone());
+            let path = book.doc().and_then(|d| d.path.clone()).unwrap_or_default();
+            lines.on_paper(paper.named(file, path));
+        }
         self.looks.sync(key, lines.zoom);
-        self.lines = Some((key, zoom, lines));
+        self.lines = Some((key, shape, lines));
     }
 
     /// The geometry of the current frame; `None` without a workbook.
-    pub(crate) fn view(&self) -> Option<View<'_>> {
+    pub fn view(&self) -> Option<View<'_>> {
         let lines = &self.lines.as_ref()?.2;
         let scale = agg_gui::device_scale::device_scale().max(0.5);
         let snap = |v: f64| (v * scale).round() / scale;
@@ -259,7 +280,10 @@ impl Grid {
 
     /// Gives the bars the current scroll position and extent.
     fn sync_bars(&mut self) {
-        let used = self.lines.as_ref().and_then(|l| l.2.used);
+        // On pages it is the pages the bars go over, and there is an end to them.
+        let all = RangeRef::cell(CellRef::new(MAX_ROWS, MAX_COLS));
+        let lines = self.lines.as_ref().map(|l| &l.2);
+        let used = lines.and_then(|l| if l.paper.is_some() { Some(all) } else { l.used });
         let Some((w, h)) = self.view().map(|v| bar_extents(&v, used)) else {
             return;
         };

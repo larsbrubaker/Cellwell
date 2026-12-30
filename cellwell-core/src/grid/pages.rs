@@ -82,7 +82,8 @@ impl Pages {
         fonts: &FontBook,
     ) {
         let preview = sheet.view == SheetViewMode::PageBreakPreview;
-        if !preview && !sheet.show_page_breaks {
+        let paged = sheet.view == SheetViewMode::PageLayout;
+        if paged || !preview && !sheet.show_page_breaks {
             return;
         }
         self.sync(key, wb, sheet);
