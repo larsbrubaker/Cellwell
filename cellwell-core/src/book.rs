@@ -70,6 +70,8 @@ pub struct Book {
     pub(crate) under: Option<OpenManager>,
     /// The macro whose steps are listed.
     pub(crate) steps_of: Option<String>,
+    /// The circles around values that break a rule.
+    pub circles: Option<crate::validity::Circles>,
     /// The arrows of traced formulas.
     pub arrows: Vec<crate::trace::Arrow>,
     /// What moving about does to the selection.
@@ -131,6 +133,7 @@ impl Book {
             others: Vec::new(),
             border_tool: None,
             arrows: Vec::new(),
+            circles: None,
             room: (800.0, 600.0),
             file_ask: None,
             open_urls: Vec::new(),
@@ -194,7 +197,7 @@ impl Book {
         let again = again::repeats(id).then(|| params.clone());
         let before = self.key();
         let result = self.session.run(id, params);
-        self.note_copying(id, before);
+        self.note_change(id, before);
         if let (Some(params), Ok(_)) = (again, &result) {
             self.last = Some(again::on_selection(id, params));
         }
@@ -230,7 +233,7 @@ impl Book {
             }
             Ok(last)
         });
-        self.note_copying(steps.first().map_or("", |s| s.0), before);
+        self.note_change(steps.first().map_or("", |s| s.0), before);
         for request in self.session.take_ui_requests() {
             self.answer(request);
         }
@@ -302,7 +305,7 @@ impl Book {
             return;
         }
         if self.settings_command(&id, &params)
-            || self.file_command(&id)
+            || self.file_command(&id, &params)
             || self.clipboard_command(&id, &params)
         {
             return;
@@ -368,13 +371,17 @@ impl Book {
                 self.border_tool = params["edge"].as_str().and_then(Edge::of);
             }
             _ if id == "pageLayout.background" && params.get("pick").is_some() => {
-                self.file_ask = Some(crate::files::FileAsk::Import { command: id });
+                self.file_ask = Some(crate::files::FileAsk::Import {
+                    command: id,
+                    params: json!({}),
+                });
             }
             _ if id == "link.open" => self.open_link(params),
             _ if id == "control.press" => self.press_control(params),
             _ if id.starts_with("formulas.trace") || id == "formulas.removeArrows" => {
                 self.trace(&id, params);
             }
+            _ if id == "data.circleInvalid" => self.circle_invalid(),
             _ if id == "view.zoomToSelection" => {
                 let (w, h) = self.room;
                 self.run(&id, json!({"viewWidth": w, "viewHeight": h}));

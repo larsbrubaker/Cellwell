@@ -15,6 +15,7 @@ use agg_gui::widgets::{
 use agg_gui::{Color, Event, EventResult, Font, Key, Modifiers, Rect, Size, TextEditState, Widget};
 use gridcraft_engine::Selection;
 use gridcraft_engine::core::{CellRef, RangeRef};
+use gridcraft_engine::model::ErrorStyle;
 use gridcraft_engine::model::{Alignment, VAlign};
 use serde_json::json;
 
@@ -46,6 +47,8 @@ pub(super) struct Edit {
     pub(super) pointed: Option<Pointed>,
     /// Why the text was refused, until it is changed: its epoch then, and what was said.
     pub(super) refused: Option<(u64, String)>,
+    /// Its cell's rule warned of the text as it was at this epoch.
+    warned: Option<u64>,
     /// Its sheet comes back when the edit ends, if a formula was pointed at another. Not when
     /// the edit ended because the person went to that sheet.
     goes_back: bool,
@@ -200,6 +203,7 @@ impl Grid {
             completed: None,
             pointed: None,
             refused: None,
+            warned: None,
             goes_back: true,
             completion,
             font,
@@ -340,19 +344,23 @@ impl Grid {
     pub(super) fn commit_edit(&mut self, after: After) -> bool {
         if let Some(edit) = &self.edit {
             let text = edit.entered();
-            let entered =
-                text == edit.original || self.book.borrow_mut().enter(edit.sheet, edit.cell, &text);
-            if !entered {
-                let why = self.book.borrow().message.clone().unwrap_or_default();
-                if let Some(edit) = &mut self.edit {
-                    edit.goes_back = true;
-                    let epoch = edit.state.borrow().epoch;
-                    edit.refused = Some((epoch, why));
+            let changed = text != edit.original;
+            let (sheet, cell) = (edit.sheet, edit.cell);
+            let mut told = None;
+            if changed {
+                match self.object_to(&text) {
+                    Ok(note) => told = note,
+                    Err(why) => return self.refuse(why),
                 }
-                agg_gui::animation::request_draw();
-                return false;
+            }
+            if changed && !self.book.borrow_mut().enter(sheet, cell, &text) {
+                let why = self.book.borrow().message.clone().unwrap_or_default();
+                return self.refuse(why);
             }
             self.close_editor();
+            if told.is_some() {
+                self.book.borrow_mut().message = told;
+            }
         }
         match after {
             After::Stay => {}
@@ -366,6 +374,38 @@ impl Grid {
         true
     }
 
+    /// Keeps the editor open, saying why.
+    fn refuse(&mut self, why: String) -> bool {
+        if let Some(edit) = &mut self.edit {
+            edit.goes_back = true;
+            let epoch = edit.state.borrow().epoch;
+            edit.refused = Some((epoch, why));
+        }
+        agg_gui::animation::request_draw();
+        false
+    }
+
+    /// Asks the cell's rule about a text: refused, or taken with something to tell. A warning is
+    /// passed by entering the same text again.
+    fn object_to(&mut self, text: &str) -> Result<Option<String>, String> {
+        let Some(edit) = &mut self.edit else {
+            return Ok(None);
+        };
+        let Some(found) = self.book.borrow().objection(edit.sheet, edit.cell, text) else {
+            return Ok(None);
+        };
+        let epoch = edit.state.borrow().epoch;
+        match found.style {
+            ErrorStyle::Information => Ok(Some(found.text)),
+            ErrorStyle::Warning if edit.warned == Some(epoch) => Ok(None),
+            ErrorStyle::Warning => {
+                edit.warned = Some(epoch);
+                Err(format!("{} Enter it again to keep it.", found.text))
+            }
+            ErrorStyle::Stop => Err(found.text),
+        }
+    }
+
     /// Enters what was typed in all the selected cells.
     fn fill_edit(&mut self) {
         let Some(edit) = &self.edit else { return };
@@ -373,6 +413,10 @@ impl Grid {
         // Pointing at another sheet's cells can have left it shown.
         if self.book.borrow().key().sheet != sheet {
             self.commit_edit(After::Stay);
+            return;
+        }
+        if let Err(why) = self.object_to(&text) {
+            self.refuse(why);
             return;
         }
         let filled = self

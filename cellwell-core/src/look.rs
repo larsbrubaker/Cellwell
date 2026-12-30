@@ -15,7 +15,7 @@ use gridcraft_engine::cf::{CfCache, CfLook};
 use gridcraft_engine::core::{CellRef, Value};
 use gridcraft_engine::model::{
     BorderLine, BorderStyle, Color as CellColor, HAlign, PatternType, Sheet, Style, Underline,
-    VAlign, Workbook,
+    VAlign, VertAlign, Workbook,
 };
 use gridcraft_engine::{display, numfmt};
 
@@ -53,6 +53,8 @@ pub struct CellText {
     pub strike: bool,
     /// Degrees, counter-clockwise.
     pub rotation: f64,
+    /// How far above the line it stands; below it when negative.
+    pub raise: f64,
 }
 
 /// Fraction of the cell, and colour.
@@ -65,9 +67,11 @@ pub struct Look {
     pub hatch: Option<Hatch>,
     /// Left, right, top, bottom.
     pub borders: [Option<(BorderStyle, Color)>; 4],
+    /// From the top left down, and from the bottom left up.
+    pub diagonals: [Option<(BorderStyle, Color)>; 2],
     pub bar: Option<Bar>,
     /// Position in its icon set (0 lowest) and the set's size.
-    pub icon: Option<(usize, usize)>,
+    pub icon: Option<(Rc<str>, usize, usize)>,
     pub text: Option<CellText>,
     pub check: Option<Check>,
 }
@@ -211,22 +215,29 @@ fn resolve(
         (!line.is_none()).then(|| (line.style, color(line.color, wb).unwrap_or(Color::black())))
     };
     let b = &style.borders;
-    let icon = conditional
-        .icon
-        .as_ref()
-        .map(|(set, i)| (*i, gridcraft_engine::cf::icon_count(set)));
+    let icon = conditional.icon.as_ref().map(|(set, i)| {
+        (
+            Rc::from(set.as_str()),
+            *i,
+            gridcraft_engine::cf::icon_count(set),
+        )
+    });
     let icon_room = if icon.is_some() { 15.0 * zoom } else { 0.0 };
     let check = Check::of(sheet, cell, &style);
     Look {
         hatch: hatch.filter(|_| conditional.scale_fill.is_none()),
         fill: conditional.scale_fill.map(rgb).or(fill),
         borders: [edge(b.left), edge(b.right), edge(b.top), edge(b.bottom)],
+        diagonals: [edge(b.diag_down), edge(b.diag_up)],
         bar: conditional
             .bar
             .map(|(part, c, _)| (f64::from(part).clamp(0.0, 1.0), rgb(c))),
         icon,
         check,
-        text: if conditional.hide_value || check.is_some() {
+        text: if conditional.hide_value
+            || check.is_some()
+            || sheet.cell_pictures.contains_key(&cell)
+        {
             None
         } else {
             text_of(wb, sheet, fonts, cell, &style, size, zoom, icon_room)
@@ -299,6 +310,16 @@ fn text_of(
         && (style.align.wrap || style.align.h == HAlign::Justify)
         && display::cell_can_wrap(wb, sheet, cell, &value);
 
+    // Raised or lowered, and smaller.
+    let raise = match style.font.vert {
+        VertAlign::Baseline => 0.0,
+        VertAlign::Superscript => size * 0.3,
+        VertAlign::Subscript => size * -0.13,
+    };
+    let whole = size;
+    if raise != 0.0 {
+        size *= 0.66;
+    }
     let lines = if stacked {
         let letter = |c: char| {
             let text = c.to_string();
@@ -326,7 +347,9 @@ fn text_of(
         }
         vec![Line { text, width: wide }]
     };
-    let metrics = measure_text_metrics(&font, "Ag", size);
+    // A shrunk line is as low as its letters; a raised one keeps its place on the line.
+    let line = if raise == 0.0 { size } else { whole };
+    let metrics = measure_text_metrics(&font, "Ag", line);
     // Letters that do not all fit are read from the first.
     let v = if stacked && metrics.line_height * lines.len() as f64 > height {
         VAlign::Top
@@ -355,6 +378,7 @@ fn text_of(
         underline: style.font.underline,
         strike: style.font.strike,
         rotation,
+        raise,
         font,
     })
 }

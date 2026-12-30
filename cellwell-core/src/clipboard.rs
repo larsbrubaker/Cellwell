@@ -31,9 +31,10 @@ impl Book {
         true
     }
 
-    /// Keeps track of whether cells are being copied, after a command that found things as
+    /// Keeps track of what is shown until something changes, after a command that found things as
     /// `before`.
-    pub(crate) fn note_copying(&mut self, id: &str, before: SheetKey) {
+    pub(crate) fn note_change(&mut self, id: &str, before: SheetKey) {
+        self.note_values(before);
         let now = self.key();
         if matches!(id, "edit.copy" | "edit.cut") {
             self.copying = true;

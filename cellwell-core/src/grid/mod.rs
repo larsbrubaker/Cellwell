@@ -15,6 +15,7 @@ pub mod checks;
 mod editor;
 mod hand;
 mod headings;
+mod icons;
 mod input;
 mod keys;
 pub mod modes;

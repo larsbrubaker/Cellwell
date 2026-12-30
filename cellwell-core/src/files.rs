@@ -35,6 +35,8 @@ pub enum FileAsk {
     /// The file a command brings into the workbook.
     Import {
         command: String,
+        /// What the command is given besides the file.
+        params: Json,
     },
     /// Where a command writes its copy, offering this name.
     Export {
@@ -90,14 +92,17 @@ impl Book {
     }
 
     /// Carries out the commands about files; `false` for any other.
-    pub(crate) fn file_command(&mut self, id: &str) -> bool {
+    pub(crate) fn file_command(&mut self, id: &str, params: &Json) -> bool {
         match id {
             "file.open" => self.file_ask = Some(FileAsk::Open),
             "file.save" => self.save(Then::Nothing),
             "file.saveAs" => self.ask_where(Then::Nothing),
             "file.close" => self.close(),
             "insert.picture" | "data.fromTextCsv" | "data.getData" => {
-                self.file_ask = Some(FileAsk::Import { command: id.into() });
+                self.file_ask = Some(FileAsk::Import {
+                    command: id.into(),
+                    params: params.clone(),
+                });
             }
             "file.exportCsv" => self.ask_export(id, "csv"),
             "file.exportHtml" => self.ask_export(id, "html"),
@@ -315,8 +320,15 @@ impl Book {
                     });
                 }
             }
-            FileAsk::Import { command } => {
-                if let Some(made) = self.run(&command, json!({"path": text}))
+            FileAsk::Import {
+                command,
+                mut params,
+            } => {
+                if !params.is_object() {
+                    params = json!({});
+                }
+                params["path"] = json!(text);
+                if let Some(made) = self.run(&command, params)
                     && command != "pageLayout.background"
                 {
                     self.select_made(&made);

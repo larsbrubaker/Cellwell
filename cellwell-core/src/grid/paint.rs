@@ -2,7 +2,6 @@
 //! then the selection. Positions come from [`View`] with Y down and are turned over by
 //! [`Painter`] alone.
 
-use std::f64::consts::PI;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -131,6 +130,38 @@ impl Painter<'_> {
     }
 }
 
+impl Painter<'_> {
+    /// A line across a cell, from its left side at one height to its right side at another.
+    fn diagonal(&mut self, a: Area, (from, to): (f64, f64), style: BorderStyle, color: Color) {
+        let wide = f64::from(style.width()).max(1.0);
+        let dash: &[f64] = match style {
+            BorderStyle::Thin | BorderStyle::Medium | BorderStyle::Thick | BorderStyle::Double => {
+                &[]
+            }
+            BorderStyle::Dotted | BorderStyle::Hair => &[wide, wide],
+            _ => &[4.0, 2.0],
+        };
+        let shifts: &[f64] = match style {
+            BorderStyle::Double => &[-1.5, 1.5],
+            _ => &[0.0],
+        };
+        let height = self.height;
+        self.clipped(a, |p| {
+            p.ctx.set_stroke_color(color);
+            p.ctx
+                .set_line_width(if shifts.len() > 1 { 1.0 } else { wide });
+            p.ctx.set_line_dash(dash, 0.0);
+            for shift in shifts {
+                p.ctx.begin_path();
+                p.ctx.move_to(a.left - 0.5, height - from + shift);
+                p.ctx.line_to(a.right - 0.5, height - to + shift);
+                p.ctx.stroke();
+            }
+            p.ctx.set_line_dash(&[], 0.0);
+        });
+    }
+}
+
 /// A dash of the outline of copied cells, with the space after it.
 const DASH: f64 = 8.0;
 
@@ -199,6 +230,7 @@ impl Grid {
                         }
                         borders(p, s);
                     }
+                    objects::cell_pictures(p.ctx, &scene, &mut drawn, &pane);
                     objects::sparklines(p.ctx, &scene, &mut drawn, &pane);
                     if book.object().is_none() {
                         paint_selection(p, &view, sheet, &book.selection());
@@ -236,6 +268,14 @@ impl Grid {
             self.paint_references(&mut p);
             if !book.arrows.is_empty() {
                 p.clipped(view.cells(), |p| crate::trace::paint(p.ctx, &view, &book));
+            }
+            if book.circled().is_some() {
+                p.clipped(view.cells(), |p| {
+                    crate::validity::paint(p.ctx, &view, &book)
+                });
+            }
+            if self.drag.is_none() && book.object().is_none() {
+                self.paint_prompt(&mut p, &view, sheet, book.prompt());
             }
             if self.edit.is_none() {
                 self.paint_notes(&mut p, &view, sheet);
@@ -459,38 +499,11 @@ fn backdrop(p: &mut Painter<'_>, s: &Shown, zoom: f64) {
             color,
         );
     }
-    if let Some((index, count)) = s.look.icon {
-        icon(p, a, index, count, 5.0 * zoom);
+    if let Some((set, index, count)) = &s.look.icon {
+        let r = 5.0 * zoom;
+        let at = (a.left + 3.0 + r, p.height - (a.top + a.bottom) / 2.0);
+        super::icons::paint(p.ctx, (set, *index, *count), at, r);
     }
-}
-
-/// Conditional-format icons: an arrow up, level or down, from red to green.
-fn icon(p: &mut Painter<'_>, a: Area, index: usize, count: usize, r: f64) {
-    let part = index as f64 / count.saturating_sub(1).max(1) as f64;
-    let (red, amber, green) = (
-        Color::from_rgb8(0xd1, 0x3b, 0x2f),
-        Color::from_rgb8(0xe0, 0xa0, 0x20),
-        Color::from_rgb8(0x2e, 0x9e, 0x4f),
-    );
-    let color = if part < 0.5 {
-        red.lerp(amber, part as f32 * 2.0)
-    } else {
-        amber.lerp(green, part as f32 * 2.0 - 1.0)
-    };
-    let (x, y) = (a.left + 3.0 + r, p.height - (a.top + a.bottom) / 2.0);
-    let turn = (part - 0.5) * PI;
-    p.ctx.set_fill_color(color);
-    p.ctx.begin_path();
-    for (i, angle) in [0.0, 2.4, -2.4].into_iter().enumerate() {
-        let (sin, cos) = (turn + angle).sin_cos();
-        if i == 0 {
-            p.ctx.move_to(x + r * cos, y + r * sin);
-        } else {
-            p.ctx.line_to(x + r * cos, y + r * sin);
-        }
-    }
-    p.ctx.close_path();
-    p.ctx.fill();
 }
 
 fn paint_text(
@@ -594,7 +607,7 @@ fn paint_text(
             }
             let x = left_of(line.width);
             p.ctx.set_fill_color(text.color);
-            p.text(&line.text, x, y);
+            p.text(&line.text, x, y - text.raise);
             let mut rule = |y: f64| {
                 let y = y.round();
                 p.fill(Area::new(x, y, x + line.width, y + 1.0), text.color);
@@ -608,7 +621,7 @@ fn paint_text(
                 _ => rule(y + 1.0),
             }
             if text.strike {
-                rule(y - text.ascent * 0.3);
+                rule(y - text.raise - text.ascent * 0.3);
             }
         }
     };
@@ -650,8 +663,25 @@ fn paint_rotated(p: &mut Painter<'_>, cell: Area, text: &CellText, width: f64) {
     p.ctx.fill_text(
         &line.text,
         -width / 2.0,
-        -(text.ascent - text.descent) / 2.0,
+        text.raise - (text.ascent - text.descent) / 2.0,
     );
+    let base = -(text.ascent - text.descent) / 2.0;
+    let mut rule = |y: f64| {
+        p.ctx.begin_path();
+        p.ctx.rect(-width / 2.0, y, width, 1.0);
+        p.ctx.fill();
+    };
+    match text.underline {
+        Underline::None => {}
+        Underline::Double | Underline::DoubleAccounting => {
+            rule(base - 2.0);
+            rule(base - 4.0);
+        }
+        _ => rule(base - 2.0),
+    }
+    if text.strike {
+        rule(base + text.raise + text.ascent * 0.3);
+    }
     p.ctx.restore();
 }
 
@@ -659,6 +689,12 @@ fn borders(p: &mut Painter<'_>, s: &Shown) {
     let a = s.area;
     if a.is_empty() {
         return;
+    }
+    let corners = [(a.top, a.bottom), (a.bottom, a.top)];
+    for (line, (from, to)) in s.look.diagonals.into_iter().zip(corners) {
+        if let Some((style, color)) = line {
+            p.diagonal(a, (from, to), style, color);
+        }
     }
     let [left, right, top, bottom] = s.look.borders;
     for (edge, vertical, at) in [

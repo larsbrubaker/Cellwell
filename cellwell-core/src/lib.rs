@@ -40,6 +40,7 @@ mod strips;
 pub mod tabs;
 pub mod toolbar;
 pub mod trace;
+mod validity;
 
 use std::cell::RefCell;
 use std::rc::Rc;
