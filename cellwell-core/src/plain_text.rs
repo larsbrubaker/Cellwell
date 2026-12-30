@@ -22,6 +22,7 @@ pub(crate) fn left_out(wb: &Workbook) -> String {
     let others = others.any(|(_, s)| {
         !s.charts.is_empty() || !s.images.is_empty() || s.cells.iter().any(|(_, c)| c.has_content())
     });
+    let mut seen = std::collections::HashSet::new();
     let (mut formulas, mut formats, mut digits) = (false, false, false);
     for (at, cell) in sheet.cells.iter() {
         if !cell.has_content() {
@@ -29,30 +30,38 @@ pub(crate) fn left_out(wb: &Workbook) -> String {
         }
         formulas |= cell.formula.is_some();
         let style = wb.styles.get(sheet.style_id(at));
-        if !formats {
+        if !formats && seen.insert(sheet.style_id(at)) {
             let bare = Style {
                 num_fmt: NumFmt::default(),
                 ..style.clone()
             };
             formats = bare != Style::default();
         }
-        if !digits && let Value::Number(n) = cell.value {
+        // One of a few digits is shown whole, unless a format rounds it.
+        let short = |n: f64| {
+            let thousands = n * 1000.0;
+            style.num_fmt.as_str() == "General" && thousands.fract() == 0.0 && n.abs() < 1e7
+        };
+        if !digits
+            && let Value::Number(n) = cell.value
+            && !short(n)
+        {
             let read = parse_input(&cell_text(wb, sheet, at), wb.date_system).value;
             digits = !matches!(read, Value::Number(m) if (m - n).abs() <= n.abs() * 1e-12);
         }
     }
-    let objects = !(sheet.charts.is_empty() && sheet.images.is_empty() && sheet.shapes.is_empty());
-    let more = !(sheet.tables.is_empty()
-        && sheet.validations.is_empty()
-        && sheet.cond_formats.is_empty()
-        && sheet.comments.is_empty());
+    let rules = !(sheet.validations.is_empty() && sheet.cond_formats.is_empty());
     let parts = [
         (others, "the other sheets"),
         (formulas, "formulas"),
         (formats, "formats"),
         (digits, "digits that are not shown"),
-        (objects, "charts, pictures and shapes"),
-        (more, "tables, rules and notes"),
+        (!sheet.charts.is_empty(), "charts"),
+        (!sheet.images.is_empty(), "pictures"),
+        (!sheet.shapes.is_empty(), "shapes"),
+        (!sheet.tables.is_empty(), "tables"),
+        (rules, "rules for cells"),
+        (!sheet.comments.is_empty(), "notes"),
     ];
     let parts: Vec<_> = parts.iter().filter(|p| p.0).map(|p| p.1).collect();
     match parts.split_last() {

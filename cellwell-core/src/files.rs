@@ -433,8 +433,13 @@ impl Book {
         }
         if let Some(uid) = self.note_file() {
             self.kept.may_replace.insert(uid);
-            let plain = self.plain_losses(path);
-            self.kept.told_of_losses.insert(uid, self.lost(path));
+            let lost = self.lost(path);
+            let plain = if is_plain(path) {
+                lost.clone()
+            } else {
+                String::new()
+            };
+            self.kept.told_of_losses.insert(uid, lost);
             if !plain.is_empty() {
                 self.message = Some(format!("Saved, but the file leaves out {plain}."));
             } else if is_plain(path)
