@@ -1,6 +1,7 @@
 //! The dialogs over the window. [`Book::dialog`] says which one is open; [`layer`] shows it as
 //! an agg-gui `ModalSheet`, built again whenever another takes its place.
 //!
+//! - `areas`: where the fields of a PivotTable are, to drag them.
 //! - `arguments`: the arguments of one function.
 //! - [`form`]: the dialogs described as data in `commands`.
 //! - [`color_field`]: its control for a colour.
@@ -13,6 +14,7 @@
 //! - `steps`: the steps of a macro.
 //! - [`places`]: the list of what was found.
 
+mod areas;
 mod arguments;
 mod color_field;
 pub mod filter;

@@ -53,6 +53,7 @@ A file can also be dropped on the window.
 | The button in a filtered header, or beside a cell with a list | choose the values to show, or the value |
 | The boxes beside the headers of grouped rows or columns | hide or show a group, or all of a level |
 | Click or drag a chart, picture or shape | select or move it; its handles resize it, a double-click opens its dialog |
+| Drag a field in the PivotTable Fields dialog | from the list or another area to where it belongs, or out of them all |
 | Rest the pointer on a cell with a marked corner or a link | read the note or comment, or see where the link goes |
 | Cmd/Ctrl + click a link | follow it; one that leaves the workbook shows its address and asks first |
 | Click a slicer's values, with Cmd/Ctrl for several | filter its table; the header moves it, its cross shows all |
