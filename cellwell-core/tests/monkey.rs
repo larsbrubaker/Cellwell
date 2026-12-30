@@ -159,7 +159,8 @@ fn nothing_done_at_random_crashes() {
         let given = std::env::var(name).ok();
         given.and_then(|v| v.parse().ok()).unwrap_or(or)
     };
-    for seed in 1..=number("MONKEY_SEEDS", 3) {
+    let from = number("MONKEY_FROM", 1);
+    for seed in from..from + number("MONKEY_SEEDS", 3) {
         let sample = ["sales", "budget", "grades"][seed % 3];
         let mut rig = Rig::new(Book::sample(sample).expect("a sample"));
         let mut ids: Vec<_> = {
