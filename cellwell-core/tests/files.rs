@@ -3,9 +3,10 @@
 mod rig;
 
 use cellwell_core::Book;
+use cellwell_core::commands::Invoke;
 use cellwell_core::dialogs::Dialog;
 use cellwell_core::files::{FileAsk, Then};
-use gridcraft_engine::core::CellRef;
+use gridcraft_engine::core::{CellRef, Value};
 use rig::*;
 use serde_json::json;
 
@@ -250,4 +251,29 @@ fn codes_in_a_text_file_come_back_as_they_were() {
     assert!(book.open(&path));
     assert_eq!(book.message, None);
     std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn pasting_codes_says_what_became_of_them_and_how_to_keep_them() {
+    let _clipboard = agg_gui::clipboard::simulate();
+    let mut book = Book::new();
+    let mut paste = |text: &str| {
+        agg_gui::clipboard::set_text(text);
+        book.invoke(Invoke::plain("edit.paste"));
+        let sheet = book.sheet().unwrap();
+        let first = sheet.value(CellRef::default());
+        (book.message.clone().unwrap_or_default(), first)
+    };
+    let (told, first) = paste("007\t3-4\n5\t2026-01-05\n");
+    assert!(told.starts_with("2 values were changed"), "{told}");
+    assert_eq!(first, Value::Number(7.0));
+    assert_eq!(paste("5\t2026-01-05\n").0, "");
+    // The advice works.
+    let text = json!({"range": "A1:B2", "format": "Text"});
+    book.run("home.numberFormat", text);
+    agg_gui::clipboard::set_text("007\t3-4\n");
+    book.invoke(Invoke::plain("edit.paste"));
+    assert_eq!(book.message, None);
+    let first = book.sheet().unwrap().value(CellRef::default());
+    assert_eq!(first, Value::Text("007".into()));
 }
