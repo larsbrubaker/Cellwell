@@ -229,3 +229,23 @@ fn a_month_and_a_number_with_a_space_between_are_a_date() {
         assert_eq!(typed("en-US", text), text);
     }
 }
+
+#[test]
+fn a_formula_that_needs_itself_is_told_of() {
+    let mut rig = Rig::new(Book::new());
+    for (cell, text, told) in [
+        ("A1", "=B1", false),
+        ("B1", "=A1+1", true),
+        ("C1", "=2", false),
+    ] {
+        rig.run("selection.set", json!({"range": cell}));
+        rig.type_text(text);
+        rig.key(Key::Enter, NONE);
+        let said = rig.book.borrow().message.clone();
+        assert_eq!(
+            said.is_some_and(|m| m.contains("its own result")),
+            told,
+            "{cell}"
+        );
+    }
+}

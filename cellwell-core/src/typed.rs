@@ -3,7 +3,7 @@
 
 use gridcraft_engine::calc::recalc::evaluate_expr;
 use gridcraft_engine::core::parse::{canonical_typed_input, parse_input};
-use gridcraft_engine::core::{CellRef, Value, number_to_text};
+use gridcraft_engine::core::{CellError, CellRef, Value, number_to_text};
 use gridcraft_engine::links::{LinkKind, classify};
 use gridcraft_engine::model::{Sheet, Workbook};
 use gridcraft_engine::{Session, display};
@@ -204,7 +204,17 @@ impl Book {
             self.fill_column(sheet, cell, calculated);
         }
         self.message = done.err();
-        self.message.is_none()
+        let done = self.message.is_none();
+        if done && is_formula(&input) && self.is_circular(sheet, cell) {
+            let why = "This formula needs its own result, directly or through other cells.";
+            self.message = Some(why.into());
+        }
+        done
+    }
+
+    fn is_circular(&self, sheet: usize, cell: CellRef) -> bool {
+        let sheet = self.workbook().and_then(|wb| wb.sheet(sheet));
+        sheet.is_some_and(|s| matches!(s.value(cell), Value::Error(CellError::Circ)))
     }
 
     /// Makes a link of the address just entered, as a step of its own: undo leaves the text.
