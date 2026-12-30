@@ -4,6 +4,7 @@
 use gridcraft_engine::calc::recalc::evaluate_expr;
 use gridcraft_engine::core::parse::{canonical_typed_input, parse_input};
 use gridcraft_engine::core::{CellRef, Value, number_to_text};
+use gridcraft_engine::links::{LinkKind, classify};
 use gridcraft_engine::model::{Sheet, Workbook};
 use gridcraft_engine::{Session, display};
 use serde_json::json;
@@ -26,6 +27,35 @@ fn literal(value: &Value) -> String {
             format!("{{{}}}", lines.join(";"))
         }
     }
+}
+
+/// What to open for a text that is an address of the web or of somebody's mail, and nothing else.
+fn address(text: &str) -> Option<String> {
+    let named = |host: &str| {
+        let end = host.split(['/', '?', '#', ':']).next().unwrap_or(host);
+        let (name, last) = end.rsplit_once('.')?;
+        let letters = last.len() >= 2 && last.chars().all(char::is_alphabetic);
+        (!name.is_empty() && !name.starts_with('.') && letters).then_some(())
+    };
+    if text.contains(|c: char| c.is_whitespace() || matches!(c, '"' | '<' | '>'))
+        || text.ends_with("//")
+    {
+        return None;
+    }
+    let lower = text.to_lowercase();
+    let target = if lower.starts_with("http://") || lower.starts_with("https://") {
+        text.to_string()
+    } else if let Some(host) = lower.strip_prefix("www.") {
+        named(host)?;
+        format!("https://{text}")
+    } else {
+        let (who, host) = text.split_once('@')?;
+        let plain = |c: char| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '+');
+        let whole = !who.is_empty() && who.chars().all(plain) && !host.contains(['@', '/']);
+        named(host).filter(|_| whole)?;
+        format!("mailto:{text}")
+    };
+    matches!(classify(&target), LinkKind::External(_)).then_some(target)
 }
 
 /// The value of a cell that shows a percentage, as one. A number typed in such a cell is a
@@ -92,7 +122,11 @@ impl Book {
                 matches!(parse_input(&input, wb.date_system).value, Value::Number(_))
             });
         if !number {
-            return self.run("cell.set", set).is_some();
+            let done = self.run("cell.set", set).is_some();
+            if done && let Some(target) = address(&input) {
+                self.link(sheet, cell, &target);
+            }
+            return done;
         }
         let widen = |session: &mut Session| {
             let format = session
@@ -116,6 +150,23 @@ impl Book {
         }
         self.message = done.err();
         self.message.is_none()
+    }
+
+    /// Makes a link of the address just entered, as a step of its own: undo leaves the text.
+    fn link(&mut self, sheet: usize, cell: CellRef, target: &str) {
+        let text = self.workbook().is_some_and(|wb| {
+            wb.sheet(sheet).is_some_and(|s| {
+                let format = wb.styles.get(s.style_id(cell)).num_fmt.as_str() == "@";
+                format || s.hyperlinks.contains_key(&cell)
+            })
+        });
+        if !text {
+            let given = json!({"cell": cell.a1(), "sheet": sheet, "target": target});
+            // A sheet that is protected keeps the text.
+            let _ = self.together("Link", "insert.link", |session| {
+                session.execute("insert.link", given)
+            });
+        }
     }
 
     /// Which way Enter goes from a cell, in rows and columns; back with Shift.

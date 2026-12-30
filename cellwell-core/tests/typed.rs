@@ -165,3 +165,41 @@ fn a_percentage_is_edited_as_one() {
         assert_eq!(rig.style("B2").num_fmt.as_str(), "0.0%");
     }
 }
+
+#[test]
+fn an_address_becomes_a_link() {
+    let mut rig = Rig::new(Book::new());
+    let link = |rig: &Rig, cell: &str| {
+        let cell = CellRef::parse(cell).unwrap();
+        let book = rig.book.borrow();
+        let link = book.sheet().unwrap().hyperlinks.get(&cell);
+        link.map(|l| l.target.clone()).unwrap_or_default()
+    };
+    for (text, target) in [
+        ("https://example.com/a?b=1", "https://example.com/a?b=1"),
+        ("www.example.com", "https://www.example.com"),
+        ("some.one+x@example.org", "mailto:some.one+x@example.org"),
+        ("www.", ""),
+        ("https://", ""),
+        ("@name", ""),
+        ("a@b", ""),
+        ("see https://example.com", ""),
+        ("3@4.5", ""),
+    ] {
+        rig.run("edit.clearAll", json!({"range": "B2"}));
+        enter(&mut rig, "B2", text);
+        assert_eq!(link(&rig, "B2"), target, "{text}");
+        assert_eq!(rig.text("B2"), text);
+    }
+    // One step takes back the link and leaves the text, and a cell of text gets none.
+    rig.run("edit.clearAll", json!({"range": "B2"}));
+    enter(&mut rig, "B2", "www.example.com");
+    rig.run("edit.undo", json!({}));
+    assert_eq!(
+        (link(&rig, "B2"), rig.text("B2").as_str()),
+        (String::new(), "www.example.com")
+    );
+    rig.run("home.numberFormat", json!({"range": "C2", "code": "@"}));
+    enter(&mut rig, "C2", "www.example.com");
+    assert_eq!(link(&rig, "C2"), "");
+}
