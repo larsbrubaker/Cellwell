@@ -93,7 +93,8 @@ dialog, Delete removes it and Escape lets go of it. Copy puts a picture of it on
 move, delete or align (Page Layout > Arrange) together.
 
 Print and Print Preview open the pages as a PDF in the system's viewer, to be printed from there. View >
-Page Break Preview shows on the grid where the pages divide.
+Page Break Preview shows on the grid where the pages divide, and View > Page Layout shows the cells on
+the pages they are printed on, with rulers whose margins can be dragged.
 
 In a filtered list what is done goes to the rows shown: they are cleared, filled, copied, formatted and
 deleted without the hidden ones between them, and AutoSum adds up only them. What would lose or mix up
@@ -145,18 +146,11 @@ sheet can be filtered at a time, which is the engine's limit.
 
 Found while building; the fixes belong in agg-gui.
 
-- **Tab in modal sheets.** `ModalSheet` swallowed Tab, so the keyboard could not leave a dialog's first
-  field, and Ctrl+Tab went on to the widgets behind the sheet. Fixed in agg-gui, not yet released; until
-  then Cellwell moves the keyboard on itself.
 - **A complete data grid widget.** agg-gui's `grid` module works out where the cells are (scrolling
   both ways, frozen panes, hidden lines, zoom), and Cellwell uses it. Selecting ranges, scrolling
   while dragging past an edge and merged cells are still written here.
-- **Curves drawn through a scale.** Round shapes made for a zoomed or turned drawing showed corners, and
-  on a 2x screen every curve had half the points it should. Fixed in agg-gui, not yet released.
-- **Turned text.** Text at an angle had no smoothed edges on the graphics card. Fixed in agg-gui, not yet
-  released.
-- **Space between a grid's lines.** Each row began exactly where the last one ended, so pages could not
-  be shown apart. Fixed in agg-gui, not yet released; the page layout view waits for it.
+- **Text turned by exactly 90 degrees.** On a 2x screen a letter can now and then have an edge that is
+  not smoothed.
 - **Lines in two directions.** agg-gui draws a line the way its first letter runs, so the digits in a
   Hebrew or Arabic one came out backwards, and it falls back on other fonts a letter at a time, which
   breaks up scripts whose letters join. Cellwell takes the lines of its cells apart itself; text fields
@@ -171,9 +165,6 @@ Found while building; the fixes belong in agg-gui.
   tab colours. The tabs here are Cellwell's own.
 - **Scroll bars over a light page in a dark interface.** Their colours come only from the theme, so
   the light thumb would vanish on white cells. Cellwell paints a dark track beneath.
-- **Disabled toolbar buttons.** A disabled `Button::with_ghost` is painted as a grey box, where an
-  idle one is clear.
-- **Right-to-left layout.**
 
 ## Licence
 

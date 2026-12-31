@@ -181,6 +181,8 @@ dependencies = [
 [[package]]
 name = "agg-gui"
 version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "19e650360c2791823186771a0308502959318e42ccac4dfff362eff8bc258fff"
 dependencies = [
  "agg-path-edit",
  "agg-rust",
@@ -215,6 +217,8 @@ dependencies = [
 [[package]]
 name = "agg-gui-shell"
 version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00670508d3d7b3cf498eb2c6374cdfadee1ae56a964316960e0efc32a5cbfb7e"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -232,6 +236,8 @@ dependencies = [
 [[package]]
 name = "agg-gui-wgpu"
 version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35debd4539c1ebb11761cda1cc4b8c4a1ee2583c0a9c566e7c8ad59d44b39fed"
 dependencies = [
  "agg-gui",
  "agg-rust",
@@ -245,6 +251,8 @@ dependencies = [
 [[package]]
 name = "agg-os"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e1e46200a3dfd1c52d1fb5fb1f18fcf0ac04bac36e2188076db9e95c972254d"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -255,10 +263,14 @@ dependencies = [
 [[package]]
 name = "agg-path-edit"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2329e06afc68a14adbdd0a37e27ead09638e41871650797f233519ff684edca8"
 
 [[package]]
 name = "agg-rust"
 version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2caa3571efce22b6c61a267fd8d92241713f74574cd0cf7c2da6b23a0c78e1fa"
 
 [[package]]
 name = "ahash"
@@ -4914,6 +4926,8 @@ dependencies = [
 [[package]]
 name = "tess2-rust"
 version = "1.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95fbba038c9213ad8f0904fba1c6d5e6f61a45be8a5a8c6a1540558b2a32f4d5"
 
 [[package]]
 name = "thiserror"

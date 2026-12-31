@@ -83,9 +83,8 @@ was seen working in the real window.
   forecast sheet and the analysis tools of milestone 8 came with them.*
 - [x] **6. Objects.** Sparklines, charts, pictures, shapes, text boxes, links, comments. *Slicers,
   buttons, sliders, spin buttons and equations came with them.*
-- [ ] **7. Pages.** Page setup, page breaks, page layout view, headers and footers, PDF, printing.
-  *Done, the sheet background too, but for the page layout view, which waits for
-  an agg-gui release. Printing goes through a PDF in the
+- [x] **7. Pages.** Page setup, page breaks, page layout view, headers and footers, PDF, printing.
+  *Done, the sheet background too. Printing goes through a PDF in the
   system's viewer, which knows the printers.*
 - [x] **8. Analysis and the rest.** Pivot tables, Goal Seek, Solver, scenarios, protection, spelling,
   equations, form controls, and whatever the coverage report still lists.

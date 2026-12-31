@@ -27,7 +27,6 @@ mod places;
 mod popover;
 mod search_list;
 mod steps;
-pub(crate) mod tab;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -225,7 +224,7 @@ fn sheet(book: &SharedBook, fonts: &Arc<FontBook>) -> Option<Box<dyn Widget>> {
     };
     let cancel = Rc::clone(book);
     Some(Box::new(
-        ModalSheet::new(Rc::new(Cell::new(true)), Box::new(tab::Tabs::new(content)))
+        ModalSheet::new(Rc::new(Cell::new(true)), content)
             .with_panel_size(size)
             .with_drag_strip(44.0)
             .with_cancel_action(move || cancel.borrow_mut().close_dialog()),
