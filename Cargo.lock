@@ -180,9 +180,9 @@ dependencies = [
 
 [[package]]
 name = "agg-gui"
-version = "0.11.0"
+version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19e650360c2791823186771a0308502959318e42ccac4dfff362eff8bc258fff"
+checksum = "acabec79ef230ebcb4028f8b6652359769c8aee09b181a487f20026d76aec67c"
 dependencies = [
  "agg-path-edit",
  "agg-rust",
@@ -290,6 +290,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
+ "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -4908,7 +4909,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.7",
  "windows-sys 0.61.2",

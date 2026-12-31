@@ -149,8 +149,6 @@ Found while building; the fixes belong in agg-gui.
 - **A complete data grid widget.** agg-gui's `grid` module works out where the cells are (scrolling
   both ways, frozen panes, hidden lines, zoom), and Cellwell uses it. Selecting ranges, scrolling
   while dragging past an edge and merged cells are still written here.
-- **Text turned by exactly 90 degrees.** On a 2x screen a letter can now and then have an edge that is
-  not smoothed.
 - **Lines in two directions.** agg-gui draws a line the way its first letter runs, so the digits in a
   Hebrew or Arabic one came out backwards, and it falls back on other fonts a letter at a time, which
   breaks up scripts whose letters join. Cellwell takes the lines of its cells apart itself; text fields
